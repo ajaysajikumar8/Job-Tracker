@@ -1,0 +1,67 @@
+import { DbKeyMismatchError, DbNotFoundError, getDb } from "./db/client";
+import { requestRecomputeIfEngineChanged } from "./db/repositories/eligibility";
+import { reconcileEmbeddings } from "./db/repositories/embeddings";
+import { loadEnvOrExit } from "./load-env";
+import { handlers } from "./worker/handlers";
+import { touchHeartbeat } from "./worker/heartbeat";
+import { scheduleMaintenance } from "./worker/maintenance";
+import { createRunner } from "./worker/runner";
+
+const log = (message: string) => console.log(`[worker] ${message}`);
+
+/** The launcher restarts both processes when either exits with this code. */
+const RESTART_EXIT_CODE = 75;
+
+async function main() {
+  const env = loadEnvOrExit();
+  if (env.DEMO_MODE) {
+    log("DEMO_MODE: there is no local database, idling");
+    const keepAlive = setInterval(() => {}, 2 ** 30);
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      process.on(signal, () => {
+        clearInterval(keepAlive);
+        process.exit(0);
+      });
+    }
+    return;
+  }
+
+  const { db, client } = await getDb();
+  if (await requestRecomputeIfEngineChanged(db)) log("eligibility rules changed: recompute queued");
+  const queuedEmbeddings = await reconcileEmbeddings(db);
+  if (queuedEmbeddings > 0) log(`${queuedEmbeddings} embeddings queued`);
+  const maintenance = scheduleMaintenance(log);
+  // A staged restore is swapped in by bootstrap, so the worker asks the launcher to run it again
+  // by exiting with code 75, once the restore task has been marked done.
+  const runner = createRunner({
+    db,
+    handlers,
+    log,
+    heartbeat: touchHeartbeat,
+    onRestart: () => {
+      log("restore staged: restarting to apply it");
+      void shutDown(RESTART_EXIT_CODE);
+    },
+  });
+  runner.start();
+  log("started");
+
+  let stopping = false;
+  async function shutDown(code: number) {
+    if (stopping) return;
+    stopping = true;
+    await maintenance.destroy();
+    await runner.stop();
+    client.close();
+    process.exit(code);
+  }
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => void shutDown(0));
+  }
+}
+
+main().catch((error: unknown) => {
+  const userFacing = error instanceof DbKeyMismatchError || error instanceof DbNotFoundError;
+  console.error(userFacing ? (error as Error).message : error);
+  process.exit(1);
+});
