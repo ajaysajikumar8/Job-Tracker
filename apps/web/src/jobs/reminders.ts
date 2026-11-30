@@ -1,0 +1,154 @@
+import { parseDate } from "../eligibility/dates";
+
+// Reminders are derived from current data every time the dashboard loads, so a machine that was
+// asleep never misses one. Only a dismissal is stored (PHASE-1-PLAN M7). Pure, so the rules are
+// tested without a database. Times are local: this is a single-user, local-first app.
+
+export const REMINDER_TYPES = [
+  "deadline_24h",
+  "verdict_changed",
+  "followup",
+  "followup_group",
+  "cold_applications",
+  "backup_stale",
+  "restore_done",
+] as const;
+export type ReminderType = (typeof REMINDER_TYPES)[number];
+
+export type Reminder = {
+  type: ReminderType;
+  /** What the reminder is about: a job id or an application id. */
+  subject: string;
+  /** Changes when the reminder should come back, for example a new deadline. */
+  triggerKey: string;
+  /** The job to open, or null for a reminder that covers several. */
+  jobId: string | null;
+  message: string;
+  severity: "bad" | "warn";
+  /** Where "Open" goes, when it is not a job. */
+  href?: string;
+  actionLabel?: string;
+  /** For a grouped reminder: the applications it covers. */
+  items?: { applicationId: string; jobId: string; title: string; organization: string }[];
+};
+
+const HOUR_MS = 3_600_000;
+
+/** The moment a posting closes, in local time. No time given means the end of that day. */
+export function deadlineInstant(on: string, time: string | null): number {
+  const { year, month, day } = parseDate(on);
+  const [hours, minutes] = time === null ? [23, 59] : time.split(":").map(Number);
+  return new Date(year, month - 1, day, hours, minutes, time === null ? 59 : 0).getTime();
+}
+
+type DeadlineJob = {
+  jobId: string;
+  title: string;
+  organization: string;
+  deadlineOn: string | null;
+  deadlineTime: string | null;
+};
+
+/** A reminder when the deadline is still ahead and no more than 24 hours away. */
+export function deadlineReminder(job: DeadlineJob, now: number): Reminder | undefined {
+  if (job.deadlineOn === null) return undefined;
+  const ms = deadlineInstant(job.deadlineOn, job.deadlineTime) - now;
+  if (ms < 0 || ms > 24 * HOUR_MS) return undefined;
+  const hours = Math.max(1, Math.ceil(ms / HOUR_MS));
+  return {
+    type: "deadline_24h",
+    subject: job.jobId,
+    triggerKey: `${job.deadlineOn}T${job.deadlineTime ?? "end"}`,
+    jobId: job.jobId,
+    message: `${job.title} at ${job.organization} closes in ${hours} ${hours === 1 ? "hour" : "hours"}.`,
+    severity: "bad",
+  };
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  eligible: "Eligible",
+  needs_info: "Needs info",
+  ineligible: "Ineligible",
+  not_evaluated: "Not checked",
+};
+
+type VerdictChange = {
+  applicationId: string;
+  jobId: string;
+  title: string;
+  organization: string;
+  previousStatus: string;
+  status: string;
+  reason: string | null;
+  changedAt: number;
+};
+
+export function verdictReminder(change: VerdictChange): Reminder {
+  const label = (status: string) => STATUS_LABELS[status] ?? status;
+  const reason = change.reason ? ` ${change.reason}` : "";
+  return {
+    type: "verdict_changed",
+    subject: change.applicationId,
+    triggerKey: String(change.changedAt),
+    jobId: change.jobId,
+    message: `${change.title} at ${change.organization}: eligibility changed from ${label(change.previousStatus)} to ${label(change.status)}.${reason}`,
+    severity: "warn",
+  };
+}
+
+export const dismissalKey = (type: string, subject: string, triggerKey: string) =>
+  `${type}|${subject}|${triggerKey}`;
+
+const DAY_MS = 86_400_000;
+/** A backup older than this is stale. */
+export const BACKUP_STALE_DAYS = 30;
+/** How long the notice after a restore stays on the dashboard. */
+export const RESTORE_NOTICE_DAYS = 14;
+
+/** Reminds when there has never been a backup, or the last one is more than 30 days old. */
+export function backupReminder(lastBackupAt: number | null, now: number): Reminder | undefined {
+  const base = {
+    type: "backup_stale",
+    subject: "backup",
+    jobId: null,
+    href: "/settings",
+    actionLabel: "Back up now",
+    severity: "warn",
+  } as const;
+  if (lastBackupAt === null) {
+    return {
+      ...base,
+      triggerKey: "never",
+      message: "You have never backed up. A backup is the only way back if this computer fails.",
+    };
+  }
+  const days = Math.floor((now - lastBackupAt) / DAY_MS);
+  if (days <= BACKUP_STALE_DAYS) return undefined;
+  // Keyed on the backup it is about, so a new backup that goes stale again reminds again.
+  return {
+    ...base,
+    triggerKey: String(lastBackupAt),
+    message: `Your last backup was ${days} days ago.`,
+  };
+}
+
+export type LastRestore = { at: number; backup_created_at: string; pre_restore: string | null };
+
+/** A short notice after a restore, with where the previous data went. */
+export function restoreReminder(restore: LastRestore | null, now: number): Reminder | undefined {
+  if (!restore || now - restore.at > RESTORE_NOTICE_DAYS * DAY_MS) return undefined;
+  const made = restore.backup_created_at.slice(0, 10);
+  const saved = restore.pre_restore
+    ? ` What was here before is saved as ${restore.pre_restore} (see Settings).`
+    : "";
+  return {
+    type: "restore_done",
+    subject: "restore",
+    triggerKey: String(restore.at),
+    jobId: null,
+    href: "/settings",
+    actionLabel: "Open Settings",
+    message: `Your data was restored from a backup made on ${made}.${saved}`,
+    severity: "warn",
+  };
+}
