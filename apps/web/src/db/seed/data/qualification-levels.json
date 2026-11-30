@@ -1,0 +1,32 @@
+[
+  {
+    "key": "lvl:10th",
+    "rank": 1,
+    "label": "10th (Secondary)"
+  },
+  {
+    "key": "lvl:12th",
+    "rank": 2,
+    "label": "12th (Higher Secondary)"
+  },
+  {
+    "key": "lvl:diploma",
+    "rank": 3,
+    "label": "Diploma"
+  },
+  {
+    "key": "lvl:bachelor",
+    "rank": 4,
+    "label": "Bachelor's degree"
+  },
+  {
+    "key": "lvl:master",
+    "rank": 5,
+    "label": "Master's degree"
+  },
+  {
+    "key": "lvl:doctorate",
+    "rank": 6,
+    "label": "Doctorate"
+  }
+]

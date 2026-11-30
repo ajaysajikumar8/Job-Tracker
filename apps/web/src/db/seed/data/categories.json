@@ -1,0 +1,37 @@
+[
+  {
+    "key": "cat:gen",
+    "label": "General / Unreserved",
+    "kind": "reservation"
+  },
+  {
+    "key": "cat:ews",
+    "label": "EWS",
+    "kind": "reservation"
+  },
+  {
+    "key": "cat:obc",
+    "label": "OBC",
+    "kind": "reservation"
+  },
+  {
+    "key": "cat:sc",
+    "label": "SC",
+    "kind": "reservation"
+  },
+  {
+    "key": "cat:st",
+    "label": "ST",
+    "kind": "reservation"
+  },
+  {
+    "key": "special:pwbd",
+    "label": "Person with benchmark disability (PwBD)",
+    "kind": "special"
+  },
+  {
+    "key": "special:ex_serviceman",
+    "label": "Ex-serviceman",
+    "kind": "special"
+  }
+]

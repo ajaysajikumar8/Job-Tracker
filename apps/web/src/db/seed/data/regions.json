@@ -1,0 +1,182 @@
+[
+  {
+    "key": "reg:an",
+    "name": "Andaman and Nicobar Islands",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:ap",
+    "name": "Andhra Pradesh",
+    "kind": "state"
+  },
+  {
+    "key": "reg:ar",
+    "name": "Arunachal Pradesh",
+    "kind": "state"
+  },
+  {
+    "key": "reg:as",
+    "name": "Assam",
+    "kind": "state"
+  },
+  {
+    "key": "reg:br",
+    "name": "Bihar",
+    "kind": "state"
+  },
+  {
+    "key": "reg:ch",
+    "name": "Chandigarh",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:cg",
+    "name": "Chhattisgarh",
+    "kind": "state"
+  },
+  {
+    "key": "reg:dh",
+    "name": "Dadra and Nagar Haveli and Daman and Diu",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:dl",
+    "name": "Delhi",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:ga",
+    "name": "Goa",
+    "kind": "state"
+  },
+  {
+    "key": "reg:gj",
+    "name": "Gujarat",
+    "kind": "state"
+  },
+  {
+    "key": "reg:hr",
+    "name": "Haryana",
+    "kind": "state"
+  },
+  {
+    "key": "reg:hp",
+    "name": "Himachal Pradesh",
+    "kind": "state"
+  },
+  {
+    "key": "reg:jk",
+    "name": "Jammu and Kashmir",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:jh",
+    "name": "Jharkhand",
+    "kind": "state"
+  },
+  {
+    "key": "reg:ka",
+    "name": "Karnataka",
+    "kind": "state"
+  },
+  {
+    "key": "reg:kl",
+    "name": "Kerala",
+    "kind": "state"
+  },
+  {
+    "key": "reg:la",
+    "name": "Ladakh",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:ld",
+    "name": "Lakshadweep",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:mp",
+    "name": "Madhya Pradesh",
+    "kind": "state"
+  },
+  {
+    "key": "reg:mh",
+    "name": "Maharashtra",
+    "kind": "state"
+  },
+  {
+    "key": "reg:mn",
+    "name": "Manipur",
+    "kind": "state"
+  },
+  {
+    "key": "reg:ml",
+    "name": "Meghalaya",
+    "kind": "state"
+  },
+  {
+    "key": "reg:mz",
+    "name": "Mizoram",
+    "kind": "state"
+  },
+  {
+    "key": "reg:nl",
+    "name": "Nagaland",
+    "kind": "state"
+  },
+  {
+    "key": "reg:od",
+    "name": "Odisha",
+    "kind": "state"
+  },
+  {
+    "key": "reg:py",
+    "name": "Puducherry",
+    "kind": "union_territory"
+  },
+  {
+    "key": "reg:pb",
+    "name": "Punjab",
+    "kind": "state"
+  },
+  {
+    "key": "reg:rj",
+    "name": "Rajasthan",
+    "kind": "state"
+  },
+  {
+    "key": "reg:sk",
+    "name": "Sikkim",
+    "kind": "state"
+  },
+  {
+    "key": "reg:tn",
+    "name": "Tamil Nadu",
+    "kind": "state"
+  },
+  {
+    "key": "reg:ts",
+    "name": "Telangana",
+    "kind": "state"
+  },
+  {
+    "key": "reg:tr",
+    "name": "Tripura",
+    "kind": "state"
+  },
+  {
+    "key": "reg:up",
+    "name": "Uttar Pradesh",
+    "kind": "state"
+  },
+  {
+    "key": "reg:uk",
+    "name": "Uttarakhand",
+    "kind": "state"
+  },
+  {
+    "key": "reg:wb",
+    "name": "West Bengal",
+    "kind": "state"
+  }
+]

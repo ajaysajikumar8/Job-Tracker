@@ -1,0 +1,147 @@
+[
+  {
+    "key": "disc:engineering",
+    "name": "Engineering and Technology",
+    "parentKey": null
+  },
+  {
+    "key": "disc:cs",
+    "name": "Computer Science and Engineering",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:it",
+    "name": "Information Technology",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:ece",
+    "name": "Electronics and Communication",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:eee",
+    "name": "Electrical and Electronics",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:mechanical",
+    "name": "Mechanical Engineering",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:civil",
+    "name": "Civil Engineering",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:chemical_eng",
+    "name": "Chemical Engineering",
+    "parentKey": "disc:engineering"
+  },
+  {
+    "key": "disc:science",
+    "name": "Science",
+    "parentKey": null
+  },
+  {
+    "key": "disc:physics",
+    "name": "Physics",
+    "parentKey": "disc:science"
+  },
+  {
+    "key": "disc:chemistry",
+    "name": "Chemistry",
+    "parentKey": "disc:science"
+  },
+  {
+    "key": "disc:mathematics",
+    "name": "Mathematics",
+    "parentKey": "disc:science"
+  },
+  {
+    "key": "disc:statistics",
+    "name": "Statistics",
+    "parentKey": "disc:science"
+  },
+  {
+    "key": "disc:life_sciences",
+    "name": "Life Sciences",
+    "parentKey": "disc:science"
+  },
+  {
+    "key": "disc:computer_applications",
+    "name": "Computer Applications (BCA / MCA)",
+    "parentKey": "disc:science"
+  },
+  {
+    "key": "disc:commerce_management",
+    "name": "Commerce and Management",
+    "parentKey": null
+  },
+  {
+    "key": "disc:commerce",
+    "name": "Commerce",
+    "parentKey": "disc:commerce_management"
+  },
+  {
+    "key": "disc:business_admin",
+    "name": "Business Administration",
+    "parentKey": "disc:commerce_management"
+  },
+  {
+    "key": "disc:arts_humanities",
+    "name": "Arts and Humanities",
+    "parentKey": null
+  },
+  {
+    "key": "disc:english",
+    "name": "English",
+    "parentKey": "disc:arts_humanities"
+  },
+  {
+    "key": "disc:history",
+    "name": "History",
+    "parentKey": "disc:arts_humanities"
+  },
+  {
+    "key": "disc:economics",
+    "name": "Economics",
+    "parentKey": "disc:arts_humanities"
+  },
+  {
+    "key": "disc:political_science",
+    "name": "Political Science",
+    "parentKey": "disc:arts_humanities"
+  },
+  {
+    "key": "disc:law",
+    "name": "Law",
+    "parentKey": null
+  },
+  {
+    "key": "disc:medical",
+    "name": "Medicine and Health",
+    "parentKey": null
+  },
+  {
+    "key": "disc:mbbs",
+    "name": "Medicine (MBBS)",
+    "parentKey": "disc:medical"
+  },
+  {
+    "key": "disc:nursing",
+    "name": "Nursing",
+    "parentKey": "disc:medical"
+  },
+  {
+    "key": "disc:pharmacy",
+    "name": "Pharmacy",
+    "parentKey": "disc:medical"
+  },
+  {
+    "key": "disc:education",
+    "name": "Education (B.Ed / M.Ed)",
+    "parentKey": null
+  }
+]
