@@ -1,0 +1,214 @@
+import { connection } from "next/server";
+import { listBackups, listPreRestore } from "../../../backup/files";
+import { restoreState } from "../../../backup/restore-state";
+import { AiSettings } from "../../../components/ai-settings";
+import { PageHeader } from "../../../components/page-header";
+import { RecoveryKey } from "../../../components/recovery-key";
+import { RestoreSection } from "../../../components/restore-section";
+import { Empty, ErrorState } from "../../../components/ui/data-states";
+import { dataDir } from "../../../data-dir";
+import {
+  loadAiConfigView,
+  loadBackupTask,
+  loadEmbeddingStatus,
+  loadRestoreTask,
+} from "../../../db/repositories/bound";
+import { BackupButton } from "./backup-button";
+
+export const metadata = { title: "Settings · Job Application Tracker" };
+
+const STALLED_AFTER_MS = 20_000;
+const DAY_MS = 86_400_000;
+
+const formatSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+export default async function SettingsPage() {
+  await connection();
+  return (
+    <>
+      <PageHeader label="You" title="Settings" description="Recovery, AI and privacy." />
+      <div className="flex max-w-2xl flex-col gap-12">
+        <section aria-labelledby="key-heading" className="flex flex-col gap-3">
+          <h2 id="key-heading" className="font-display text-title font-bold tracking-[-0.03em]">
+            Recovery key
+          </h2>
+          <p className="text-body text-ink-2">
+            Encrypts your database and your backups. Keep a copy outside this computer: without it,
+            nothing can be recovered.
+          </p>
+          <RecoveryKey />
+        </section>
+        <AiSection />
+        <DataAndPrivacy />
+      </div>
+    </>
+  );
+}
+
+async function AiSection() {
+  const heading = (
+    <h2 id="ai-heading" className="font-display text-title font-bold tracking-[-0.03em]">
+      AI (optional)
+    </h2>
+  );
+  if (process.env.DEMO_MODE === "1") {
+    return (
+      <section aria-labelledby="ai-heading" className="flex flex-col gap-3">
+        {heading}
+        <Empty title="Not available in the demo">The demo makes no AI calls.</Empty>
+      </section>
+    );
+  }
+  let view: Awaited<ReturnType<typeof loadAiConfigView>>;
+  let embeddings: Awaited<ReturnType<typeof loadEmbeddingStatus>>;
+  try {
+    [view, embeddings] = await Promise.all([loadAiConfigView(), loadEmbeddingStatus()]);
+  } catch {
+    return (
+      <section aria-labelledby="ai-heading" className="flex flex-col gap-3">
+        {heading}
+        <ErrorState>The AI settings could not be read.</ErrorState>
+      </section>
+    );
+  }
+  return (
+    <section aria-labelledby="ai-heading" className="flex flex-col gap-4">
+      {heading}
+      <AiSettings key={JSON.stringify(view)} view={view} embeddings={embeddings} />
+    </section>
+  );
+}
+
+async function DataAndPrivacy() {
+  const heading = (
+    <h2 id="data-heading" className="font-display text-title font-bold tracking-[-0.03em]">
+      Data and privacy
+    </h2>
+  );
+  if (process.env.DEMO_MODE === "1") {
+    return (
+      <section aria-labelledby="data-heading" className="flex flex-col gap-3">
+        {heading}
+        <Empty title="Not available in the demo">The demo holds no data to back up.</Empty>
+      </section>
+    );
+  }
+
+  const dir = dataDir();
+  let backups: Awaited<ReturnType<typeof listBackups>>;
+  let preRestore: Awaited<ReturnType<typeof listPreRestore>>;
+  let task: Awaited<ReturnType<typeof loadBackupTask>>;
+  let restoreTask: Awaited<ReturnType<typeof loadRestoreTask>>;
+  try {
+    [backups, preRestore, task, restoreTask] = await Promise.all([
+      listBackups(dir),
+      listPreRestore(dir),
+      loadBackupTask(),
+      loadRestoreTask(),
+    ]);
+  } catch {
+    return (
+      <section aria-labelledby="data-heading" className="flex flex-col gap-3">
+        {heading}
+        <ErrorState>The backups could not be listed.</ErrorState>
+      </section>
+    );
+  }
+
+  const now = Date.now();
+  const running = task?.status === "queued" || task?.status === "running";
+  const restore = restoreState(restoreTask, dir, now);
+  const last = backups[0];
+  const total = backups.reduce((sum, file) => sum + file.size, 0);
+  const daysAgo = last ? Math.floor((now - last.createdAt) / DAY_MS) : null;
+
+  return (
+    <section aria-labelledby="data-heading" className="flex flex-col gap-4">
+      {heading}
+      <p className="text-body text-ink-2">
+        An encrypted backup holds everything you entered, in one file you can keep anywhere. The
+        recovery key is <strong>not</strong> inside it, and a backup without the key cannot be
+        opened.
+      </p>
+      <p className="font-mono text-small text-ink-2">
+        {last ? (
+          <>
+            Last backup {new Date(last.createdAt).toLocaleString()} (
+            {daysAgo === 0 ? "today" : `${daysAgo} ${daysAgo === 1 ? "day" : "days"} ago`})
+          </>
+        ) : (
+          "No backup yet"
+        )}
+      </p>
+      <BackupButton
+        running={running}
+        stalled={running && task !== null && now - task.createdAt > STALLED_AFTER_MS}
+        failure={task?.status === "failed" ? (task.lastError ?? "unknown error") : null}
+      />
+
+      {backups.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="font-mono text-label tracking-widest text-ink-3 uppercase">
+            Backups on this computer ({backups.length}, {formatSize(total)})
+          </h3>
+          <ul className="border-t border-ink">
+            {backups.map((file) => (
+              <li
+                key={file.name}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2"
+              >
+                <span className="min-w-0 flex-1 font-mono text-small break-all">{file.name}</span>
+                <span className="font-mono text-small text-ink-2">{formatSize(file.size)}</span>
+                <a
+                  href={`/api/backups/${file.name}`}
+                  className="text-body font-semibold underline"
+                  download
+                >
+                  Download
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="text-small text-ink-2">
+            Backups are never deleted automatically. Remove old ones from <code>data/backups/</code>{" "}
+            yourself.
+          </p>
+        </div>
+      )}
+
+      <RestoreSection {...restore} />
+
+      {preRestore.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="font-mono text-label tracking-widest text-ink-3 uppercase">
+            Copies made before a restore ({preRestore.length})
+          </h3>
+          <ul className="border-t border-ink">
+            {preRestore.map((file) => (
+              <li
+                key={file.name}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2"
+              >
+                <span className="min-w-0 flex-1 font-mono text-small break-all">{file.name}</span>
+                <span className="font-mono text-small text-ink-2">{formatSize(file.size)}</span>
+                <a
+                  href={`/api/backups/${file.name}`}
+                  className="text-body font-semibold underline"
+                  download
+                >
+                  Download
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="text-small text-ink-2">
+            The newest three are kept. Each opens with this install's recovery key.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
