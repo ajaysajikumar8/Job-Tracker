@@ -4,11 +4,12 @@ import type { Provider } from "./client";
 import {
   checkEmbedding,
   checkProvider,
+  missingModelNotice,
   probeEmbeddingModel,
   testAiConnection,
 } from "./connection-test";
 import { EMBEDDING_DIMENSIONS } from "./embedding-text";
-import { type FailureKind, ProviderError } from "./errors";
+import { type FailureKind, ProviderError, type TransientCause } from "./errors";
 
 const vec = (n = EMBEDDING_DIMENSIONS) => Array.from({ length: n }, () => 0.5);
 const provider = (patch: {
@@ -39,7 +40,7 @@ describe("checkProvider", () => {
 
   it("says what is wrong in plain words for each kind of failure", async () => {
     const cases: [FailureKind, RegExp][] = [
-      ["transient", /No answer\. Check that it is running/],
+      ["transient", /Could not connect/],
       ["auth", /key was rejected/],
       ["model_not_found", /does not have a model called "chat-x"/],
       ["bad_request", /refused the request/],
@@ -48,6 +49,27 @@ describe("checkProvider", () => {
       const result = await checkProvider(provider({ chat: kind }), models);
       expect(result.chat).toMatchObject({ ok: false, problem: expect.stringMatching(expected) });
       expect(result.embeddings.ok).toBe(true); // the two checks are independent
+    }
+  });
+
+  it("words a temporary failure by its cause, not as 'is it running' for a cloud limit", async () => {
+    const causes: [TransientCause, RegExp][] = [
+      ["rate_limited", /limiting requests/],
+      ["overloaded", /server error or is overloaded/],
+      ["timeout", /No answer in time/],
+      ["unreachable", /Could not connect/],
+    ];
+    for (const [cause, expected] of causes) {
+      const failing: Provider = {
+        chat: async () => {
+          throw new ProviderError("transient", cause);
+        },
+        embed: async () => [vec()],
+      };
+      expect((await checkProvider(failing, models)).chat).toMatchObject({
+        ok: false,
+        problem: expect.stringMatching(expected),
+      });
     }
   });
 
@@ -99,6 +121,7 @@ const CONFIG: AiConfig = {
   byokModel: "cloud-x",
   byokApiKey: "sk-SECRET",
   allowCloudPii: false,
+  textProvider: "byok",
 };
 
 describe("testAiConnection", () => {
@@ -113,7 +136,7 @@ describe("testAiConnection", () => {
     expect(reports.map((r) => r.provider)).toEqual(["ollama"]);
   });
 
-  it("tests both in mode byok, each with its own models", async () => {
+  it("tests only your own provider in mode byok, never Ollama", async () => {
     const seen: string[] = [];
     const spy = (name: string): Provider => ({
       chat: async ({ model }) => {
@@ -126,13 +149,91 @@ describe("testAiConnection", () => {
       },
     });
     const reports = await testAiConnection(CONFIG, { ollama: spy("ollama"), byok: spy("byok") });
-    expect(reports.map((r) => r.provider)).toEqual(["ollama", "byok"]);
-    expect(seen.sort()).toEqual([
-      "byok:cloud-x",
-      "byok:embed-x",
-      "ollama:embed-x",
-      "ollama:local-x",
-    ]);
+    expect(reports.map((r) => r.provider)).toEqual(["byok"]);
+    expect(seen.sort()).toEqual(["byok:cloud-x", "byok:embed-x"]);
+  });
+
+  it("checks Ollama's reading too, but only when Ollama is chosen to read first", async () => {
+    const asked: string[] = [];
+    const watched: Provider = {
+      chat: async ({ model }) => {
+        asked.push(model);
+        return "{}";
+      },
+      embed: async () => [vec()],
+    };
+    const providers = { ollama: watched, byok: provider({}) };
+
+    const provider1 = await testAiConnection({ ...CONFIG, textProvider: "byok" }, providers);
+    expect(provider1[0]).not.toHaveProperty("ollamaReading");
+    expect(asked).toEqual([]);
+
+    const ollama1 = await testAiConnection({ ...CONFIG, textProvider: "ollama" }, providers);
+    expect(ollama1[0]).toMatchObject({ ollamaReading: { ok: true } });
+    expect(asked).toEqual(["local-x"]);
+  });
+
+  it("reports why Ollama cannot read, and leaves your provider's own result alone", async () => {
+    const [report] = await testAiConnection(
+      { ...CONFIG, textProvider: "ollama" },
+      { ollama: provider({ chat: "model_not_found" }), byok: provider({}) },
+    );
+    expect(report).toMatchObject({
+      chat: { ok: true },
+      ollamaReading: { ok: false, problem: 'It does not have a model called "local-x".' },
+    });
+  });
+
+  it("does not check Ollama's reading in mode ollama (it is the provider) or when nothing is set up", async () => {
+    const [own] = await testAiConnection(
+      { ...CONFIG, mode: "ollama", textProvider: "ollama" },
+      { ollama: provider({}), byok: provider({}) },
+    );
+    expect(own).not.toHaveProperty("ollamaReading");
+    const [setup] = await testAiConnection(
+      { ...CONFIG, byokApiKey: undefined, textProvider: "ollama" },
+      { ollama: provider({}), byok: provider({}) },
+    );
+    expect(setup).toEqual({ provider: "byok", setup: "Set a key first." });
+  });
+
+  it("asks Ollama about matching only when your provider lacks the embedding model", async () => {
+    const ollamaCalls: string[] = [];
+    const watched = (patch: Parameters<typeof provider>[0]): Provider => {
+      const inner = provider(patch);
+      return {
+        chat: inner.chat,
+        embed: async (request) => {
+          ollamaCalls.push(request.model);
+          return inner.embed(request);
+        },
+      };
+    };
+
+    const serves = await testAiConnection(CONFIG, {
+      ollama: watched({}),
+      byok: provider({ embed: "model_not_found" }),
+    });
+    expect(serves[0]).toMatchObject({
+      embeddings: { ok: false, kind: "model_not_found" },
+      chat: { ok: true },
+      ollamaMatching: { ok: true },
+    });
+    expect(ollamaCalls).toEqual(["embed-x"]);
+
+    ollamaCalls.length = 0;
+    const cannot = await testAiConnection(CONFIG, {
+      ollama: watched({ embed: "transient" }),
+      byok: provider({ embed: "model_not_found" }),
+    });
+    expect(cannot[0]).toMatchObject({ ollamaMatching: { ok: false } });
+
+    ollamaCalls.length = 0;
+    for (const byok of [provider({}), provider({ embed: "transient" })]) {
+      const [report] = await testAiConnection(CONFIG, { ollama: watched({}), byok });
+      expect(report).not.toHaveProperty("ollamaMatching");
+    }
+    expect(ollamaCalls).toEqual([]);
   });
 
   it("says what is missing instead of calling a cloud provider that is not set up", async () => {
@@ -148,12 +249,12 @@ describe("testAiConnection", () => {
       { ...CONFIG, byokBaseUrl: undefined, byokModel: undefined, byokApiKey: undefined },
       { ollama: provider({}), byok: untouched },
     );
-    expect(none[1]).toEqual({ provider: "byok", setup: "Set an address, a model, a key first." });
+    expect(none).toEqual([{ provider: "byok", setup: "Set an address, a model, a key first." }]);
     const keyOnly = await testAiConnection(
       { ...CONFIG, byokApiKey: undefined },
       { ollama: provider({}), byok: untouched },
     );
-    expect(keyOnly[1]).toEqual({ provider: "byok", setup: "Set a key first." });
+    expect(keyOnly).toEqual([{ provider: "byok", setup: "Set a key first." }]);
   });
 
   it("never puts the key or an address in a report", async () => {
@@ -194,7 +295,11 @@ describe("a refused embedding request", () => {
       ok: false,
       problem: expect.stringContaining("size setting this app sends for embeddings"),
     });
-    expect(result.chat).toEqual({ ok: false, problem: "It refused the request." });
+    expect(result.chat).toEqual({
+      ok: false,
+      problem: "It refused the request.",
+      kind: "bad_request",
+    });
   });
 });
 
@@ -236,5 +341,50 @@ describe("probeEmbeddingModel", () => {
       ok: false,
       problem: expect.stringContaining("returns 1024 values"),
     });
+  });
+});
+
+describe("missingModelNotice", () => {
+  const ok = { ok: true, detail: "fine" } as const;
+
+  it("is a warning, not a failure, when Ollama has the model", () => {
+    expect(missingModelNotice("nomic", ok)).toEqual({
+      tone: "warn",
+      name: "Matching: done by Ollama",
+      text: 'Your provider does not have "nomic". Ollama on this computer has it and does the matching instead.',
+    });
+  });
+
+  it("says neither has it, once, when Ollama lacks the model too", () => {
+    const notice = missingModelNotice("nomic", {
+      ok: false,
+      problem: "x",
+      kind: "model_not_found",
+    });
+    expect(notice.tone).toBe("bad");
+    expect(notice.text).toBe(
+      'Neither your provider nor Ollama on this computer has "nomic". Pick a "Model for matching" that your provider offers and that returns 768 values, or add the model to Ollama.',
+    );
+  });
+
+  it("gives Ollama's own reason when it cannot be used, and a way forward", () => {
+    const notice = missingModelNotice("nomic", {
+      ok: false,
+      problem: "Could not connect. Check the address, and that the server is running.",
+      kind: "transient",
+    });
+    expect(notice.tone).toBe("bad");
+    expect(notice.text).toBe(
+      'Your provider does not have "nomic", and Ollama on this computer could not be used instead (Could not connect. Check the address, and that the server is running.) Pick a "Model for matching" that your provider offers and that returns 768 values, or check that Ollama is running and has this model.',
+    );
+  });
+
+  it("never repeats the model-not-found sentence", () => {
+    const text = missingModelNotice("nomic", {
+      ok: false,
+      problem: 'It does not have a model called "nomic".',
+      kind: "model_not_found",
+    }).text;
+    expect(text).not.toContain("does not have a model called");
   });
 });

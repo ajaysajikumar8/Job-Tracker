@@ -58,6 +58,7 @@ const fieldSchema = z.enum([
   "extraction_model",
   "byok_base_url",
   "byok_model",
+  "text_provider",
   "byok_api_key",
 ]);
 

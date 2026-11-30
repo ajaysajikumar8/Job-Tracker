@@ -44,7 +44,7 @@ export function EmbeddingsPanel({ status, cloud }: { status: EmbeddingStatus; cl
   const everything = status.jobs.total + (status.profile.eligible ? 1 : 0);
   const done = status.jobs.embedded + (status.profile.embedded ? 1 : 0);
   const cost = cloud
-    ? " Your provider is a cloud one: each is an API call, which may cost money."
+    ? " Each is made by Ollama on this computer if it has the model, otherwise by your provider (one API call each, which may cost money)."
     : "";
 
   return (

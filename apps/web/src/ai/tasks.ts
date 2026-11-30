@@ -2,7 +2,7 @@ import type { ProviderName } from "./client";
 
 export type TaskSpec = {
   kind: "generate" | "embed";
-  /** Providers to try, in order. */
+  /** Providers to try, in order. In mode byok, `textProvider` moves the user's provider first for generate tasks. */
   chain: readonly ProviderName[];
   /** Personal data goes in: it never reaches a cloud provider unless the user allowed it. */
   containsPii: boolean;

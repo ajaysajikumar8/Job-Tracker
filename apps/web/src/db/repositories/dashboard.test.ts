@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applications, jobPostings } from "../schema";
 import { seedLookups } from "../seed/seed";
 import { createTestDb } from "../testing";
@@ -10,6 +10,7 @@ import {
   profileInputSchema,
   recruiterInputSchema,
 } from "../validation";
+import { saveAiOverrides } from "./ai-config";
 import { changeStage, recordFollowUp, setRecruiter } from "./applications";
 import { dismissReminder, getDashboard } from "./dashboard";
 import { recomputeAll, setEligibilityOverride } from "./eligibility";
@@ -206,7 +207,27 @@ describe("getDashboard", () => {
         .update(applications)
         .set({ fitScore: 82 })
         .where(eq(applications.id, scored.applicationId));
+      expect((await getDashboard(t.db, now)).best?.title).toBe("Eligible"); // AI is off: no fit shown
+      await saveAiOverrides(t.db, { mode: "ollama" });
       expect((await getDashboard(t.db, now)).best?.title).toBe("Scored");
+    });
+
+    it("shows a stored score in the demo even though AI is off", async () => {
+      const scored = await job("Scored", { sector_type: "PRIVATE", deadline_on: "2026-06-01" });
+      await t.db
+        .update(applications)
+        .set({ fitScore: 82 })
+        .where(eq(applications.id, scored.applicationId));
+      expect((await getDashboard(t.db, now)).best).toBeNull();
+      vi.stubEnv("DEMO_MODE", "1");
+      try {
+        expect((await getDashboard(t.db, now)).best).toMatchObject({
+          title: "Scored",
+          fitScore: 82,
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
 
     it("is null when nothing qualifies", async () => {

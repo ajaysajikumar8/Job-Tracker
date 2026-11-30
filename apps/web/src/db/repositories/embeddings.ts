@@ -8,6 +8,7 @@ import {
 import { jobPostings, profile, settings, tasks } from "../schema";
 import { getAiConfig } from "./ai-config";
 import type { Executor } from "./executor";
+import { clearAllFit, clearJobFit, requestFitScore } from "./fit";
 import { getSetting, setSetting } from "./settings";
 import { queueMissingSkills } from "./skills";
 import { enqueue } from "./tasks";
@@ -136,11 +137,13 @@ export async function requestEmbedding(
       .update(profile)
       .set({ embedding: null, embeddingModel: null, updatedAt: sql`${profile.updatedAt}` })
       .where(and(eq(profile.id, 1), isNotNull(profile.embedding)));
+    await clearAllFit(db);
   } else {
     await db
       .update(jobPostings)
       .set({ embedding: null, embeddingModel: null, updatedAt: sql`${jobPostings.updatedAt}` })
       .where(and(eq(jobPostings.id, target.id), isNotNull(jobPostings.embedding)));
+    await clearJobFit(db, target.id);
   }
   if ((await getAiConfig(db)).mode === "none") return false;
   if ((await embeddingSource(db, target)) === "") return false;
@@ -238,6 +241,9 @@ async function queueStale(db: Executor, model: string, now: number): Promise<num
  */
 export async function reconcileEmbeddings(db: Executor, now = Date.now()): Promise<number> {
   const config = await getAiConfig(db);
+  // Scoring is local arithmetic, so it is redone on every start and settings change (this also
+  // picks up a new formula version) whatever the provider.
+  await requestFitScore(db, now);
   if (config.mode !== "ollama") return 0;
   await queueMissingSkills(db, now);
   const { model, mismatch } = await resolveEmbeddingModel(db, config.embeddingModel);
@@ -284,6 +290,26 @@ export async function retryEmbedding(db: Executor, now = Date.now()): Promise<vo
     .set({ runAfter: now })
     .where(and(eq(tasks.status, "queued"), sql`${tasks.type} in (${EMBED_JOB}, ${EMBED_PROFILE})`));
   await embedMissing(db, now);
+}
+
+/**
+ * "Try again" on one job's fit: queues the vectors it needs (this job's and the profile's) and
+ * lets waiting tasks run now. It is the user's choice, so it also runs on a cloud provider.
+ */
+export async function retryJobFit(db: Executor, jobId: string, now = Date.now()): Promise<void> {
+  const config = await getAiConfig(db);
+  if (config.mode === "none") return;
+  const { model } = await resolveEmbeddingModel(db, config.embeddingModel);
+  await runWaitingTasksNow(db, now);
+  for (const target of await stale(db, model)) {
+    if (target.kind === "job" && target.id !== jobId) continue;
+    await enqueue(
+      db,
+      { type: taskTypeFor(target), payload: payloadFor(target), dedupeKey: dedupeKeyFor(target) },
+      now,
+    );
+  }
+  await requestFitScore(db, now);
 }
 
 export async function clearPauseIfSet(db: Executor) {

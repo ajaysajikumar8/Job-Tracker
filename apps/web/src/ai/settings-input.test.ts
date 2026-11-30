@@ -29,6 +29,17 @@ describe("parseAiPatch", () => {
     });
   });
 
+  it("accepts the reading choice, and says what to choose when it is wrong", () => {
+    expect(parseAiPatch({ text_provider: "ollama" })).toEqual({
+      ok: true,
+      patch: { text_provider: "ollama" },
+    });
+    expect(parseAiPatch({ text_provider: "gemini" })).toEqual({
+      ok: false,
+      errors: { text_provider: "Choose your provider or Ollama." },
+    });
+  });
+
   it("refuses fields it does not know, and the API key (which has its own action)", () => {
     expect(parseAiPatch({ byok_api_key: "sk-x" }).ok).toBe(false);
     expect(parseAiPatch("nonsense")).toEqual({

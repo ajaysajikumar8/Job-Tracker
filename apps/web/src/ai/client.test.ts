@@ -14,6 +14,7 @@ const CONFIG: AiConfig = {
   byokModel: "cloud-x",
   byokApiKey: "sk-SECRET-KEY",
   allowCloudPii: false,
+  textProvider: "ollama",
 };
 
 const schema = z.object({ skills: z.array(z.string()) });
@@ -370,4 +371,111 @@ it("builds on setTimeout when no sleep is given", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe("which provider reads text first (mode byok)", () => {
+  const resume = (client: AIClient) =>
+    client.generate("resumeParse", { system: "s", user: "u", schema, promptVersion: "v1" });
+
+  it("starts with your provider when Settings says so, and never wakes Ollama", async () => {
+    const ollama = scripted(GOOD);
+    const byok = scripted(GOOD);
+    const result = await extract(setup({ textProvider: "byok" }, ollama, byok).client);
+    expect(result).toMatchObject({ provider: "byok", model: "cloud-x" });
+    expect(ollama.calls).toHaveLength(0);
+  });
+
+  it("starts with Ollama when Settings says so", async () => {
+    const ollama = scripted(GOOD);
+    const byok = scripted(GOOD);
+    const result = await extract(setup({ textProvider: "ollama" }, ollama, byok).client);
+    expect(result).toMatchObject({ provider: "ollama", model: "local-x" });
+    expect(byok.calls).toHaveLength(0);
+  });
+
+  it("falls back to Ollama when your provider keeps failing, in either order", async () => {
+    const byok = scripted("transient");
+    const ollama = scripted(GOOD);
+    const result = await extract(setup({ textProvider: "byok" }, ollama, byok).client);
+    expect(result).toMatchObject({ provider: "ollama", model: "local-x" });
+    expect(byok.calls).toHaveLength(3); // the first try and two retries
+  });
+
+  it("falls back to Ollama when your provider lacks the model or rejects the key", async () => {
+    for (const failure of ["model_not_found", "auth"] as const) {
+      const result = await extract(
+        setup({ textProvider: "byok" }, scripted(GOOD), scripted(failure)).client,
+      );
+      expect(result.provider).toBe("ollama");
+    }
+  });
+
+  it("does not hide a refused request behind the other provider", async () => {
+    const ollama = scripted(GOOD);
+    await expect(
+      extract(setup({ textProvider: "byok" }, ollama, scripted("bad_request")).client),
+    ).rejects.toMatchObject({ kind: "rejected" });
+    expect(ollama.calls).toHaveLength(0);
+  });
+
+  it("uses only Ollama when your provider is not fully set up, with no warning", async () => {
+    for (const missing of [
+      { byokApiKey: undefined },
+      { byokBaseUrl: undefined },
+      { byokModel: undefined },
+    ]) {
+      const ollama = scripted(GOOD);
+      const byok = scripted(GOOD);
+      const result = await extract(
+        setup({ textProvider: "byok", ...missing }, ollama, byok).client,
+      );
+      expect(result).toMatchObject({ provider: "ollama", warnings: [] });
+      expect(byok.calls).toHaveLength(0);
+    }
+  });
+
+  it("still keeps a resume off your provider without consent: Ollama reads it, and it says why", async () => {
+    const ollama = scripted(GOOD);
+    const byok = scripted(GOOD);
+    const result = await resume(setup({ textProvider: "byok" }, ollama, byok).client);
+    expect(result.provider).toBe("ollama");
+    expect(result.warnings).toEqual([expect.stringContaining("not allowed in Settings")]);
+    expect(byok.calls).toHaveLength(0);
+  });
+
+  it("sends a resume to your provider first only with consent", async () => {
+    const ollama = scripted(GOOD);
+    const byok = scripted(GOOD);
+    const client = setup({ textProvider: "byok", allowCloudPii: true }, ollama, byok).client;
+    expect((await resume(client)).provider).toBe("byok");
+    expect(ollama.calls).toHaveLength(0);
+  });
+
+  it("leaves a resume unread, not sent, when consent is off and Ollama is down", async () => {
+    const byok = scripted(GOOD);
+    await expect(
+      resume(setup({ textProvider: "byok" }, scripted("transient"), byok).client),
+    ).rejects.toMatchObject({ kind: "unavailable", retryable: true });
+    expect(byok.calls).toHaveLength(0);
+  });
+
+  it("leaves matching alone: embeddings still start with Ollama's pinned model", async () => {
+    const ollama = scripted([vector()]);
+    const byok = scripted([vector()]);
+    const result = await setup({ textProvider: "byok" }, ollama, byok).client.embed("embedJob", [
+      "a",
+    ]);
+    expect(result).toMatchObject({ provider: "ollama", model: "embed-x" });
+    expect(byok.calls).toHaveLength(0);
+  });
+
+  it("ignores the setting in mode ollama", async () => {
+    const ollama = scripted(GOOD);
+    const byok = scripted(GOOD);
+    const result = await extract(
+      setup({ mode: "ollama", textProvider: "byok" }, ollama, byok).client,
+    );
+    expect(result.provider).toBe("ollama");
+    expect(byok.calls).toHaveLength(0);
+  });
 });

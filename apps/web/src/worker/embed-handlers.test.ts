@@ -100,6 +100,17 @@ describe("embed_job", () => {
     expect(await getPin(t.db)).toEqual({ model: "nomic-embed-text", dimensions: 768 });
   });
 
+  it("queues one re-score once a vector is stored, and not when nothing was embedded", async () => {
+    const { handlers } = world();
+    const id = await withJob();
+    const fitTasks = async () =>
+      (await t.db.select().from(tasks)).filter((row) => row.type === "fit_score");
+    await handlers.embed_job?.execute({ jobId: "missing" }, ctx());
+    expect(await fitTasks()).toHaveLength(0);
+    await handlers.embed_job?.execute({ jobId: id }, ctx());
+    expect(await fitTasks()).toHaveLength(1);
+  });
+
   it("sends the text it was meant to, and nothing else", async () => {
     const seen: string[] = [];
     const id = await withJob();

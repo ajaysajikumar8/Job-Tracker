@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   removeJob,
+  retryFit,
   retryJobSkills,
   storeFollowUp,
   storeJobEdit,
@@ -206,5 +207,12 @@ export async function repostJobAction(jobId: string): Promise<RepostActionResult
 export async function retryJobSkillsAction(jobId: string): Promise<void> {
   assertWritable();
   await retryJobSkills(idSchema.parse(jobId));
+  refresh(jobId);
+}
+
+/** "Try again" after a job's fit could not be made. */
+export async function retryJobFitAction(jobId: string): Promise<void> {
+  assertWritable();
+  await retryFit(idSchema.parse(jobId));
   refresh(jobId);
 }

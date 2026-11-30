@@ -47,6 +47,7 @@ const config = (patch: Partial<AiConfig> = {}): AiConfig => ({
   byokModel: "cloud-x",
   byokApiKey: "sk-TEST-KEY",
   allowCloudPii: false,
+  textProvider: "byok",
   ...patch,
 });
 const chatReply = (content: string) => ({
@@ -209,8 +210,19 @@ describe("classify", () => {
     expect(classify(new OpenAI.APIUserAbortError())).toBeUndefined();
   });
 
-  it("calls a timeout transient", () => {
-    expect(classify(new OpenAI.APIConnectionTimeoutError())).toMatchObject({ kind: "transient" });
+  it("calls a timeout transient, and says why for each kind of temporary failure", () => {
+    expect(classify(new OpenAI.APIConnectionTimeoutError())).toMatchObject({
+      kind: "transient",
+      cause: "timeout",
+    });
+    expect(classify(new OpenAI.APIConnectionError({ message: "refused" }))).toMatchObject({
+      kind: "transient",
+      cause: "unreachable",
+    });
+    const status = (code: number) => classify(new OpenAI.APIError(code, undefined, "x", undefined));
+    expect(status(429)).toMatchObject({ kind: "transient", cause: "rate_limited" });
+    expect(status(503)).toMatchObject({ kind: "transient", cause: "overloaded" });
+    expect(status(408)).toMatchObject({ kind: "transient", cause: "timeout" });
   });
 
   it("calls an error with no status a bad request", () => {
@@ -230,6 +242,7 @@ describe("end to end through the client", () => {
     try {
       respond = () => failure(401);
       const cfg = config({
+        textProvider: "ollama",
         byokBaseUrl: `http://127.0.0.1:${(cloud.address() as AddressInfo).port}/v1`,
       });
       const client = new AIClient({

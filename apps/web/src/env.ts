@@ -12,6 +12,7 @@ export const aiEnvSchema = z.object({
   BYOK_BASE_URL: optional(z.url().optional()),
   BYOK_API_KEY: optional(z.string().optional()),
   BYOK_MODEL: optional(z.string().optional()),
+  TEXT_PROVIDER: optional(z.enum(["byok", "ollama"]).default("byok")),
 });
 
 const baseSchema = aiEnvSchema.extend({

@@ -13,6 +13,7 @@ export const AI_BYOK_API_KEY = "ai_byok_api_key";
 export const AI_ALLOW_CLOUD_PII = "ai_allow_cloud_pii";
 
 export type AiMode = "none" | "ollama" | "byok";
+export type TextProvider = "byok" | "ollama";
 export type AiSource = "environment" | "overridden" | "default";
 
 /** Settings field name, environment variable and built-in default for each AI field. */
@@ -23,6 +24,7 @@ const FIELDS = {
   extraction_model: { env: "EXTRACTION_MODEL", fallback: "qwen2.5:3b" },
   byok_base_url: { env: "BYOK_BASE_URL", fallback: undefined },
   byok_model: { env: "BYOK_MODEL", fallback: undefined },
+  text_provider: { env: "TEXT_PROVIDER", fallback: "byok" },
 } as const;
 export type AiField = keyof typeof FIELDS | "byok_api_key";
 
@@ -35,6 +37,8 @@ export type AiConfig = {
   byokBaseUrl: string | undefined;
   byokModel: string | undefined;
   byokApiKey: string | undefined;
+  /** In mode byok, which provider reads text (skills, resumes) first. The other is the fallback. */
+  textProvider: TextProvider;
   /** Consent to send personal data to a BYOK provider. Settings only, never the environment. */
   allowCloudPii: boolean;
 };
@@ -66,6 +70,7 @@ async function resolve(db: Executor, source: EnvSource) {
     extraction_model: env.EXTRACTION_MODEL,
     byok_base_url: env.BYOK_BASE_URL,
     byok_model: env.BYOK_MODEL,
+    text_provider: env.TEXT_PROVIDER,
   };
   const fields = Object.fromEntries(
     (Object.keys(FIELDS) as (keyof typeof FIELDS)[]).map((field) => {
@@ -104,6 +109,7 @@ export async function getAiConfig(
     byokBaseUrl: fields.byok_base_url.value,
     byokModel: fields.byok_model.value,
     byokApiKey: apiKey.value,
+    textProvider: fields.text_provider.value as TextProvider,
     allowCloudPii: await isConsentGiven(db),
   };
 }

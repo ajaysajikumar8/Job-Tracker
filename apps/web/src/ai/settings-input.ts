@@ -21,7 +21,9 @@ export function parseAiPatch(input: unknown): AiPatchResult {
       ? "Enter a full address, starting with http:// or https://."
       : field === "mode"
         ? "Choose off, Ollama or your own provider."
-        : "Enter a model name, or use Reset to go back to the default.";
+        : field === "text_provider"
+          ? "Choose your provider or Ollama."
+          : "Enter a model name, or use Reset to go back to the default.";
   }
   return Object.keys(errors).length > 0
     ? { ok: false, errors }

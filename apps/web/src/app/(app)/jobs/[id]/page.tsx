@@ -3,20 +3,24 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PageHeader } from "../../../../components/page-header";
 import { Button } from "../../../../components/ui/button";
-import { Empty, ErrorState } from "../../../../components/ui/data-states";
+import { ErrorState } from "../../../../components/ui/data-states";
 import { EligibilityChip, StageChip } from "../../../../components/ui/status-chip";
+import { WriteControls } from "../../../../components/write-controls";
 import {
   loadJob,
   loadJobChain,
   loadJobDeletion,
+  loadJobFit,
   loadJobHistory,
   loadJobSkills,
   loadStageHistory,
 } from "../../../../db/repositories/bound";
+import { isDemo } from "../../../../demo";
 import { describeChange } from "../../../../jobs/fields";
 import { REJECTION_LABELS, STAGE_LABELS, type Stage } from "../../../../jobs/lifecycle";
 import { DeleteJob } from "./delete-job";
 import { FollowUpPanel } from "./follow-up-panel";
+import { JobFit } from "./job-fit";
 import { JobSkills } from "./job-skills";
 import { OverridePanel } from "./override-panel";
 import { RepostButton } from "./repost-button";
@@ -27,15 +31,6 @@ export const metadata = { title: "Job · Job Application Tracker" };
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  if (process.env.DEMO_MODE === "1") {
-    return (
-      <>
-        <PageHeader label="Job" title="Job" />
-        <Empty title="Not available in the demo">Open a job from the list instead.</Empty>
-      </>
-    );
-  }
-
   let data: Awaited<ReturnType<typeof load>>;
   try {
     data = await load(id);
@@ -47,7 +42,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </>
     );
   }
-  const { job, deletion, history, stages, chain, skills } = data;
+  const { job, deletion, history, stages, chain, skills, fit } = data;
   if (!job || !deletion) notFound();
 
   const government = job.sector === "GOVERNMENT";
@@ -95,19 +90,25 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         title={job.title}
         description={job.organization}
         action={
-          <div className="flex gap-3">
-            <Button asChild>
-              <Link href={`/jobs/${job.id}/edit`}>Edit</Link>
-            </Button>
-            <DeleteJob
-              jobId={job.id}
-              organization={job.organization}
-              title={job.title}
-              stageChanges={deletion.stageChanges}
-              postingChanges={deletion.postingChanges}
-              backHref={listHref}
-            />
-          </div>
+          <WriteControls>
+            <div className="flex gap-3">
+              {isDemo() ? (
+                <Button disabled>Edit</Button>
+              ) : (
+                <Button asChild>
+                  <Link href={`/jobs/${job.id}/edit`}>Edit</Link>
+                </Button>
+              )}
+              <DeleteJob
+                jobId={job.id}
+                organization={job.organization}
+                title={job.title}
+                stageChanges={deletion.stageChanges}
+                postingChanges={deletion.postingChanges}
+                backHref={listHref}
+              />
+            </div>
+          </WriteControls>
         }
       />
       <div className="flex max-w-3xl flex-col gap-8">
@@ -160,13 +161,19 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </section>
         )}
 
-        {application.stage === "REJECTED" && !chain.next && <RepostButton jobId={job.id} />}
+        {application.stage === "REJECTED" && !chain.next && (
+          <WriteControls>
+            <RepostButton jobId={job.id} />
+          </WriteControls>
+        )}
 
         <section aria-labelledby="progress" className="flex flex-col gap-4">
           <h2 id="progress" className="font-display text-title font-bold tracking-[-0.03em]">
             Progress
           </h2>
-          <StagePanel jobId={job.id} applicationId={application.id} stage={application.stage} />
+          <WriteControls>
+            <StagePanel jobId={job.id} applicationId={application.id} stage={application.stage} />
+          </WriteControls>
           <ol className="flex flex-col gap-3">
             {stages.map((row) => (
               <li key={`${row.changedAt}:${row.toStage}`} className="border-l-2 border-ink pl-4">
@@ -200,15 +207,17 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <h2 id="followup" className="font-display text-title font-bold tracking-[-0.03em]">
               Recruiter and follow-up
             </h2>
-            <FollowUpPanel
-              jobId={job.id}
-              applicationId={application.id}
-              recruiterName={application.recruiterName}
-              recruiterContact={application.recruiterContact}
-              lastContactAt={application.lastContactAt}
-              nextActionDue={application.nextActionDue}
-              waiting={["APPLIED", "ASSESSMENT", "INTERVIEW"].includes(application.stage)}
-            />
+            <WriteControls>
+              <FollowUpPanel
+                jobId={job.id}
+                applicationId={application.id}
+                recruiterName={application.recruiterName}
+                recruiterContact={application.recruiterContact}
+                lastContactAt={application.lastContactAt}
+                nextActionDue={application.nextActionDue}
+                waiting={["APPLIED", "ASSESSMENT", "INTERVIEW"].includes(application.stage)}
+              />
+            </WriteControls>
           </section>
         )}
 
@@ -289,12 +298,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 <span className="font-semibold">Notes on the criteria:</span> {job.criteriaNote}
               </p>
             )}
-            <OverridePanel
-              jobId={job.id}
-              applicationId={application.id}
-              override={application.override}
-              note={application.overrideNote}
-            />
+            <WriteControls>
+              <OverridePanel
+                jobId={job.id}
+                applicationId={application.id}
+                override={application.override}
+                note={application.overrideNote}
+              />
+            </WriteControls>
           </section>
         )}
 
@@ -330,19 +341,21 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <p className="max-w-prose whitespace-pre-wrap text-body">{job.descriptionText}</p>
           </section>
         )}
-        {skills && <JobSkills jobId={job.id} status={skills} />}
+        {fit && <JobFit jobId={job.id} status={fit} sample={isDemo()} />}
+        {skills && <JobSkills jobId={job.id} status={skills} sample={isDemo()} />}
       </div>
     </>
   );
 }
 
 async function load(id: string) {
-  const [job, deletion, changes, chain, skills] = await Promise.all([
+  const [job, deletion, changes, chain, skills, fit] = await Promise.all([
     loadJob(id),
     loadJobDeletion(id),
     loadJobHistory(id),
     loadJobChain(id),
     loadJobSkills(id),
+    loadJobFit(id),
   ]);
   const stages = job ? await loadStageHistory(job.application.id) : [];
   // Rows of one save share a timestamp: show them together.
@@ -352,5 +365,5 @@ async function load(id: string) {
     else groups.push({ changedAt: row.changedAt, rows: [row] });
     return groups;
   }, []);
-  return { job, deletion, history, stages, chain, skills };
+  return { job, deletion, history, stages, chain, skills, fit };
 }

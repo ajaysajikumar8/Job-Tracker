@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { loadJobs } from "../../db/repositories/bound";
+import { loadJobs, loadThinProfile } from "../../db/repositories/bound";
+import { isDemo } from "../../demo";
 import { localDate } from "../../jobs/table";
 import { PageHeader } from "../page-header";
 import { Button } from "../ui/button";
 import { Empty, ErrorState, Loading } from "../ui/data-states";
 import { JobsTable } from "./jobs-table";
+import { ThinProfileNotice } from "./thin-profile-notice";
 
 type Props = {
   sector: "GOVERNMENT" | "PRIVATE";
@@ -28,7 +30,11 @@ export async function SectorPage({
 }: Props) {
   await connection();
   const addHref = `/jobs/new?sector=${sector}`;
-  const add = (
+  const add = isDemo() ? (
+    <Button variant="accent" disabled title="Read-only demo">
+      Add a job
+    </Button>
+  ) : (
     <Button asChild variant="accent">
       <Link href={addHref}>Add a job</Link>
     </Button>
@@ -36,6 +42,7 @@ export async function SectorPage({
   return (
     <>
       <PageHeader label={label} title={title} description={description} action={add} />
+      {sector === "PRIVATE" && <ThinNotice />}
       <Suspense fallback={<Loading label="Loading jobs" />}>
         <Rows sector={sector} emptyTitle={emptyTitle} emptyText={emptyText} addHref={addHref} />
       </Suspense>
@@ -49,9 +56,6 @@ async function Rows({
   emptyText,
   addHref,
 }: Pick<Props, "sector" | "emptyTitle" | "emptyText"> & { addHref: string }) {
-  if (process.env.DEMO_MODE === "1") {
-    return <Empty title="Not available yet">The demo has no jobs to show.</Empty>;
-  }
   let jobs: Awaited<ReturnType<typeof loadJobs>>;
   try {
     jobs = await loadJobs(sector);
@@ -73,4 +77,18 @@ async function Rows({
     );
   }
   return <JobsTable sector={sector} rows={jobs} today={localDate()} />;
+}
+
+/** Hidden when AI is off, the profile has a resume, or the profile cannot be read. */
+async function ThinNotice() {
+  if (isDemo()) return null;
+  try {
+    return (await loadThinProfile()) ? (
+      <div className="mb-4">
+        <ThinProfileNotice />
+      </div>
+    ) : null;
+  } catch {
+    return null;
+  }
 }

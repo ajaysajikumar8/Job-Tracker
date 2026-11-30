@@ -1,19 +1,39 @@
 import type { AiConfig } from "../db/repositories/ai-config";
 import type { Provider, ProviderName } from "./client";
 import { EMBEDDING_DIMENSIONS } from "./embedding-text";
-import { type FailureKind, ProviderError } from "./errors";
+import { type FailureKind, ProviderError, type TransientCause } from "./errors";
 import { createProviders, type Timeouts } from "./openai-provider";
 
-export type CheckResult = { ok: true; detail: string } | { ok: false; problem: string };
+export type CheckResult =
+  | { ok: true; detail: string }
+  | { ok: false; problem: string; kind?: FailureKind };
 export type ProviderReport =
   | { provider: ProviderName; setup: string }
-  | { provider: ProviderName; chat: CheckResult; embeddings: CheckResult };
+  | {
+      provider: ProviderName;
+      chat: CheckResult;
+      embeddings: CheckResult;
+      /** Only when your own provider lacks the embedding model: could Ollama on this computer serve it? */
+      ollamaMatching?: CheckResult;
+      /** Only when Settings says Ollama reads text first: does it? Otherwise nothing would have checked it. */
+      ollamaReading?: CheckResult;
+    };
 
 /** A test is a person waiting at a button, so it gives up sooner than a background task. */
 const TEST_TIMEOUTS: Timeouts = { chatMs: 30_000, embedMs: 15_000 };
 
-const PROBLEMS: Record<FailureKind, (model: string) => string> = {
-  transient: () => "No answer. Check that it is running at that address and the model is loaded.",
+const TRANSIENT: Record<TransientCause, string> = {
+  rate_limited:
+    "The provider is limiting requests (a rate limit or quota). Wait a minute and test again, or check your quota.",
+  overloaded: "The provider had a server error or is overloaded. Try again in a few minutes.",
+  timeout: "No answer in time. Try again, and check that the model is loaded.",
+  unreachable: "Could not connect. Check the address, and that the server is running.",
+};
+
+type Problems = Record<FailureKind, (model: string, cause?: TransientCause) => string>;
+
+const PROBLEMS: Problems = {
+  transient: (_model, cause) => TRANSIENT[cause ?? "unreachable"],
   auth: () => "The key was rejected.",
   bad_request: () => "It refused the request.",
   model_not_found: (model) => `It does not have a model called "${model}".`,
@@ -24,12 +44,17 @@ const PROBLEMS: Record<FailureKind, (model: string) => string> = {
 async function attempt(
   model: string,
   run: () => Promise<CheckResult>,
-  problems: Record<FailureKind, (model: string) => string> = PROBLEMS,
+  problems: Problems = PROBLEMS,
 ): Promise<CheckResult> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ProviderError) return { ok: false, problem: problems[error.kind](model) };
+    if (error instanceof ProviderError)
+      return {
+        ok: false,
+        problem: problems[error.kind](model, error.cause),
+        kind: error.kind,
+      };
     throw error;
   }
 }
@@ -65,61 +90,108 @@ export function checkEmbedding(provider: Provider, model: string): Promise<Check
   );
 }
 
+export type MatchingNotice = { tone: "warn" | "bad"; name: string; text: string };
+
+/**
+ * What to tell the user when their own provider lacks the embedding model, given what Ollama said
+ * about serving it. Embeddings are tried on Ollama first, so Ollama having it is not a failure.
+ */
+export function missingModelNotice(model: string, ollama: CheckResult): MatchingNotice {
+  if (ollama.ok) {
+    return {
+      tone: "warn",
+      name: "Matching: done by Ollama",
+      text: `Your provider does not have "${model}". Ollama on this computer has it and does the matching instead.`,
+    };
+  }
+  const advice =
+    'Pick a "Model for matching" that your provider offers and that returns 768 values, or';
+  const fix = "check that Ollama is running and has this model.";
+  return ollama.kind === "model_not_found"
+    ? {
+        tone: "bad",
+        name: "Matching: problem",
+        text: `Neither your provider nor Ollama on this computer has "${model}". ${advice} add the model to Ollama.`,
+      }
+    : {
+        tone: "bad",
+        name: "Matching: problem",
+        text: `Your provider does not have "${model}", and Ollama on this computer could not be used instead (${ollama.problem}) ${advice} ${fix}`,
+      };
+}
+
+/** One reply to a fixed word: does the model exist, and does it answer? */
+export function checkChat(provider: Provider, model: string): Promise<CheckResult> {
+  return attempt(model, async () => {
+    const reply = await provider.chat({
+      model,
+      system: 'Reply with the JSON {"ok": true}.',
+      user: "ping",
+    });
+    return reply.trim() === "" ? unusable(model) : { ok: true, detail: `"${model}" answered.` };
+  });
+}
+
 /** Tries one provider with a harmless fixed prompt: nothing from the user's data is sent. */
 export async function checkProvider(
   provider: Provider,
   models: { chat: string; embedding: string },
 ): Promise<{ chat: CheckResult; embeddings: CheckResult }> {
   const [chat, embeddings] = await Promise.all([
-    attempt(models.chat, async () => {
-      const reply = await provider.chat({
-        model: models.chat,
-        system: 'Reply with the JSON {"ok": true}.',
-        user: "ping",
-      });
-      return reply.trim() === ""
-        ? unusable(models.chat)
-        : { ok: true, detail: `"${models.chat}" answered.` };
-    }),
+    checkChat(provider, models.chat),
     checkEmbedding(provider, models.embedding),
   ]);
   return { chat, embeddings };
 }
 
-/** Tests every provider the current mode would use, with the saved settings. Mode `none` has nothing to test. */
+/**
+ * Tests the provider the current mode uses, with the saved settings, and no other, except two small
+ * Ollama checks that stand in for what would otherwise go unchecked. Mode `none` has nothing to test.
+ */
 export async function testAiConnection(
   config: AiConfig,
   providers: Record<ProviderName, Provider> = createProviders(config, TEST_TIMEOUTS),
 ): Promise<ProviderReport[]> {
   if (config.mode === "none") return [];
-  const reports: ProviderReport[] = [
+  if (config.mode === "ollama") {
+    return [
+      {
+        provider: "ollama",
+        ...(await checkProvider(providers.ollama, {
+          chat: config.extractionModel,
+          embedding: config.embeddingModel,
+        })),
+      },
+    ];
+  }
+  const missing = [
+    config.byokBaseUrl ? null : "an address",
+    config.byokModel ? null : "a model",
+    config.byokApiKey ? null : "a key",
+  ].filter((part) => part !== null);
+  if (missing.length > 0) return [{ provider: "byok", setup: `Set ${missing.join(", ")} first.` }];
+  const own = await checkProvider(providers.byok, {
+    chat: config.byokModel as string,
+    embedding: config.embeddingModel,
+  });
+  // Embeddings are tried on Ollama first, so a provider without the model is only a problem if Ollama
+  // cannot serve it either. That is checked only here, so the usual test stays one provider.
+  const missingModel = !own.embeddings.ok && own.embeddings.kind === "model_not_found";
+  // When Ollama is chosen to read text first, nothing else would have tried it.
+  const [ollamaMatching, ollamaReading] = await Promise.all([
+    missingModel ? checkEmbedding(providers.ollama, config.embeddingModel) : undefined,
+    config.textProvider === "ollama"
+      ? checkChat(providers.ollama, config.extractionModel)
+      : undefined,
+  ]);
+  return [
     {
-      provider: "ollama",
-      ...(await checkProvider(providers.ollama, {
-        chat: config.extractionModel,
-        embedding: config.embeddingModel,
-      })),
+      provider: "byok",
+      ...own,
+      ...(ollamaMatching ? { ollamaMatching } : {}),
+      ...(ollamaReading ? { ollamaReading } : {}),
     },
   ];
-  if (config.mode === "byok") {
-    const missing = [
-      config.byokBaseUrl ? null : "an address",
-      config.byokModel ? null : "a model",
-      config.byokApiKey ? null : "a key",
-    ].filter((part) => part !== null);
-    reports.push(
-      missing.length > 0
-        ? { provider: "byok", setup: `Set ${missing.join(", ")} first.` }
-        : {
-            provider: "byok",
-            ...(await checkProvider(providers.byok, {
-              chat: config.byokModel as string,
-              embedding: config.embeddingModel,
-            })),
-          },
-    );
-  }
-  return reports;
 }
 
 /**

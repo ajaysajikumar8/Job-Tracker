@@ -301,6 +301,7 @@ export const aiOverridesSchema = z.strictObject({
   extraction_model: z.string().trim().min(1).optional(),
   byok_base_url: z.url().optional(),
   byok_model: z.string().trim().min(1).optional(),
+  text_provider: z.enum(["byok", "ollama"]).optional(),
 });
 export type AiOverrides = z.infer<typeof aiOverridesSchema>;
 

@@ -1,5 +1,6 @@
 import { getDb } from "../client";
 import {
+  aiResultsVisible,
   describeAiConfig,
   getAiConfig,
   resetAiField,
@@ -23,7 +24,9 @@ import {
   getEmbeddingStatus,
   reconcileEmbeddings,
   retryEmbedding,
+  retryJobFit,
 } from "./embeddings";
+import { getJobFitStatus, isProfileThin } from "./fit";
 import {
   createJob,
   deleteJob,
@@ -117,10 +120,19 @@ export const loadResumeSkills = async () => {
 export const loadJobSkills = async (jobId: string) => {
   const { db } = await getDb();
   const status = await getJobSkillStatus(db, jobId);
-  return status && (await getAiConfig(db)).mode === "none"
-    ? { ...status, task: null, reason: null }
-    : status;
+  return status && !(await aiResultsVisible(db)) ? { ...status, task: null, reason: null } : status;
 };
+/** A private job's fit, or null when AI is off or the job never has one. */
+export const loadJobFit = async (jobId: string) => {
+  const { db } = await getDb();
+  return (await aiResultsVisible(db)) ? ((await getJobFitStatus(db, jobId)) ?? null) : null;
+};
+/** True when AI is on and the profile has no resume text, so scores are rough. */
+export const loadThinProfile = async () => {
+  const { db } = await getDb();
+  return (await getAiConfig(db)).mode !== "none" && (await isProfileThin(db));
+};
+export const retryFit = async (jobId: string) => retryJobFit((await getDb()).db, jobId);
 export const retryJobSkills = async (jobId: string) =>
   requestSkillExtraction((await getDb()).db, jobId);
 export const dismissResumeSkills = async () => dismissResumeSuggestions((await getDb()).db);

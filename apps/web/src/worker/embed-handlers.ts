@@ -12,6 +12,7 @@ import {
   resolveEmbeddingModel,
   storeEmbedding,
 } from "../db/repositories/embeddings";
+import { requestFitScore } from "../db/repositories/fit";
 import {
   DeferTaskError,
   defineHandler,
@@ -70,6 +71,7 @@ export function embedHandlers(makeClient: (config: AiConfig) => AIClient): Handl
     await storeEmbedding(db, target, vector, model);
     await ensurePin(db, model);
     await clearPauseIfSet(db);
+    await requestFitScore(db);
   }
 
   return {

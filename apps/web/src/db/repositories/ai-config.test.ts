@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup } from "../../backup/export";
 import { openBackup } from "../../backup/read";
 import { createTestDb } from "../testing";
@@ -7,6 +7,7 @@ import {
   AI_ALLOW_CLOUD_PII,
   AI_BYOK_API_KEY,
   AI_OVERRIDES,
+  aiResultsVisible,
   describeAiConfig,
   getAiConfig,
   resetAiField,
@@ -42,6 +43,7 @@ describe("getAiConfig", () => {
       byokBaseUrl: undefined,
       byokModel: undefined,
       byokApiKey: undefined,
+      textProvider: "byok",
       allowCloudPii: false,
     });
   });
@@ -133,6 +135,27 @@ describe("resetAiField", () => {
     await resetAiField(t.db, "byok_api_key"); // nothing to remove is fine
   });
 
+  it("reads which provider reads text first: provider by default, environment, then Settings", async () => {
+    expect((await getAiConfig(t.db, {})).textProvider).toBe("byok");
+    expect((await getAiConfig(t.db, { TEXT_PROVIDER: "ollama" })).textProvider).toBe("ollama");
+    expect((await getAiConfig(t.db, { TEXT_PROVIDER: "" })).textProvider).toBe("byok");
+    await saveAiOverrides(t.db, { text_provider: "ollama" });
+    expect((await getAiConfig(t.db, { TEXT_PROVIDER: "byok" })).textProvider).toBe("ollama");
+    const view = await describeAiConfig(t.db, { TEXT_PROVIDER: "byok" });
+    expect(view.fields.text_provider).toEqual({ value: "ollama", source: "overridden" });
+    await resetAiField(t.db, "text_provider");
+    expect((await describeAiConfig(t.db, {})).fields.text_provider).toEqual({
+      value: "byok",
+      source: "default",
+    });
+  });
+
+  it("rejects an unknown choice, in Settings and in a stored value", async () => {
+    await expect(saveAiOverrides(t.db, { text_provider: "telepathy" as "byok" })).rejects.toThrow();
+    await setSetting(t.db, AI_OVERRIDES, { text_provider: "telepathy" });
+    expect((await getAiConfig(t.db, {})).textProvider).toBe("byok"); // unusable overrides are ignored
+  });
+
   it("is harmless when nothing was overridden", async () => {
     await resetAiField(t.db, "mode");
     expect((await getAiConfig(t.db, env)).mode).toBe("byok");
@@ -186,5 +209,20 @@ describe("backups", () => {
     const saved = openBackup(bytes, key).tables.settings ?? [];
     expect(saved.map((row) => (row as { key: string }).key)).toEqual([AI_OVERRIDES]);
     expect(JSON.stringify(saved)).not.toContain("sk-DB-SECRET-456");
+  });
+});
+
+describe("aiResultsVisible", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is off while AI is off, on with AI on", async () => {
+    expect(await aiResultsVisible(t.db)).toBe(false);
+    await saveAiOverrides(t.db, { mode: "ollama" });
+    expect(await aiResultsVisible(t.db)).toBe(true);
+  });
+
+  it("is on in the demo even with AI off, so stored results show", async () => {
+    vi.stubEnv("DEMO_MODE", "1");
+    expect(await aiResultsVisible(t.db)).toBe(true);
   });
 });

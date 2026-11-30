@@ -23,6 +23,7 @@ const row = (id: string, extra: Partial<TableRow> = {}): TableRow => ({
   vacancies: null,
   recruiterName: null,
   fitScore: null,
+  fitStale: false,
   enteredAt: null,
   stage: "DISCOVERED",
   eligibilityStatus: "not_evaluated",

@@ -19,7 +19,13 @@ describe("parseEnv", () => {
       OLLAMA_BASE_URL: "http://localhost:11434/v1",
       EMBEDDING_MODEL: "nomic-embed-text",
       EXTRACTION_MODEL: "qwen2.5:3b",
+      TEXT_PROVIDER: "byok",
     });
+  });
+
+  it("accepts ollama or byok for TEXT_PROVIDER, and nothing else", () => {
+    expect(parseEnv({ RECOVERY_KEY: KEY, TEXT_PROVIDER: "ollama" }).TEXT_PROVIDER).toBe("ollama");
+    expect(() => parseEnv({ RECOVERY_KEY: KEY, TEXT_PROVIDER: "gemini" })).toThrow(/TEXT_PROVIDER/);
   });
 
   it("fails on a missing or empty key and names the generator command", () => {

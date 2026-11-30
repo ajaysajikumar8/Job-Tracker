@@ -11,6 +11,7 @@ import {
 } from "../../jobs/reminders";
 import { applications, jobPostings, reminderDismissals } from "../schema";
 import type { ReminderDismissalInput } from "../validation";
+import { aiResultsVisible } from "./ai-config";
 import { listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
 import { getFollowUpThresholds, getLastRestore } from "./settings";
@@ -74,21 +75,27 @@ export async function getDashboard(
     counts.bySector[row.sector] += row.n;
   }
 
-  // A deadline decides what is worth doing only for jobs not yet applied to.
-  const discovered = await db
-    .select({
-      jobId: jobPostings.id,
-      title: jobPostings.title,
-      organization: jobPostings.organization,
-      sector: jobPostings.sectorType,
-      deadlineOn: jobPostings.deadlineOn,
-      deadlineTime: jobPostings.deadlineTime,
-      eligibility: sql<string>`coalesce(${applications.eligibilityOverride}, ${applications.eligibilityStatus})`,
-      fitScore: applications.fitScore,
-    })
-    .from(applications)
-    .innerJoin(jobPostings, eq(applications.jobId, jobPostings.id))
-    .where(eq(applications.lifecycleStage, "DISCOVERED"));
+  // A deadline decides what is worth doing only for jobs not yet applied to. With AI off no fit is shown.
+  const aiOn = await aiResultsVisible(db);
+  const discovered = (
+    await db
+      .select({
+        jobId: jobPostings.id,
+        title: jobPostings.title,
+        organization: jobPostings.organization,
+        sector: jobPostings.sectorType,
+        deadlineOn: jobPostings.deadlineOn,
+        deadlineTime: jobPostings.deadlineTime,
+        eligibility: sql<string>`coalesce(${applications.eligibilityOverride}, ${applications.eligibilityStatus})`,
+        fitScore: applications.fitScore,
+      })
+      .from(applications)
+      .innerJoin(jobPostings, eq(applications.jobId, jobPostings.id))
+      .where(eq(applications.lifecycleStage, "DISCOVERED"))
+  ).map((job) => ({
+    ...job,
+    fitScore: aiOn ? job.fitScore : null,
+  }));
 
   const closesAt = (job: DashboardJob) =>
     job.deadlineOn === null
