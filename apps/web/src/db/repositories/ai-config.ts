@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { isDemo } from "../../demo";
 import { aiEnvSchema } from "../../env";
 import { settings } from "../schema";
 import { type AiOverrides, aiOverridesSchema } from "../validation";
@@ -150,4 +151,9 @@ export async function resetAiField(db: Executor, field: AiField, now = Date.now(
 
 export function setAllowCloudPii(db: Executor, allowed: boolean, now = Date.now()) {
   return setSetting(db, AI_ALLOW_CLOUD_PII, allowed, now);
+}
+
+/** Whether stored AI results (skills, fit scores) are shown: AI is on, or this is the demo, which shows results stored in advance. */
+export async function aiResultsVisible(db: Executor): Promise<boolean> {
+  return isDemo() || (await getAiConfig(db)).mode !== "none";
 }
