@@ -16,7 +16,10 @@ export type AiMode = "none" | "ollama" | "byok";
 export type TextProvider = "byok" | "ollama";
 export type AiSource = "environment" | "overridden" | "default";
 
-/** Settings field name, environment variable and built-in default for each AI field. */
+/**
+ * Settings field name, environment variable and built-in default for each AI field. A field with no
+ * environment variable (`env: undefined`) is set in Settings only.
+ */
 const FIELDS = {
   mode: { env: "AI_MODE", fallback: "none" },
   ollama_base_url: { env: "OLLAMA_BASE_URL", fallback: "http://localhost:11434/v1" },
@@ -24,7 +27,7 @@ const FIELDS = {
   extraction_model: { env: "EXTRACTION_MODEL", fallback: "qwen2.5:3b" },
   byok_base_url: { env: "BYOK_BASE_URL", fallback: undefined },
   byok_model: { env: "BYOK_MODEL", fallback: undefined },
-  text_provider: { env: "TEXT_PROVIDER", fallback: "byok" },
+  text_provider: { env: undefined, fallback: "byok" },
 } as const;
 export type AiField = keyof typeof FIELDS | "byok_api_key";
 
@@ -62,7 +65,7 @@ async function readKeyOverride(db: Executor): Promise<string | undefined> {
 async function resolve(db: Executor, source: EnvSource) {
   const env = aiEnvSchema.parse(source);
   const overrides = await readOverrides(db);
-  const fromEnv = (name: string) => (source[name] ?? "") !== "";
+  const fromEnv = (name: string | undefined) => name !== undefined && (source[name] ?? "") !== "";
   const envValues: Record<keyof typeof FIELDS, string | undefined> = {
     mode: env.AI_MODE,
     ollama_base_url: env.OLLAMA_BASE_URL,
@@ -70,7 +73,7 @@ async function resolve(db: Executor, source: EnvSource) {
     extraction_model: env.EXTRACTION_MODEL,
     byok_base_url: env.BYOK_BASE_URL,
     byok_model: env.BYOK_MODEL,
-    text_provider: env.TEXT_PROVIDER,
+    text_provider: FIELDS.text_provider.fallback,
   };
   const fields = Object.fromEntries(
     (Object.keys(FIELDS) as (keyof typeof FIELDS)[]).map((field) => {

@@ -135,13 +135,11 @@ describe("resetAiField", () => {
     await resetAiField(t.db, "byok_api_key"); // nothing to remove is fine
   });
 
-  it("reads which provider reads text first: provider by default, environment, then Settings", async () => {
+  it("reads which provider reads text first: provider by default, then Settings", async () => {
     expect((await getAiConfig(t.db, {})).textProvider).toBe("byok");
-    expect((await getAiConfig(t.db, { TEXT_PROVIDER: "ollama" })).textProvider).toBe("ollama");
-    expect((await getAiConfig(t.db, { TEXT_PROVIDER: "" })).textProvider).toBe("byok");
     await saveAiOverrides(t.db, { text_provider: "ollama" });
-    expect((await getAiConfig(t.db, { TEXT_PROVIDER: "byok" })).textProvider).toBe("ollama");
-    const view = await describeAiConfig(t.db, { TEXT_PROVIDER: "byok" });
+    expect((await getAiConfig(t.db, {})).textProvider).toBe("ollama");
+    const view = await describeAiConfig(t.db, {});
     expect(view.fields.text_provider).toEqual({ value: "ollama", source: "overridden" });
     await resetAiField(t.db, "text_provider");
     expect((await describeAiConfig(t.db, {})).fields.text_provider).toEqual({

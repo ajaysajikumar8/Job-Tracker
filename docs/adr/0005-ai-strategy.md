@@ -274,3 +274,8 @@ A real run on a Gemini free-tier key showed that every task tried Ollama first, 
 - **A provider that is not fully set up is skipped quietly**, so a user with only Ollama is unaffected. The choice appears in Settings only once the address, model and key are set, and the screen words it from the saved settings and the consent switch, without claiming Ollama is installed.
 - **Test connection** still tests your provider only, plus one small Ollama chat request (`ollamaReading`) when Ollama is chosen to read first, since nothing else would have tried it.
 - **Cost of a quota limit:** when the provider's daily quota is used up, each text task makes three requests (the first try and two retries on 429) before Ollama is tried. This repeats until the quota resets and is accepted for now.
+
+## Amendment (2026-11-30): `text_provider` has no environment variable
+
+The 2026-11-30 routing amendment gave `text_provider` an environment variable, `TEXT_PROVIDER`. It is removed: only a user who runs both Ollama and a cloud provider ever changes it, the choice is hidden in Settings until the provider is set up, and a headless setup is configured through the other AI variables anyway. `text_provider` is now a Settings-only field (`byok` or `ollama`, default `byok`, resettable like the others); it still shows "default" or "overridden", never "from environment". Everything else in that amendment stands.
+
