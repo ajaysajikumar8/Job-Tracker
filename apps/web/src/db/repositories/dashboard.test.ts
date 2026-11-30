@@ -10,7 +10,7 @@ import {
   profileInputSchema,
   recruiterInputSchema,
 } from "../validation";
-import { saveAiOverrides } from "./ai-config";
+import { saveAiOverrides, saveByokApiKey } from "./ai-config";
 import { changeStage, recordFollowUp, setRecruiter } from "./applications";
 import { dismissReminder, getDashboard } from "./dashboard";
 import { recomputeAll, setEligibilityOverride } from "./eligibility";
@@ -383,6 +383,23 @@ describe("backup and restore notices", () => {
     });
     expect(await types()).toEqual([]);
     expect((await getDashboard(t.db, new Date(noon.getTime() + 30 * day))).reminders).toEqual([]);
+  });
+
+  it("tell you to enter the API key again only when the restored mode needs one", async () => {
+    await setSetting(t.db, LAST_RESTORE, {
+      at: noon.getTime() - day,
+      backup_created_at: "2026-11-28T17:14:07.367Z",
+      pre_restore: null,
+    });
+    const message = async () => (await getDashboard(t.db, noon)).reminders[0]?.message ?? "";
+
+    expect(await message()).not.toContain("API key"); // AI off
+    await saveAiOverrides(t.db, { mode: "ollama" });
+    expect(await message()).not.toContain("API key"); // Ollama needs no key
+    await saveAiOverrides(t.db, { mode: "byok" });
+    expect(await message()).toContain("enter it again in Settings → AI");
+    await saveByokApiKey(t.db, "sk-DB-KEY");
+    expect(await message()).not.toContain("API key"); // already entered
   });
 
   it("ignore a stored restore record that is not usable", async () => {
