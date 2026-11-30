@@ -1,0 +1,51 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx scripts/launcher.ts dev",
+    "start": "tsx scripts/launcher.ts start",
+    "build": "next build",
+    "keygen": "tsx scripts/keygen.ts",
+    "bootstrap": "tsx scripts/bootstrap.ts",
+    "seed": "tsx scripts/bootstrap.ts seed",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.9",
+    "@libsql/client": "0.18.0",
+    "@next/env": "^16.4.6",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tanstack/react-table": "^8.21.3",
+    "cmdk": "^1.1.1",
+    "drizzle-orm": "0.45.4",
+    "drizzle-zod": "0.8.3",
+    "fflate": "^0.8.3",
+    "mammoth": "^1.13.0",
+    "next": "^16.4.6",
+    "node-cron": "^4.6.0",
+    "openai": "^7.65.0",
+    "postcss": "^8.5.33",
+    "radix-ui": "^1.8.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-hook-form": "^7.92.0",
+    "tailwindcss": "^4.3.5",
+    "unpdf": "^2.2.2",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "5.1.0",
+    "drizzle-kit": "0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:",
+    "vitest": "^5.1.0"
+  }
+}
