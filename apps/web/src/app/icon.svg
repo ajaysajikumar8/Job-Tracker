@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Job Application Tracker</title>
   <style>
     .box { fill: #15171b; }
     @media (prefers-color-scheme: dark) { .box { fill: #ecede8; } }
