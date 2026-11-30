@@ -44,3 +44,8 @@ On review, that direction does not hold up:
 - **Negative:** Real users must self-host, so the realistic audience is developers rather than every job seeker.
 - **Negative:** Demo visitors cannot try the AI features live. They only see precomputed output.
 - **License: MIT** (`LICENSE` at the repo root). It suits a portfolio project that others can self-host. AGPL-3.0 would only matter for protecting a future hosted tier, and this ADR drops that direction. If an open-core hosted option is ever revived, the license is the first thing to revisit, and relicensing stays easy only while there are no outside contributors.
+
+## Amendment 2026-11-30: demo skills and fit scores are sample values
+
+Point 4 said the demo's AI results are precomputed locally. The demo's skills and fit scores are now written by hand in `apps/web/scripts/demo-data.ts` and stored with the label "demo sample" (provider `demo`), never as the output of a model. Building the demo database then needs no Ollama, no key and no AI code path, and nothing can fail on a machine or host without AI. The demo still makes zero live AI calls. The cost: a visitor sees sample numbers, not output from the real pipeline, so the demo cannot be used to judge fit quality. The real pipeline is shown by the app itself when self-hosted.
+
