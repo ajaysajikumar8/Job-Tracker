@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DbKeyMismatchError } from "../src/db/client";
 import { EnvError } from "../src/env";
-import { launch, type ProcessSpec } from "./launcher";
+import { launch, type ProcessSpec, webPort } from "./launcher";
 
 const WEB_DIR = fileURLToPath(new URL("..", import.meta.url));
 
@@ -154,6 +154,16 @@ describe("launch", () => {
       expect.stringContaining("RECOVERY_KEY does not match this database"),
     );
     expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining("bootstrap failed"));
+  });
+});
+
+describe("webPort", () => {
+  it("is 4817 unless WEB_PORT is a plausible port number", () => {
+    expect(webPort({})).toBe("4817");
+    expect(webPort({ WEB_PORT: "4850" })).toBe("4850");
+    for (const bad of ["", "abc", "1", "123456", "48 50"]) {
+      expect(webPort({ WEB_PORT: bad })).toBe("4817");
+    }
   });
 });
 
