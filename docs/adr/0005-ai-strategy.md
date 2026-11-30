@@ -279,3 +279,13 @@ A real run on a Gemini free-tier key showed that every task tried Ollama first, 
 
 The 2026-11-30 routing amendment gave `text_provider` an environment variable, `TEXT_PROVIDER`. It is removed: only a user who runs both Ollama and a cloud provider ever changes it, the choice is hidden in Settings until the provider is set up, and a headless setup is configured through the other AI variables anyway. `text_provider` is now a Settings-only field (`byok` or `ollama`, default `byok`, resettable like the others); it still shows "default" or "overridden", never "from environment". Everything else in that amendment stands.
 
+## Amendment (2026-11-30): AI settings are Settings-only
+
+This supersedes "Configuration: environment defaults, database overrides". The AI environment variables (`AI_MODE`, `OLLAMA_BASE_URL`, `EMBEDDING_MODEL`, `EXTRACTION_MODEL`, `BYOK_BASE_URL`, `BYOK_API_KEY`, `BYOK_MODEL`) are removed. Every AI field is set in Settings → AI, is stored in the database, and has **Reset to default**, which deletes the override so the built-in default applies. The resolver (`getAiConfig`) returns the override, else the built-in default.
+
+- **Why:** for a single user with a Settings screen the variables were a second way to set the same thing. A key in `.env.local` is plain text on disk, while a key saved in Settings sits in the encrypted database. The only argument for the environment was a headless or Docker setup, and no Docker image exists yet.
+- **Fields show "default" or "overridden"**; "from environment" is gone. Old `AI_*` lines left in an `.env.local` are ignored, not an error.
+- **API key after a restore:** a saved key was already excluded from backups, so it must be entered again after a restore. The environment option that avoided this is gone.
+- **Docker, when the image exists:** inside a container `localhost` is the container, so set the Ollama address in Settings to the host (for example `http://host.docker.internal:11434/v1`). A pre-seeded default can be reconsidered then, with its own amendment.
+- Consent, the pinned embedding model, routing and every other rule in this ADR are unchanged. `.env.example` now holds only the recovery key, the data folder and port, and the demo settings.
+

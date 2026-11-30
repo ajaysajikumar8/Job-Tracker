@@ -338,7 +338,7 @@ describe("a complete restore", () => {
     await setAllowCloudPii(target.db, true);
     await stage(upload(await sourceBackup()));
     await restart();
-    expect((await getAiConfig(target.db, {})).allowCloudPii).toBe(true);
+    expect((await getAiConfig(target.db)).allowCloudPii).toBe(true);
 
     await setAllowCloudPii(target.db, false);
     const forged = rewriteBackup(await sourceBackup(), BACKUP_KEY, ({ tables }) => {
@@ -346,7 +346,7 @@ describe("a complete restore", () => {
     });
     await stage(upload(forged));
     await restart();
-    expect((await getAiConfig(target.db, {})).allowCloudPii).toBe(false);
+    expect((await getAiConfig(target.db)).allowCloudPii).toBe(false);
   });
 
   it("brings the model pin but no vectors, then rebuilds on Ollama and asks first on a cloud provider", async () => {

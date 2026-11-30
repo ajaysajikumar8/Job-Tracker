@@ -82,7 +82,7 @@ Before any database migration the app copies your database to `data/backups/pre-
 
 ## Optional AI
 
-Settings → **AI (optional)** has three modes: **Off** (default), **Ollama** (a model on your computer) and **Your own provider** (any OpenAI-compatible endpoint with your key). Environment variables set the defaults and Settings overrides them; each field has a **Reset to default**. **Test connection** checks the setup in plain words.
+Settings → **AI (optional)** has three modes: **Off** (default), **Ollama** (a model on your computer) and **Your own provider** (any OpenAI-compatible endpoint with your key). Every field is set there (there are no AI environment variables) and has a **Reset to default**. **Test connection** checks the setup in plain words.
 
 ### With Ollama
 
@@ -92,13 +92,13 @@ Settings → **AI (optional)** has three modes: **Off** (default), **Ollama** (a
    ollama pull nomic-embed-text   # matching jobs to your profile
    ollama pull qwen2.5:3b         # reading skills from text
    ```
-3. In Settings → AI, choose **Ollama** and press **Test connection**. (Or set `AI_MODE=ollama` in `.env.local`.)
+3. In Settings → AI, choose **Ollama** and press **Test connection**.
 
 The matching model is pinned: changing it re-processes every job and the app asks you to confirm first. Fit scores rank jobs against each other; they are not percentages, and a small model can misread skills, so the app says which model produced each result.
 
 ### With your own provider
 
-Enter the endpoint address, a model and your key in Settings → AI. The key is write-only (the page only ever shows "set" or "not set"), is stored in the database, and is not included in backups. Sending personal data to a cloud provider is a separate consent switch, off by default.
+Enter the endpoint address, a model and your key in Settings → AI. The key is write-only (the page only ever shows "set" or "not set"), is stored in the database, and is not included in backups, so enter it again after a restore. Sending personal data to a cloud provider is a separate consent switch, off by default.
 
 ## Public demo mode
 

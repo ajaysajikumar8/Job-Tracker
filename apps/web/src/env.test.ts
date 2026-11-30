@@ -10,16 +10,8 @@ afterEach(() => {
 });
 
 describe("parseEnv", () => {
-  it("accepts a valid key and fills AI defaults", () => {
-    const env = parseEnv({ RECOVERY_KEY: KEY });
-    expect(env).toMatchObject({
-      DEMO_MODE: false,
-      RECOVERY_KEY: KEY,
-      AI_MODE: "none",
-      OLLAMA_BASE_URL: "http://localhost:11434/v1",
-      EMBEDDING_MODEL: "nomic-embed-text",
-      EXTRACTION_MODEL: "qwen2.5:3b",
-    });
+  it("accepts a valid key", () => {
+    expect(parseEnv({ RECOVERY_KEY: KEY })).toEqual({ DEMO_MODE: false, RECOVERY_KEY: KEY });
   });
 
   it("fails on a missing or empty key and names the generator command", () => {
@@ -69,28 +61,19 @@ describe("parseEnv", () => {
     expect(env).not.toHaveProperty("TURSO_AUTH_TOKEN");
   });
 
-  it("fails fast on an invalid AI_MODE without leaking the key", () => {
-    const run = () => parseEnv({ RECOVERY_KEY: KEY, AI_MODE: "bogus" });
-    expect(run).toThrow(/AI_MODE/);
-    expect(run).not.toThrow(KEY);
+  it("does not read AI settings: they live in Settings, so old AI_* lines are ignored", () => {
+    const env = parseEnv({ RECOVERY_KEY: KEY, AI_MODE: "bogus", BYOK_BASE_URL: "nope" });
+    expect(env).toEqual({ DEMO_MODE: false, RECOVERY_KEY: KEY });
   });
 
-  it("treats empty optional values as unset (.env.example copy)", () => {
+  it("treats empty optional values as unset (a copied .env.example)", () => {
     const env = parseEnv({
       RECOVERY_KEY: KEY,
-      AI_MODE: "",
-      BYOK_BASE_URL: "",
-      BYOK_API_KEY: "",
-      BYOK_MODEL: "",
-      OLLAMA_BASE_URL: "",
+      DEMO_MODE: "",
+      TURSO_DATABASE_URL: "",
+      TURSO_AUTH_TOKEN: "",
     });
-    expect(env.AI_MODE).toBe("none");
-    expect(env.BYOK_BASE_URL).toBeUndefined();
-    expect(env.OLLAMA_BASE_URL).toBe("http://localhost:11434/v1");
-  });
-
-  it("still validates non-empty URLs", () => {
-    expect(() => parseEnv({ RECOVERY_KEY: KEY, BYOK_BASE_URL: "nope" })).toThrow(/BYOK_BASE_URL/);
+    expect(env).toEqual({ DEMO_MODE: false, RECOVERY_KEY: KEY });
   });
 
   it("never logs", () => {

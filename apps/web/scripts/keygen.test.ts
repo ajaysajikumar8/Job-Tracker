@@ -33,15 +33,15 @@ describe("keygen", () => {
   });
 
   it("fills an empty RECOVERY_KEY= line in place, without duplicating it", async () => {
-    await writeFile(envFile, "AI_MODE=none\nRECOVERY_KEY=\nBYOK_MODEL=\n");
+    await writeFile(envFile, "WEB_PORT=4817\nRECOVERY_KEY=\nDATA_DIR=\n");
     const result = await keygen(envFile);
     const content = await readFile(envFile, "utf8");
     expect(result.status).toBe("written");
     expect(content.match(/RECOVERY_KEY/g)).toHaveLength(1);
     expect(content.split("\n")).toEqual([
-      "AI_MODE=none",
+      "WEB_PORT=4817",
       `RECOVERY_KEY=${keyIn(content)}`,
-      "BYOK_MODEL=",
+      "DATA_DIR=",
       "",
     ]);
   });
@@ -52,10 +52,10 @@ describe("keygen", () => {
   });
 
   it("appends when the file has other variables but no key", async () => {
-    await writeFile(envFile, "AI_MODE=none");
+    await writeFile(envFile, "WEB_PORT=4817");
     await keygen(envFile);
     const content = await readFile(envFile, "utf8");
-    expect(content.startsWith("AI_MODE=none\nRECOVERY_KEY=")).toBe(true);
+    expect(content.startsWith("WEB_PORT=4817\nRECOVERY_KEY=")).toBe(true);
   });
 
   it("tightens a pre-existing 0644 file to 0600 when it writes", async () => {

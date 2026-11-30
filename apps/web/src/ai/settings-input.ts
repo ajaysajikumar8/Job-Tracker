@@ -8,7 +8,7 @@ const URL_FIELDS = new Set(["ollama_base_url", "byok_base_url"]);
 
 /**
  * Checks what Settings → AI sends. Only the fields the user changed arrive, so a field that was
- * never touched stays "from environment". Messages say what to do, in plain words.
+ * never touched stays at its default. Messages say what to do, in plain words.
  */
 export function parseAiPatch(input: unknown): AiPatchResult {
   const parsed = aiOverridesSchema.safeParse(input);

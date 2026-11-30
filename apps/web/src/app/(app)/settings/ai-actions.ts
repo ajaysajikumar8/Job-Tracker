@@ -62,7 +62,7 @@ const fieldSchema = z.enum([
   "byok_api_key",
 ]);
 
-/** Reset to default: drops the override, so the environment value (or built-in default) applies again. */
+/** Reset to default: drops the override, so the built-in default applies again. */
 export async function resetAiFieldAction(field: unknown): Promise<AiActionResult> {
   assertWritable();
   const parsed = fieldSchema.safeParse(field);
@@ -73,7 +73,7 @@ export async function resetAiFieldAction(field: unknown): Promise<AiActionResult
   return { ok: true };
 }
 
-/** Consent to send personal data to a cloud provider. Settings only: no environment variable can turn it on. */
+/** Consent to send personal data to a cloud provider. Settings only. */
 export async function setCloudConsentAction(allowed: unknown): Promise<AiActionResult> {
   assertWritable();
   const parsed = z.boolean().safeParse(allowed);

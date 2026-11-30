@@ -336,7 +336,7 @@ describe("embed_profile", () => {
     await setAllowCloudPii(t.db, true);
     await handlers.embed_profile?.execute({}, ctx());
     expect(state.calls.at(-1)?.who).toBe("byok");
-    expect((await getAiConfig(t.db, {})).allowCloudPii).toBe(true);
+    expect((await getAiConfig(t.db)).allowCloudPii).toBe(true);
   });
 });
 

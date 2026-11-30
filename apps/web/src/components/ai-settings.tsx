@@ -27,7 +27,6 @@ const MODES = [
   { value: "byok", label: "Your own provider: a key you supply" },
 ];
 const SOURCE: Record<AiSource, string> = {
-  environment: "From environment",
   overridden: "Overridden here",
   default: "Default",
 };
