@@ -1,4 +1,5 @@
 import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { FIT_VERSION } from "../../ai/fit";
 import type { EligibilityCriteria } from "../../eligibility/types";
 import { canonical, type TrackedField } from "../../jobs/fields";
 import {
@@ -9,6 +10,7 @@ import {
   stageHistory,
 } from "../schema";
 import { eligibilityCriteriaSchema, eligibilityResultSchema, type JobData } from "../validation";
+import { aiResultsVisible } from "./ai-config";
 import { recomputeApplication } from "./eligibility";
 import { requestEmbedding } from "./embeddings";
 import type { Executor } from "./executor";
@@ -453,7 +455,10 @@ export type JobListRow = {
   deadlineOn: string | null;
   vacancies: number | null;
   recruiterName: string | null;
+  /** Null when AI is off: no score is shown then (ADR 0005). */
   fitScore: number | null;
+  /** The score is from an older formula or model, and a new one is on its way. */
+  fitStale: boolean;
   /** When the application entered its current stage (epoch ms). */
   enteredAt: number | null;
   stage: (typeof applications.$inferSelect)["lifecycleStage"];
@@ -465,7 +470,8 @@ export async function listJobs(
   db: Executor,
   sector: "GOVERNMENT" | "PRIVATE",
 ): Promise<JobListRow[]> {
-  return db
+  const aiOn = await aiResultsVisible(db);
+  const rows = await db
     .select({
       id: jobPostings.id,
       organization: jobPostings.organization,
@@ -474,6 +480,9 @@ export async function listJobs(
       vacancies: jobPostings.vacancies,
       recruiterName: applications.recruiterName,
       fitScore: applications.fitScore,
+      fitStale: sql<number>`(${applications.fitScore} is not null and (
+        ${applications.fitPromptVersion} is not ${FIT_VERSION}
+        or ${applications.fitModel} is not (select embedding_model from profile limit 1)))`,
       enteredAt: sql<number | null>`(select max(changed_at) from stage_history
         where application_id = ${applications.id} and (from_stage is null or from_stage <> to_stage))`,
       stage: applications.lifecycleStage,
@@ -487,4 +496,9 @@ export async function listJobs(
       asc(jobPostings.deadlineOn),
       desc(jobPostings.createdAt),
     );
+  return rows.map(({ fitScore, fitStale, ...row }) => ({
+    ...row,
+    fitScore: aiOn ? fitScore : null,
+    fitStale: aiOn && Boolean(fitStale),
+  }));
 }

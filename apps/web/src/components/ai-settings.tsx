@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { CheckResult, ProviderReport } from "../ai/connection-test";
+import { type CheckResult, missingModelNotice, type ProviderReport } from "../ai/connection-test";
 import {
   resetAiFieldAction,
   saveAiSettingsAction,
@@ -19,7 +19,7 @@ import { Select } from "./ui/select";
 import { Chip } from "./ui/status-chip";
 import { Switch } from "./ui/switch";
 
-type TextField = Exclude<AiField, "mode" | "byok_api_key">;
+type TextField = Exclude<AiField, "mode" | "byok_api_key" | "text_provider">;
 
 const MODES = [
   { value: "none", label: "Off: no AI, nothing is sent anywhere" },
@@ -27,12 +27,11 @@ const MODES = [
   { value: "byok", label: "Your own provider: a key you supply" },
 ];
 const SOURCE: Record<AiSource, string> = {
-  environment: "From environment",
   overridden: "Overridden here",
   default: "Default",
 };
 const PROVIDER: Record<ProviderReport["provider"], string> = {
-  ollama: "Ollama",
+  ollama: "Ollama, on this computer",
   byok: "Your own provider",
 };
 const label = "font-mono text-label tracking-widest text-ink-3 uppercase";
@@ -60,6 +59,7 @@ export function AiSettings({
   const [draft, setDraft] = useState<Draft>(
     () => Object.fromEntries(TEXT_FIELDS.map((f) => [f, initial(f)])) as Draft,
   );
+  const [textProvider, setTextProvider] = useState(view.fields.text_provider.value as string);
   const [key, setKey] = useState("");
   const [consent, setConsent] = useState(view.allowCloudPii);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,7 +69,8 @@ export function AiSettings({
 
   const changed = TEXT_FIELDS.filter((f) => draft[f] !== initial(f));
   const modeChanged = mode !== view.fields.mode.value;
-  const dirty = changed.length > 0 || modeChanged;
+  const readerChanged = textProvider !== view.fields.text_provider.value;
+  const dirty = changed.length > 0 || modeChanged || readerChanged;
 
   async function run(
     name: string,
@@ -90,6 +91,7 @@ export function AiSettings({
     run("save", () =>
       saveAiSettingsAction({
         ...(modeChanged ? { mode } : {}),
+        ...(readerChanged ? { text_provider: textProvider } : {}),
         ...Object.fromEntries(changed.map((f) => [f, draft[f]])),
       }),
     );
@@ -127,11 +129,12 @@ export function AiSettings({
     );
   }
 
-  const text = (field: TextField, name: string, hint?: string) => (
+  const text = (field: TextField, name: string, hint?: string, placeholder?: string) => (
     <Field label={name} hint={hint} error={errors[field]}>
       <Input
         value={draft[field]}
         onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
+        placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
         className="font-mono text-small"
@@ -141,6 +144,17 @@ export function AiSettings({
   );
 
   const off = mode === "none";
+  // The choice only means something when both are in play, so it waits until the provider is set up.
+  const providerReady = Boolean(
+    view.fields.byok_base_url.value && view.fields.byok_model.value && view.byokApiKey.set,
+  );
+  const own = mode === "byok";
+  // One field serves both modes, so it is shown in whichever block is open.
+  const matching = text(
+    "embedding_model",
+    "Model for matching",
+    "Must return exactly 768 values per text: Test connection checks it. Changing it later means re-embedding everything.",
+  );
   return (
     <div className="flex flex-col gap-6">
       <Field label="AI mode" error={errors.mode}>
@@ -148,72 +162,110 @@ export function AiSettings({
         {source("mode", view.fields.mode.source)}
       </Field>
 
-      {off ? (
+      {off && (
         <p className="text-body text-ink-2">
           The app works fully without AI. Turning it on adds skill suggestions from your resume and
           a fit score for private jobs. Government eligibility never uses AI.
         </p>
-      ) : (
-        <>
-          <div className="flex flex-col gap-4">
-            <h3 className={label}>Ollama, on this computer</h3>
-            {text(
-              "ollama_base_url",
-              "Address",
-              "Inside Docker, localhost is the container: use host.docker.internal instead.",
-            )}
-            {text("extraction_model", "Model for reading text")}
-            {text(
-              "embedding_model",
-              "Model for matching",
-              "Must return 768 values per text. Changing it later means re-embedding everything.",
-            )}
-          </div>
+      )}
 
-          {mode === "byok" && (
-            <div className="flex flex-col gap-4">
-              <h3 className={label}>Your own provider</h3>
-              {text("byok_base_url", "Address", "Any OpenAI-compatible endpoint.")}
-              {text("byok_model", "Model for reading text")}
-              <Field label="API key" error={errors.byok_api_key}>
-                <div className="flex flex-wrap gap-2">
-                  <Input
-                    type="password"
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                    autoComplete="off"
-                    placeholder={
-                      view.byokApiKey.set ? "A key is set. Paste to replace it." : "Paste your key"
-                    }
-                    className="min-w-0 flex-1 font-mono text-small"
-                  />
-                  <Button
-                    loading={busy === "key"}
-                    disabled={busy !== null || key.trim() === ""}
-                    onClick={async () => {
-                      if (await run("key", () => saveByokKeyAction(key))) setKey("");
-                    }}
-                  >
-                    Save key
-                  </Button>
-                </div>
-                <p className="text-caption text-ink-3">
-                  <strong>{view.byokApiKey.set ? "Key is set" : "No key yet"}</strong>. It is stored
-                  encrypted here, left out of backups, and never shown again.
-                </p>
-                {source("byok_api_key", view.byokApiKey.source)}
+      {mode === "ollama" && (
+        <div className="flex flex-col gap-4">
+          <h3 className={label}>Ollama, on this computer</h3>
+          <p className="text-small text-ink-2">
+            Runs the models on this computer. Nothing is sent anywhere. Ollama must be installed,
+            with the two models below pulled.
+          </p>
+          {text(
+            "ollama_base_url",
+            "Address",
+            "Inside Docker, localhost is the container: use host.docker.internal instead.",
+          )}
+          {text("extraction_model", "Model for reading text")}
+          {matching}
+        </div>
+      )}
+
+      {own && (
+        <div className="flex flex-col gap-4">
+          <h3 className={label}>Your own provider</h3>
+          <p className="text-small text-ink-2">
+            Sends job descriptions to the provider you choose, with your own key. Your profile and
+            resume are sent only if you allow it below.
+          </p>
+          {text(
+            "byok_base_url",
+            "Address",
+            "Any OpenAI-compatible endpoint. For Google AI Studio: https://generativelanguage.googleapis.com/v1beta/openai/",
+            "https://api.openai.com/v1",
+          )}
+          {text("byok_model", "Model for reading text")}
+          {matching}
+          <Field label="API key" error={errors.byok_api_key}>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                type="password"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                autoComplete="off"
+                placeholder={
+                  view.byokApiKey.set ? "A key is set. Paste to replace it." : "Paste your key"
+                }
+                className="min-w-0 flex-1 font-mono text-small"
+              />
+              <Button
+                loading={busy === "key"}
+                disabled={busy !== null || key.trim() === ""}
+                onClick={async () => {
+                  if (await run("key", () => saveByokKeyAction(key))) setKey("");
+                }}
+              >
+                Save key
+              </Button>
+            </div>
+            <p className="text-caption text-ink-3">
+              <strong>{view.byokApiKey.set ? "Key is set" : "No key yet"}</strong>. It is stored
+              encrypted here, left out of backups, and never shown again.
+            </p>
+            {source("byok_api_key", view.byokApiKey.source)}
+          </Field>
+          <Switch checked={consent} onCheckedChange={toggleConsent} disabled={busy !== null}>
+            <strong>Allow cloud processing of personal data</strong>
+            <span className="block text-small text-ink-2">
+              Off by default. Your profile and resume text are sent to this provider only when this
+              is on. Job descriptions are not personal data and are sent either way.
+            </span>
+          </Switch>
+          {providerReady && (
+            <div className="flex flex-col gap-4 border-t border-line pt-4">
+              <h3 className={label}>If you also use Ollama on this computer</h3>
+              <Field label="Read text first with" error={errors.text_provider}>
+                <Select
+                  options={[
+                    {
+                      value: "byok",
+                      label: `Your provider: ${view.fields.byok_model.value}`,
+                    },
+                    {
+                      value: "ollama",
+                      label: `Ollama on this computer: ${draft.extraction_model}`,
+                    },
+                  ]}
+                  value={textProvider}
+                  onValueChange={setTextProvider}
+                />
+                <p className="text-caption text-ink-3">{readerHint(textProvider, consent)}</p>
+                {source("text_provider", view.fields.text_provider.source)}
               </Field>
-              <Switch checked={consent} onCheckedChange={toggleConsent} disabled={busy !== null}>
-                <strong>Allow cloud processing of personal data</strong>
-                <span className="block text-small text-ink-2">
-                  Off by default. Your profile and resume text are sent to this provider only when
-                  this is on. Job descriptions are not personal data and are sent either way. Ollama
-                  never sends anything off this computer.
-                </span>
-              </Switch>
+              {textProvider === "ollama" &&
+                text(
+                  "extraction_model",
+                  "Ollama's model for reading text",
+                  "Ollama's address is set when the mode is Ollama. Matching is always tried on Ollama first.",
+                )}
             </div>
           )}
-        </>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -263,7 +315,14 @@ export function AiSettings({
               ) : (
                 <>
                   <Check name="Reading text" result={report.chat} />
-                  <Check name="Matching" result={report.embeddings} />
+                  {report.ollamaReading && (
+                    <Check name="Ollama, reading text" result={report.ollamaReading} />
+                  )}
+                  {!report.embeddings.ok && report.ollamaMatching ? (
+                    <MissingModel model={draft.embedding_model} ollama={report.ollamaMatching} />
+                  ) : (
+                    <Check name="Matching" result={report.embeddings} />
+                  )}
                 </>
               )}
             </div>
@@ -274,12 +333,28 @@ export function AiSettings({
   );
 }
 
+/** What the choice means right now, said from the saved settings and the consent switch. */
+function readerHint(textProvider: string, consent: boolean) {
+  if (textProvider === "ollama") {
+    return "Job descriptions and your resume are read on this computer. Your provider is tried only if Ollama is not running or lacks the model.";
+  }
+  return consent
+    ? "Job descriptions and your resume are read by your provider. If it fails, Ollama on this computer is tried."
+    : "Job descriptions are read by your provider. Your resume is read by Ollama on this computer, because cloud processing of personal data is off: it waits if Ollama is not running.";
+}
+
 function Check({ name, result }: { name: string; result: CheckResult }) {
   return result.ok ? (
     <Result tone="ok" name={`${name}: works`} text={result.detail} />
   ) : (
     <Result tone="bad" name={`${name}: problem`} text={result.problem} />
   );
+}
+
+/** Your own provider lacks the embedding model: say whether Ollama on this computer can serve it. */
+function MissingModel({ model, ollama }: { model: string; ollama: CheckResult }) {
+  const notice = missingModelNotice(model, ollama);
+  return <Result tone={notice.tone} name={notice.name} text={notice.text} />;
 }
 
 function Result({ tone, name, text }: { tone: "ok" | "warn" | "bad"; name: string; text: string }) {

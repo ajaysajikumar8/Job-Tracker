@@ -3,24 +3,27 @@ import { z } from "zod";
 const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess(emptyToUndefined, schema);
 
-/** The AI defaults (ADR 0005). Settings → AI can override any of them. */
-export const aiEnvSchema = z.object({
-  AI_MODE: optional(z.enum(["none", "ollama", "byok"]).default("none")),
-  OLLAMA_BASE_URL: optional(z.url().default("http://localhost:11434/v1")),
-  EMBEDDING_MODEL: optional(z.string().default("nomic-embed-text")),
-  EXTRACTION_MODEL: optional(z.string().default("qwen2.5:3b")),
-  BYOK_BASE_URL: optional(z.url().optional()),
-  BYOK_API_KEY: optional(z.string().optional()),
-  BYOK_MODEL: optional(z.string().optional()),
-});
-
-const baseSchema = aiEnvSchema.extend({
+// AI settings are not environment variables: they live in Settings → AI (ADR 0005 amendment).
+const baseSchema = z.object({
   DEMO_MODE: optional(z.enum(["0", "1"]).optional()),
+  /** Demo only: where the read-only demo data lives (a Turso `libsql:` URL, or `file:` to try it locally). */
+  TURSO_DATABASE_URL: optional(
+    z
+      .string()
+      .regex(/^(libsql|https|file):/, "must start with libsql:, https: or file:")
+      .optional(),
+  ),
+  TURSO_AUTH_TOKEN: optional(z.string().optional()),
 });
 
-type Base = Omit<z.output<typeof baseSchema>, "DEMO_MODE">;
-export type Env = Base &
-  ({ DEMO_MODE: true; RECOVERY_KEY?: undefined } | { DEMO_MODE: false; RECOVERY_KEY: string });
+export type Env =
+  | {
+      DEMO_MODE: true;
+      RECOVERY_KEY?: undefined;
+      TURSO_DATABASE_URL: string;
+      TURSO_AUTH_TOKEN?: string;
+    }
+  | { DEMO_MODE: false; RECOVERY_KEY: string };
 
 const KEY_PATTERN = /^[0-9a-f]{64}$/i;
 
@@ -41,6 +44,10 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     for (const issue of parsed.error.issues) {
       problems.push(`${issue.path.join(".") || "(env)"}: ${issue.message}`);
     }
+  }
+
+  if (demo && parsed.success && !parsed.data.TURSO_DATABASE_URL) {
+    problems.push("TURSO_DATABASE_URL: missing (the demo reads its data from it)");
   }
 
   const rawKey = source.RECOVERY_KEY;
@@ -65,8 +72,12 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
 
-  const { DEMO_MODE: _demo, ...rest } = parsed.data;
+  const { TURSO_DATABASE_URL: demoUrl, TURSO_AUTH_TOKEN: demoToken } = parsed.data;
   return demo
-    ? { ...rest, DEMO_MODE: true }
-    : { ...rest, DEMO_MODE: false, RECOVERY_KEY: rawKey as string };
+    ? {
+        DEMO_MODE: true,
+        TURSO_DATABASE_URL: demoUrl as string,
+        ...(demoToken !== undefined && { TURSO_AUTH_TOKEN: demoToken }),
+      }
+    : { DEMO_MODE: false, RECOVERY_KEY: rawKey as string };
 }

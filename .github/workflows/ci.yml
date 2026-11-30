@@ -1,9 +1,12 @@
 name: CI
 
-# Disabled on purpose until the final stage (plan M11): runs only when triggered by hand.
-# To re-enable, replace `workflow_dispatch:` with `pull_request:`.
+# Runs on every pull request, and by hand from the Actions tab.
 on:
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -24,3 +27,4 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm e2e

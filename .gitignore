@@ -23,6 +23,10 @@ pgdata/
 !**/fixtures/**/*.pdf
 !**/fixtures/**/*.docx
 
+# ── Playwright ────────────────────────────────────────
+test-results/
+playwright-report/
+
 # ── Node / Next.js ────────────────────────────────────
 node_modules/
 .next/

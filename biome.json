@@ -55,6 +55,10 @@
       }
     },
     {
+      "includes": ["apps/web/src/**"],
+      "linter": { "rules": { "correctness": { "usePlaywrightValidDescribeCallback": "off" } } }
+    },
+    {
       "includes": ["apps/web/src/eligibility/**/*.test.ts"],
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
     },

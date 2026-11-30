@@ -162,7 +162,14 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
               —<span className="sr-only">Not scored</span>
             </span>
           ) : (
-            <span className="font-mono tabular-nums">{row.original.fitScore.toFixed(0)}</span>
+            <span className="inline-flex items-center justify-end gap-1.5">
+              {row.original.fitStale && (
+                <span className="rounded-chip bg-warn-bg px-1.5 text-caption font-semibold text-warn">
+                  stale
+                </span>
+              )}
+              <span className="font-mono tabular-nums">{row.original.fitScore.toFixed(0)}</span>
+            </span>
           ),
       },
     );

@@ -1,0 +1,106 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const SCREENS = [
+  { path: "/", heading: "Dashboard" },
+  { path: "/government", heading: "Government" },
+  { path: "/private", heading: "Private / IT" },
+  { path: "/profile", heading: "Profile" },
+  { path: "/settings", heading: "Settings" },
+];
+
+/** Collects what a page does wrong: console errors, uncaught errors and requests to other origins. */
+function watch(page: Page, origin: string) {
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    // The app has no icon yet, so every browser asks for /favicon.ico and gets a 404.
+    const isFavicon = message.location().url.endsWith("/favicon.ico");
+    if (message.type() === "error" && !isFavicon) problems.push(`console: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("response", (response) => {
+    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+  });
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith("data:") && !url.startsWith(origin)) problems.push(`request to ${url}`);
+  });
+  return problems;
+}
+
+async function firstJobUrl(page: Page, list: string) {
+  await page.goto(list);
+  const link = page.locator('tbody a[href^="/jobs/"]').first();
+  await link.click();
+  await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]+$/);
+}
+
+test.describe("the demo", () => {
+  test("every screen loads with the banner, a heading and no errors", async ({ page, baseURL }) => {
+    const problems = watch(page, baseURL as string);
+    for (const { path, heading } of SCREENS) {
+      await page.goto(path);
+      await expect(page.getByText("This is a read-only demo.")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test("shows the invented tracker", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByText("14 government · 22 private")).toBeVisible();
+
+    await page.goto("/private");
+    await expect(page.getByText("22 jobs")).toBeVisible();
+    await expect(page.locator("tbody tr")).toHaveCount(22);
+
+    await page.goto("/government");
+    await expect(page.getByText("14 jobs")).toBeVisible();
+
+    await page.goto("/profile");
+    await expect(page.getByText("Karnataka")).toBeVisible();
+  });
+
+  test("a private job shows its sample fit and skills", async ({ page }) => {
+    await firstJobUrl(page, "/private");
+    await expect(page.getByText("A sample score, written by hand for this demo.")).toBeVisible();
+    await expect(page.getByText("Sample skills, written by hand for this demo.")).toBeVisible();
+  });
+
+  test("a government job shows its eligibility checks", async ({ page }) => {
+    await firstJobUrl(page, "/government");
+    await expect(page.getByRole("heading", { name: "Eligibility" })).toBeVisible();
+  });
+
+  test("every control that changes data is disabled", async ({ page }) => {
+    await page.goto("/private");
+    await expect(page.getByRole("button", { name: "Add a job" })).toBeDisabled();
+
+    await firstJobUrl(page, "/private");
+    for (const name of ["Edit", "Delete", "Move"]) {
+      await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
+    }
+
+    await page.goto("/profile");
+    await expect(page.getByRole("button", { name: "Edit profile" })).toBeDisabled();
+
+    await page.goto("/jobs/new?sector=PRIVATE");
+    await expect(page.getByText("Not available in the demo")).toBeVisible();
+  });
+
+  test("the server refuses writes and downloads", async ({ request }) => {
+    const refused = [
+      await request.post("/api/restore/upload", { data: "x" }),
+      await request.post("/api/recovery-key"),
+      await request.get("/api/restore/status"),
+      await request.get("/api/backups/anything.zip"),
+    ];
+    expect(refused.map((response) => response.status())).toEqual([403, 403, 403, 403]);
+  });
+
+  test("the browser only ever talks to the app", async ({ page, baseURL }) => {
+    const problems = watch(page, baseURL as string);
+    await firstJobUrl(page, "/private");
+    await page.goto("/government");
+    expect(problems.filter((p) => p.startsWith("request to"))).toEqual([]);
+  });
+});

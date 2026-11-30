@@ -9,6 +9,7 @@ import {
   ProfileIcon,
   SettingsIcon,
 } from "../icons";
+import { DemoBanner } from "./demo-banner";
 import { NavLink, NavSoon } from "./nav-link";
 import { ThemeToggle } from "./theme-toggle";
 import { WorkerBanner } from "./worker-banner";
@@ -71,6 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main id="main" className="min-w-0 flex-1 px-4 pt-7 pb-12 md:px-10">
+        <DemoBanner />
         <WorkerBanner />
         {children}
       </main>

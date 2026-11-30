@@ -233,3 +233,59 @@ Measured on Ollama 0.40.19 on a CPU-only machine, with the app's own prompt, JSO
 - **Input is cut at 6,000 characters** (whitespace collapsed), sent as one `<document>` block, with the instructions only in the system prompt. At that size reading took 26 to 55 s here, inside the timeout, and a skill that appears only in the last paragraph was still found. Long text is cut, not refused.
 - **One prompt, one version.** Job descriptions and resumes share `skills-v1`; changing the prompt changes the constant, and the stored provenance says which version made a value.
 - **Jobs.** `skill_extract` runs for private jobs only (government jobs are matched by rules, never by AI). A description edit clears the skills and all four provenance fields at once and queues a new run; a result is written only if the description is still the one the model read. New skills queue a new embedding, because a job's vector includes them. Private jobs that never had skills (from before AI was on) are queued by the same start-up and "Embed them now" paths as embeddings.
+
+## Amendment (2026-11-30): how the fit score is computed (M9 slice 9f)
+
+- **Formula.** `score = clamp((cosine − floor) / (ceiling − floor)) × 100`, to one decimal, using true cosine (dot product over both lengths), so a provider that does not return unit-length vectors scores the same. Version `fit-1` (`FIT_VERSION`, stored as `fit_prompt_version`). The score is a ranking aid, never shown as a percentage.
+- **Calibration is per model** (`src/ai/fit.ts`). `nomic-embed-text` has floor 0.40 and ceiling 0.75, from the measurements above (unrelated jobs about 0.40, best match on a rich profile 0.73). Any other model uses the same numbers but is reported as "not calibrated", since its vectors spread differently. Add a model's own numbers only after measuring it, and bump `FIT_VERSION` when any calibration changes.
+- **Each job is scored on its own**, so adding a job never changes another job's score. Ranking within the user's own jobs was rejected: it means nothing with one to three jobs and would rewrite every row on each change.
+- **Task.** `fit_score` (no payload, dedupe key `fit_score`) re-scores every private job whose vector came from the same model as the profile's; vectors from different models are never compared. It is local arithmetic, so it needs no provider, never waits or retries, and runs in `byok` mode without the confirmation embeddings need. It does nothing in mode `none`. It is queued after every stored vector, at worker start and after a settings change (which also picks up a new `FIT_VERSION`). Provenance: `fit_provider` is `local`, `fit_model` is the embedding model, `fit_prompt_version` is `FIT_VERSION`.
+- **Clearing.** A job's score and provenance are cleared with its vector when its text changes. A change to the profile text clears every score. Both go through `requestEmbedding`.
+- **Same model name, different provider.** A vector row stores the model name, not the provider. A model served by Ollama and by a cloud provider under the same name is assumed to be the same vector space; this is not verified. A future provider column would allow a refusal to compare across providers; it was left out because it needs a migration for a rare case.
+
+
+## Amendment (2026-11-30): Settings → AI shows only the chosen mode's fields
+
+The form shows one block per mode. **Ollama** shows its address, the model for reading text and the model for matching. **Your own provider** shows its address, the model for reading text, the model for matching, the key and the consent switch. The model for matching is one setting shared by both modes, so it appears in whichever block is open. Hidden fields keep their saved values, and the Ollama backup in `byok` mode still uses them; its settings are edited by switching the mode to Ollama. In `byok` mode Test connection lists Ollama last as "(backup)", and its problems are warnings, not errors, since not having Ollama is fine there.
+
+## Amendment (2026-11-30): clearer connection-test messages
+
+A `transient` provider failure now carries a `cause` (`rate_limited` for 429, `overloaded` for 5xx, `timeout`, `unreachable`), used only to word the Settings message; the routing rules still treat them all alike. The old text ("check that it is running at that address") was written for Ollama and misled with a cloud provider. When your own provider cannot serve the pinned embedding model but Ollama can, the Matching result is a warning that says Ollama does the matching, and the embeddings notice says each vector is made by Ollama if it has the model, otherwise by the provider.
+
+## Amendment (2026-11-30): Test connection tests only the chosen mode
+
+This supersedes the earlier statements that the test checks every provider a mode would use, and the "(backup)" and "Ollama does the matching" wording above. In mode `ollama` only Ollama is tested; in mode `byok` only your own provider is, and Ollama is never called, so the test is no slower than one provider (about 4 s against a cloud provider). A failed check carries its `kind`. When your provider reports a missing embedding model, Matching is a warning that says Ollama does the matching if it has that model; it is not verified, since Ollama is not tested in that mode.
+
+## Amendment (2026-11-30): the matching message is checked, not assumed
+
+This replaces the unverified "if Ollama has this model" wording in the previous amendment. In mode `byok`, only when your own provider reports it has no such embedding model, the test makes one small embedding request to Ollama (`ollamaMatching` on the report). If Ollama serves the model, Matching is a warning, "done by Ollama". If it does not, Matching is a problem that gives Ollama's reason and says to pick a "Model for matching" the provider offers (768 values) or set up Ollama with the model. In every other case Ollama is not called.
+
+## Amendment (2026-11-30): wording of the missing-embedding-model notice
+
+When your own provider lacks the embedding model, `missingModelNotice` (in `connection-test.ts`) words the result: a warning "done by Ollama" when Ollama has it; "Neither your provider nor Ollama on this computer has <model>" when Ollama lacks it too; otherwise Ollama's own reason and a pointer to check that Ollama is running and has the model. The model-not-found sentence is never repeated.
+
+## Amendment (2026-11-30): which provider reads text first in mode byok
+
+A real run on a Gemini free-tier key showed that every task tried Ollama first, so the provider the user set up never read anything unless Ollama was down, and the footnote "Ollama is used as a backup" had it the wrong way round. This replaces the "Ollama first" chain for text in mode `byok`.
+
+- **Text tasks** (`skillExtraction`, `resumeParse`) in mode `byok` now try the user's provider first and Ollama second. A new setting `text_provider` (`byok` | `ollama`, default `byok`, environment variable `TEXT_PROVIDER`, resettable like the other fields) lets a user who runs both put Ollama first. `AIClient.order` decides this in one place; mode `ollama` and mode `none` ignore it.
+- **Embeddings** keep the chain `ollama`, then `byok`: the pinned `nomic-embed-text` is local and free, and the fit score is calibrated for it.
+- **Consent is unchanged and runs after the ordering.** With cloud processing off, a resume skips the provider and is read by Ollama (the existing warning is kept); if Ollama is down, the task waits. Job descriptions are not personal data and go to the provider either way.
+- **A provider that is not fully set up is skipped quietly**, so a user with only Ollama is unaffected. The choice appears in Settings only once the address, model and key are set, and the screen words it from the saved settings and the consent switch, without claiming Ollama is installed.
+- **Test connection** still tests your provider only, plus one small Ollama chat request (`ollamaReading`) when Ollama is chosen to read first, since nothing else would have tried it.
+- **Cost of a quota limit:** when the provider's daily quota is used up, each text task makes three requests (the first try and two retries on 429) before Ollama is tried. This repeats until the quota resets and is accepted for now.
+
+## Amendment (2026-11-30): `text_provider` has no environment variable
+
+The 2026-11-30 routing amendment gave `text_provider` an environment variable, `TEXT_PROVIDER`. It is removed: only a user who runs both Ollama and a cloud provider ever changes it, the choice is hidden in Settings until the provider is set up, and a headless setup is configured through the other AI variables anyway. `text_provider` is now a Settings-only field (`byok` or `ollama`, default `byok`, resettable like the others); it still shows "default" or "overridden", never "from environment". Everything else in that amendment stands.
+
+## Amendment (2026-11-30): AI settings are Settings-only
+
+This supersedes "Configuration: environment defaults, database overrides". The AI environment variables (`AI_MODE`, `OLLAMA_BASE_URL`, `EMBEDDING_MODEL`, `EXTRACTION_MODEL`, `BYOK_BASE_URL`, `BYOK_API_KEY`, `BYOK_MODEL`) are removed. Every AI field is set in Settings → AI, is stored in the database, and has **Reset to default**, which deletes the override so the built-in default applies. The resolver (`getAiConfig`) returns the override, else the built-in default.
+
+- **Why:** for a single user with a Settings screen the variables were a second way to set the same thing. A key in `.env.local` is plain text on disk, while a key saved in Settings sits in the encrypted database. The only argument for the environment was a headless or Docker setup, and no Docker image exists yet.
+- **Fields show "default" or "overridden"**; "from environment" is gone. Old `AI_*` lines left in an `.env.local` are ignored, not an error.
+- **API key after a restore:** a saved key was already excluded from backups, so it must be entered again after a restore. The environment option that avoided this is gone.
+- **Docker, when the image exists:** inside a container `localhost` is the container, so set the Ollama address in Settings to the host (for example `http://host.docker.internal:11434/v1`). A pre-seeded default can be reconsidered then, with its own amendment.
+- Consent, the pinned embedding model, routing and every other rule in this ADR are unchanged. `.env.example` now holds only the recovery key, the data folder and port, and the demo settings.
+

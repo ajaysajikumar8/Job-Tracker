@@ -14,14 +14,17 @@ const TASK_TIMEOUTS: Timeouts = { chatMs: 120_000, embedMs: 30_000 };
 /** Maps an SDK failure to the routing rules. Anything that is not a provider failure is a bug and passes through. */
 export function classify(error: unknown): ProviderError | undefined {
   if (error instanceof OpenAI.APIUserAbortError) return undefined;
-  if (error instanceof OpenAI.APIConnectionError) return new ProviderError("transient"); // includes timeouts
+  if (error instanceof OpenAI.APIConnectionTimeoutError)
+    return new ProviderError("transient", "timeout");
+  if (error instanceof OpenAI.APIConnectionError)
+    return new ProviderError("transient", "unreachable");
   if (!(error instanceof OpenAI.APIError)) return undefined;
   const status = error.status;
   if (status === 401 || status === 403) return new ProviderError("auth");
   if (status === 404) return new ProviderError("model_not_found");
-  if (status === 408 || status === 429 || (status !== undefined && status >= 500)) {
-    return new ProviderError("transient");
-  }
+  if (status === 408) return new ProviderError("transient", "timeout");
+  if (status === 429) return new ProviderError("transient", "rate_limited");
+  if (status !== undefined && status >= 500) return new ProviderError("transient", "overloaded");
   return new ProviderError("bad_request");
 }
 

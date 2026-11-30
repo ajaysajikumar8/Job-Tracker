@@ -6,7 +6,16 @@ import type { JobSkillStatus } from "../../../../db/repositories/skills";
 import { retryJobSkillsAction } from "../actions";
 
 /** Skills the AI found in the description. They are a reading aid: nothing else depends on them being right. */
-export function JobSkills({ jobId, status }: { jobId: string; status: JobSkillStatus }) {
+export function JobSkills({
+  jobId,
+  status,
+  sample = false,
+}: {
+  jobId: string;
+  status: JobSkillStatus;
+  /** The public demo: the skills are a stored sample, not read by a model. */
+  sample?: boolean;
+}) {
   const [pending, start] = useTransition();
   const { skills, model, task, reason } = status;
   if (skills === null && task === null) return null; // AI never ran for this job
@@ -39,8 +48,14 @@ export function JobSkills({ jobId, status }: { jobId: string; status: JobSkillSt
             ))}
           </ul>
           <p className="text-small text-ink-3">
-            Found by <span className="font-mono">{model}</span>. A small model can miss or misread
-            skills, so check the description.
+            {sample ? (
+              "Sample skills, written by hand for this demo. The app reads them from the description with a model when you run it yourself."
+            ) : (
+              <>
+                Found by <span className="font-mono">{model}</span>. A small model can miss or
+                misread skills, so check the description.
+              </>
+            )}
           </p>
         </>
       )}

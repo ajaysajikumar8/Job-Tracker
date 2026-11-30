@@ -6,7 +6,9 @@ import { RestoreError, stageRestore, UPLOAD_NAME } from "../backup/restore";
 import { runBackupExport } from "../backup/run";
 import { readSchemaVersion } from "../backup/schema-version";
 import { dataDir } from "../data-dir";
+import { getAiConfig } from "../db/repositories/ai-config";
 import { recomputeAll } from "../db/repositories/eligibility";
+import { FIT_SCORE, scoreAllJobs } from "../db/repositories/fit";
 import { getResumeFile, setResumeText } from "../db/repositories/resume";
 import { scrubPayload } from "../db/repositories/tasks";
 import { parseEnv } from "../env";
@@ -73,6 +75,14 @@ export const handlers: HandlerRegistry = {
           error instanceof RestoreError ? error.message : "The restore failed.",
         );
       }
+    },
+  }),
+  // Local arithmetic on stored vectors (ADR 0005): no provider, so nothing to wait for or retry.
+  [FIT_SCORE]: defineHandler({
+    payload: z.object({}),
+    run: async (_payload, { db }) => {
+      if ((await getAiConfig(db)).mode === "none") return; // turned off while the task waited
+      await scoreAllJobs(db);
     },
   }),
   // `report` is absent on tasks queued before M6 and then means a quiet recompute.

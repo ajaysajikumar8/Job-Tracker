@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { aiEnvSchema } from "../../env";
+import { isDemo } from "../../demo";
 import { settings } from "../schema";
 import { type AiOverrides, aiOverridesSchema } from "../validation";
 import type { Executor } from "./executor";
@@ -12,18 +12,20 @@ export const AI_BYOK_API_KEY = "ai_byok_api_key";
 export const AI_ALLOW_CLOUD_PII = "ai_allow_cloud_pii";
 
 export type AiMode = "none" | "ollama" | "byok";
-export type AiSource = "environment" | "overridden" | "default";
+export type TextProvider = "byok" | "ollama";
+export type AiSource = "overridden" | "default";
 
-/** Settings field name, environment variable and built-in default for each AI field. */
-const FIELDS = {
-  mode: { env: "AI_MODE", fallback: "none" },
-  ollama_base_url: { env: "OLLAMA_BASE_URL", fallback: "http://localhost:11434/v1" },
-  embedding_model: { env: "EMBEDDING_MODEL", fallback: "nomic-embed-text" },
-  extraction_model: { env: "EXTRACTION_MODEL", fallback: "qwen2.5:3b" },
-  byok_base_url: { env: "BYOK_BASE_URL", fallback: undefined },
-  byok_model: { env: "BYOK_MODEL", fallback: undefined },
+/** The built-in default of each AI field. They are changed in Settings → AI only (ADR 0005). */
+const DEFAULTS = {
+  mode: "none",
+  ollama_base_url: "http://localhost:11434/v1",
+  embedding_model: "nomic-embed-text",
+  extraction_model: "qwen2.5:3b",
+  byok_base_url: undefined,
+  byok_model: undefined,
+  text_provider: "byok",
 } as const;
-export type AiField = keyof typeof FIELDS | "byok_api_key";
+export type AiField = keyof typeof DEFAULTS | "byok_api_key";
 
 /** What the worker uses. It holds the API key, so it must never reach the browser. */
 export type AiConfig = {
@@ -34,11 +36,11 @@ export type AiConfig = {
   byokBaseUrl: string | undefined;
   byokModel: string | undefined;
   byokApiKey: string | undefined;
-  /** Consent to send personal data to a BYOK provider. Settings only, never the environment. */
+  /** In mode byok, which provider reads text (skills, resumes) first. The other is the fallback. */
+  textProvider: TextProvider;
+  /** Consent to send personal data to a BYOK provider. Settings only. */
   allowCloudPii: boolean;
 };
-
-type EnvSource = Record<string, string | undefined>;
 
 async function readOverrides(db: Executor): Promise<AiOverrides> {
   const parsed = aiOverridesSchema.safeParse(await getSetting(db, AI_OVERRIDES));
@@ -50,51 +52,32 @@ async function readKeyOverride(db: Executor): Promise<string | undefined> {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/**
- * Resolves every AI field: the database override, else the environment, else the built-in default
- * (ADR 0005). `source` is the environment, `process.env` by default.
- */
-async function resolve(db: Executor, source: EnvSource) {
-  const env = aiEnvSchema.parse(source);
+/** Resolves every AI field: the database override, else the built-in default (ADR 0005). */
+async function resolve(db: Executor) {
   const overrides = await readOverrides(db);
-  const fromEnv = (name: string) => (source[name] ?? "") !== "";
-  const envValues: Record<keyof typeof FIELDS, string | undefined> = {
-    mode: env.AI_MODE,
-    ollama_base_url: env.OLLAMA_BASE_URL,
-    embedding_model: env.EMBEDDING_MODEL,
-    extraction_model: env.EXTRACTION_MODEL,
-    byok_base_url: env.BYOK_BASE_URL,
-    byok_model: env.BYOK_MODEL,
-  };
   const fields = Object.fromEntries(
-    (Object.keys(FIELDS) as (keyof typeof FIELDS)[]).map((field) => {
+    (Object.keys(DEFAULTS) as (keyof typeof DEFAULTS)[]).map((field) => {
       const override = overrides[field];
       const entry: { value: string | undefined; source: AiSource } =
         override !== undefined
           ? { value: override, source: "overridden" }
-          : {
-              value: envValues[field],
-              source: fromEnv(FIELDS[field].env) ? "environment" : "default",
-            };
+          : { value: DEFAULTS[field], source: "default" };
       return [field, entry];
     }),
-  ) as Record<keyof typeof FIELDS, { value: string | undefined; source: AiSource }>;
+  ) as Record<keyof typeof DEFAULTS, { value: string | undefined; source: AiSource }>;
 
   const keyOverride = await readKeyOverride(db);
   const apiKey: { value: string | undefined; source: AiSource } = keyOverride
     ? { value: keyOverride, source: "overridden" }
-    : { value: env.BYOK_API_KEY, source: fromEnv("BYOK_API_KEY") ? "environment" : "default" };
+    : { value: undefined, source: "default" };
   return { fields, apiKey };
 }
 
 const isConsentGiven = async (db: Executor) => (await getSetting(db, AI_ALLOW_CLOUD_PII)) === true;
 
 /** For the worker, where all AI runs. */
-export async function getAiConfig(
-  db: Executor,
-  source: EnvSource = process.env,
-): Promise<AiConfig> {
-  const { fields, apiKey } = await resolve(db, source);
+export async function getAiConfig(db: Executor): Promise<AiConfig> {
+  const { fields, apiKey } = await resolve(db);
   return {
     mode: fields.mode.value as AiMode,
     ollamaBaseUrl: fields.ollama_base_url.value as string,
@@ -103,22 +86,20 @@ export async function getAiConfig(
     byokBaseUrl: fields.byok_base_url.value,
     byokModel: fields.byok_model.value,
     byokApiKey: apiKey.value,
+    textProvider: fields.text_provider.value as TextProvider,
     allowCloudPii: await isConsentGiven(db),
   };
 }
 
 /** For Settings → AI: each field with where its value came from. The API key is only "set" or not. */
 export type AiConfigView = {
-  fields: Record<keyof typeof FIELDS, { value: string | undefined; source: AiSource }>;
+  fields: Record<keyof typeof DEFAULTS, { value: string | undefined; source: AiSource }>;
   byokApiKey: { set: boolean; source: AiSource };
   allowCloudPii: boolean;
 };
 
-export async function describeAiConfig(
-  db: Executor,
-  source: EnvSource = process.env,
-): Promise<AiConfigView> {
-  const { fields, apiKey } = await resolve(db, source);
+export async function describeAiConfig(db: Executor): Promise<AiConfigView> {
+  const { fields, apiKey } = await resolve(db);
   return {
     fields,
     byokApiKey: { set: apiKey.value !== undefined, source: apiKey.source },
@@ -138,7 +119,7 @@ export async function saveByokApiKey(db: Executor, key: string, now = Date.now()
   await setSetting(db, AI_BYOK_API_KEY, trimmed, now);
 }
 
-/** Reset to default: deletes the override, so the environment value (or the built-in default) applies again. */
+/** Reset to default: deletes the override, so the built-in default applies again. */
 export async function resetAiField(db: Executor, field: AiField, now = Date.now()) {
   if (field === "byok_api_key") {
     await db.delete(settings).where(eq(settings.key, AI_BYOK_API_KEY));
@@ -150,4 +131,9 @@ export async function resetAiField(db: Executor, field: AiField, now = Date.now(
 
 export function setAllowCloudPii(db: Executor, allowed: boolean, now = Date.now()) {
   return setSetting(db, AI_ALLOW_CLOUD_PII, allowed, now);
+}
+
+/** Whether stored AI results (skills, fit scores) are shown: AI is on, or this is the demo, which shows results stored in advance. */
+export async function aiResultsVisible(db: Executor): Promise<boolean> {
+  return isDemo() || (await getAiConfig(db)).mode !== "none";
 }

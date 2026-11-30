@@ -131,6 +131,18 @@ export class AIClient {
   }
 
   /**
+   * The order to try: the task's own chain, except that in mode byok a text task starts with the
+   * user's provider when Settings says so (the default). Embeddings keep their chain: the pinned
+   * model is the one Ollama serves.
+   */
+  private order(task: TaskSpec): readonly ProviderName[] {
+    const { config } = this.options;
+    return task.kind === "generate" && config.mode === "byok" && config.textProvider === "byok"
+      ? ["byok", ...task.chain.filter((p) => p !== "byok")]
+      : task.chain;
+  }
+
+  /**
    * The providers a task may use right now, plus warnings for any that were left out on purpose.
    * Mode `ollama` never uses a cloud provider. A task that handles personal data skips a cloud
    * provider unless the user allowed it. A cloud provider that is not set up is skipped quietly.
@@ -141,7 +153,7 @@ export class AIClient {
     if (config.mode === "none") throw new AiError("disabled", "AI is turned off.");
 
     const warnings: string[] = [];
-    const providers = task.chain
+    const providers = this.order(task)
       .filter((p) => config.mode === "byok" || p === "ollama")
       .filter((p) => this.isConfigured(p, task.kind))
       .filter((p) => {

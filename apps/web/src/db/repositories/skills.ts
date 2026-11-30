@@ -168,7 +168,11 @@ export type ResumeSkillStatus = {
 /** What the profile page shows about the resume's skills. */
 export async function getResumeSkillStatus(db: Executor): Promise<ResumeSkillStatus> {
   const [row] = await db
-    .select({ suggested: profile.suggestedSkills, manual: profile.manualProfessionalData })
+    .select({
+      suggested: profile.suggestedSkills,
+      manual: profile.manualProfessionalData,
+      resumeFileId: profile.resumeFileId,
+    })
     .from(profile);
   const found = suggestedSkillsSchema.safeParse(row?.suggested);
   const own = new Set(
@@ -180,8 +184,10 @@ export async function getResumeSkillStatus(db: Executor): Promise<ResumeSkillSta
     .where(eq(tasks.type, RESUME_PARSE))
     .orderBy(sql`${tasks.createdAt} desc`)
     .limit(1);
-  const waiting = latest?.status === "queued" || latest?.status === "running";
-  const failed = !found.success && latest?.status === "failed";
+  // A task left over from a removed resume says nothing about the page.
+  const hasResume = row?.resumeFileId != null;
+  const waiting = hasResume && (latest?.status === "queued" || latest?.status === "running");
+  const failed = hasResume && !found.success && latest?.status === "failed";
   return {
     suggestions: found.success ? found.data.skills.filter((s) => !own.has(s.toLowerCase())) : [],
     model: found.success ? found.data.model : null,

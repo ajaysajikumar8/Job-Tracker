@@ -12,6 +12,7 @@ export type TableRow = {
   vacancies: number | null;
   recruiterName: string | null;
   fitScore: number | null;
+  fitStale: boolean;
   enteredAt: number | null;
   stage: string;
   eligibilityStatus: string;

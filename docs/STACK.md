@@ -78,6 +78,14 @@
 
 Modes: `none` (default) · `ollama` · `byok`. Each task has a fallback chain plus a PII guard.
 
+**If `nomic-embed-text` is ever unavailable.** Only the fit score depends on embeddings; vectors are derived data (never backed up) and are rebuilt from your text. Any model that meets all of these can replace it in Settings → AI, followed by a guarded re-embed:
+
+- it returns exactly **768 values** (natively, or by shortening through the `dimensions` parameter);
+- it accepts about 1,500 tokens of input (the app sends at most 6,000 characters);
+- it is served through an OpenAI-style `/embeddings` endpoint, which Ollama and most providers offer.
+
+Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`, `bge-base`, `all-mpnet-base-v2` and `e5-base`. Only `nomic-embed-text` has measured score calibration (`src/ai/fit.ts`); any other model works but its scores are marked "not calibrated". `nomic-embed-text` is open-weights (check the current licence on its Hugging Face page), so a copy can be loaded into Ollama without Ollama's registry. A different vector size is a maintainer release: a migration for the column plus a re-embed (ADR 0005).
+
 ## 5. Phase 2 Additions ([ADR 0006](adr/0006-data-ingestion.md), [ADR 0007](adr/0007-browser-extension.md))
 
 | Tool | Why |

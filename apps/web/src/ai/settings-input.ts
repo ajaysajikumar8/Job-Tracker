@@ -8,7 +8,7 @@ const URL_FIELDS = new Set(["ollama_base_url", "byok_base_url"]);
 
 /**
  * Checks what Settings → AI sends. Only the fields the user changed arrive, so a field that was
- * never touched stays "from environment". Messages say what to do, in plain words.
+ * never touched stays at its default. Messages say what to do, in plain words.
  */
 export function parseAiPatch(input: unknown): AiPatchResult {
   const parsed = aiOverridesSchema.safeParse(input);
@@ -21,7 +21,9 @@ export function parseAiPatch(input: unknown): AiPatchResult {
       ? "Enter a full address, starting with http:// or https://."
       : field === "mode"
         ? "Choose off, Ollama or your own provider."
-        : "Enter a model name, or use Reset to go back to the default.";
+        : field === "text_provider"
+          ? "Choose your provider or Ollama."
+          : "Enter a model name, or use Reset to go back to the default.";
   }
   return Object.keys(errors).length > 0
     ? { ok: false, errors }

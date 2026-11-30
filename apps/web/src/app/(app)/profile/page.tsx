@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { PageHeader } from "../../../components/page-header";
-import { Empty, ErrorState } from "../../../components/ui/data-states";
+import { ErrorState } from "../../../components/ui/data-states";
+import { WriteControls } from "../../../components/write-controls";
 import {
   loadLookups,
   loadProfile,
@@ -8,6 +9,7 @@ import {
   loadResumeSkills,
   loadSkillSuggestions,
 } from "../../../db/repositories/bound";
+import { isDemo } from "../../../demo";
 import { ProfilePanel } from "./profile-panel";
 import { ResumeSection } from "./resume-section";
 
@@ -22,17 +24,6 @@ export default async function ProfilePage() {
       description="What eligibility checks and fit scoring work from."
     />
   );
-  if (process.env.DEMO_MODE === "1") {
-    return (
-      <>
-        {header}
-        <Empty title="Not available in the demo">
-          The demo holds no personal data, so there is no profile to show.
-        </Empty>
-      </>
-    );
-  }
-
   let data: Awaited<ReturnType<typeof load>>;
   try {
     data = await load();
@@ -47,8 +38,12 @@ export default async function ProfilePage() {
   return (
     <>
       {header}
-      <ProfilePanel {...data} />
-      <ResumeSection resume={data.resume ?? null} text={data.profile?.resumeCorpusText ?? null} />
+      <WriteControls>
+        <ProfilePanel {...data} />
+      </WriteControls>
+      {!isDemo() && (
+        <ResumeSection resume={data.resume ?? null} text={data.profile?.resumeCorpusText ?? null} />
+      )}
     </>
   );
 }
