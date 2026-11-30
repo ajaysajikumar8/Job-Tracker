@@ -88,7 +88,8 @@ export const storeStageChange = async (
 ) => changeStage((await getDb()).db, applicationId, change);
 export const loadStageHistory = async (applicationId: string) =>
   listStageHistory((await getDb()).db, applicationId);
-export const loadDashboard = async (lastBackupAt: number | null) =>
+/** `undefined` leaves the backup reminder out (the demo has no backups). */
+export const loadDashboard = async (lastBackupAt?: number | null) =>
   getDashboard((await getDb()).db, new Date(), { lastBackupAt });
 export const storeDismissal = async (input: Parameters<typeof dismissReminder>[1]) =>
   dismissReminder((await getDb()).db, input);

@@ -101,6 +101,7 @@ describe("backup_export handler", () => {
 
   it("fails for good in the demo, which has no data to back up", async () => {
     vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("TURSO_DATABASE_URL", "libsql://demo.example.turso.io");
     await expect(
       handlers.backup_export?.execute(
         {},
@@ -133,6 +134,7 @@ describe("backup_restore handler", () => {
 
   it("fails for good in the demo, and without a key", async () => {
     vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("TURSO_DATABASE_URL", "libsql://demo.example.turso.io");
     await expect(
       handlers.backup_restore?.execute({ upload, key: "a".repeat(64) }, context()),
     ).rejects.toThrow(/not available in the demo/);

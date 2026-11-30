@@ -13,6 +13,7 @@ import {
   loadEmbeddingStatus,
   loadRestoreTask,
 } from "../../../db/repositories/bound";
+import { isDemo } from "../../../demo";
 import { BackupButton } from "./backup-button";
 
 export const metadata = { title: "Settings · Job Application Tracker" };
@@ -31,16 +32,18 @@ export default async function SettingsPage() {
     <>
       <PageHeader label="You" title="Settings" description="Recovery, AI and privacy." />
       <div className="flex max-w-2xl flex-col gap-12">
-        <section aria-labelledby="key-heading" className="flex flex-col gap-3">
-          <h2 id="key-heading" className="font-display text-title font-bold tracking-[-0.03em]">
-            Recovery key
-          </h2>
-          <p className="text-body text-ink-2">
-            Encrypts your database and your backups. Keep a copy outside this computer: without it,
-            nothing can be recovered.
-          </p>
-          <RecoveryKey />
-        </section>
+        {!isDemo() && (
+          <section aria-labelledby="key-heading" className="flex flex-col gap-3">
+            <h2 id="key-heading" className="font-display text-title font-bold tracking-[-0.03em]">
+              Recovery key
+            </h2>
+            <p className="text-body text-ink-2">
+              Encrypts your database and your backups. Keep a copy outside this computer: without
+              it, nothing can be recovered.
+            </p>
+            <RecoveryKey />
+          </section>
+        )}
         <AiSection />
         <DataAndPrivacy />
       </div>

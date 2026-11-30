@@ -6,9 +6,11 @@ import { PageHeader } from "../../components/page-header";
 import { Button } from "../../components/ui/button";
 import { Empty, ErrorState, Loading } from "../../components/ui/data-states";
 import { EligibilityChip } from "../../components/ui/status-chip";
+import { WriteControls } from "../../components/write-controls";
 import { dataDir } from "../../data-dir";
 import { loadDashboard } from "../../db/repositories/bound";
 import type { DashboardJob } from "../../db/repositories/dashboard";
+import { isDemo } from "../../demo";
 import { STAGE_LABELS, STAGE_LINE, type Stage } from "../../jobs/lifecycle";
 import { deadlineLabel, localDate } from "../../jobs/table";
 import { ReminderList } from "./reminder-list";
@@ -34,12 +36,11 @@ export default async function DashboardPage() {
 const heading = "font-mono text-label tracking-widest text-ink-3 uppercase";
 
 async function Content() {
-  if (process.env.DEMO_MODE === "1") {
-    return <Empty title="Not available yet">The demo has no tracker data to summarise.</Empty>;
-  }
   let data: Awaited<ReturnType<typeof loadDashboard>>;
   try {
-    data = await loadDashboard((await listBackups(dataDir()))[0]?.createdAt ?? null);
+    data = await loadDashboard(
+      isDemo() ? undefined : ((await listBackups(dataDir()))[0]?.createdAt ?? null),
+    );
   } catch {
     return <ErrorState>The dashboard could not be read.</ErrorState>;
   }
@@ -70,7 +71,9 @@ async function Content() {
           <h2 id="reminders" className="font-display text-title font-bold tracking-[-0.03em]">
             Needs attention
           </h2>
-          <ReminderList reminders={data.reminders} />
+          <WriteControls>
+            <ReminderList reminders={data.reminders} />
+          </WriteControls>
         </section>
 
         <section aria-labelledby="upcoming" className="flex flex-col gap-3">

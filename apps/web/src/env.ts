@@ -17,11 +17,30 @@ export const aiEnvSchema = z.object({
 
 const baseSchema = aiEnvSchema.extend({
   DEMO_MODE: optional(z.enum(["0", "1"]).optional()),
+  /** Demo only: where the read-only demo data lives (a Turso `libsql:` URL, or `file:` to try it locally). */
+  TURSO_DATABASE_URL: optional(
+    z
+      .string()
+      .regex(/^(libsql|https|file):/, "must start with libsql:, https: or file:")
+      .optional(),
+  ),
+  TURSO_AUTH_TOKEN: optional(z.string().optional()),
 });
 
-type Base = Omit<z.output<typeof baseSchema>, "DEMO_MODE">;
+type Base = Omit<
+  z.output<typeof baseSchema>,
+  "DEMO_MODE" | "TURSO_DATABASE_URL" | "TURSO_AUTH_TOKEN"
+>;
 export type Env = Base &
-  ({ DEMO_MODE: true; RECOVERY_KEY?: undefined } | { DEMO_MODE: false; RECOVERY_KEY: string });
+  (
+    | {
+        DEMO_MODE: true;
+        RECOVERY_KEY?: undefined;
+        TURSO_DATABASE_URL: string;
+        TURSO_AUTH_TOKEN?: string;
+      }
+    | { DEMO_MODE: false; RECOVERY_KEY: string }
+  );
 
 const KEY_PATTERN = /^[0-9a-f]{64}$/i;
 
@@ -42,6 +61,10 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     for (const issue of parsed.error.issues) {
       problems.push(`${issue.path.join(".") || "(env)"}: ${issue.message}`);
     }
+  }
+
+  if (demo && parsed.success && !parsed.data.TURSO_DATABASE_URL) {
+    problems.push("TURSO_DATABASE_URL: missing (the demo reads its data from it)");
   }
 
   const rawKey = source.RECOVERY_KEY;
@@ -66,8 +89,18 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
 
-  const { DEMO_MODE: _demo, ...rest } = parsed.data;
+  const {
+    DEMO_MODE: _demo,
+    TURSO_DATABASE_URL: demoUrl,
+    TURSO_AUTH_TOKEN: demoToken,
+    ...rest
+  } = parsed.data;
   return demo
-    ? { ...rest, DEMO_MODE: true }
+    ? {
+        ...rest,
+        DEMO_MODE: true,
+        TURSO_DATABASE_URL: demoUrl as string,
+        ...(demoToken !== undefined && { TURSO_AUTH_TOKEN: demoToken }),
+      }
     : { ...rest, DEMO_MODE: false, RECOVERY_KEY: rawKey as string };
 }

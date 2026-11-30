@@ -51,10 +51,28 @@ describe("parseEnv", () => {
     }
   });
 
-  it("does not require or read the key under DEMO_MODE=1", () => {
-    expect(parseEnv({ DEMO_MODE: "1" })).toMatchObject({ DEMO_MODE: true });
-    const withBadKey = parseEnv({ DEMO_MODE: "1", RECOVERY_KEY: "not-a-key" });
+  it("does not require or read the key under DEMO_MODE=1, but needs the demo database", () => {
+    const demo = { DEMO_MODE: "1", TURSO_DATABASE_URL: "libsql://demo.example.turso.io" };
+    expect(parseEnv(demo)).toMatchObject({
+      DEMO_MODE: true,
+      TURSO_DATABASE_URL: demo.TURSO_DATABASE_URL,
+    });
+    const withBadKey = parseEnv({ ...demo, RECOVERY_KEY: "not-a-key" });
     expect(withBadKey.RECOVERY_KEY).toBeUndefined();
+    expect(() => parseEnv({ DEMO_MODE: "1" })).toThrow(/TURSO_DATABASE_URL: missing/);
+    expect(() => parseEnv({ ...demo, TURSO_DATABASE_URL: "postgres://x" })).toThrow(
+      /TURSO_DATABASE_URL/,
+    );
+  });
+
+  it("keeps the demo database settings out of a normal install", () => {
+    const env = parseEnv({
+      RECOVERY_KEY: KEY,
+      TURSO_DATABASE_URL: "libsql://demo.example.turso.io",
+      TURSO_AUTH_TOKEN: "t",
+    });
+    expect(env).not.toHaveProperty("TURSO_DATABASE_URL");
+    expect(env).not.toHaveProperty("TURSO_AUTH_TOKEN");
   });
 
   it("fails fast on an invalid AI_MODE without leaking the key", () => {

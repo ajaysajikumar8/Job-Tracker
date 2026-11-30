@@ -61,6 +61,16 @@ export async function openDatabase({ path, key, create }: OpenOptions): Promise<
   return { client, db: drizzle(client, { schema }) };
 }
 
+/**
+ * The demo's database (ADR 0002): plain, no key, no WAL. A `file:` copy is also set to refuse writes
+ * itself; on Turso the same protection is the read-only auth token the demo is given.
+ */
+export async function openDemoDatabase(url: string, authToken?: string): Promise<Database> {
+  const client = serializeClient(createClient({ url, authToken }), BUSY_TIMEOUT_MS);
+  if (url.startsWith("file:")) await client.execute("PRAGMA query_only = ON");
+  return { client, db: drizzle(client, { schema }) };
+}
+
 const defaultDbPath = () => join(dataDir(), "app.db");
 
 const globalForDb = globalThis as typeof globalThis & { __appDb?: Promise<Database> };
@@ -69,8 +79,9 @@ const globalForDb = globalThis as typeof globalThis & { __appDb?: Promise<Databa
 export function getDb(path: string = defaultDbPath()): Promise<Database> {
   if (!globalForDb.__appDb) {
     const env = parseEnv(process.env);
-    if (env.DEMO_MODE) throw new Error("The local database is not used in DEMO_MODE");
-    const opening = openDatabase({ path, key: env.RECOVERY_KEY, create: false });
+    const opening = env.DEMO_MODE
+      ? openDemoDatabase(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
+      : openDatabase({ path, key: env.RECOVERY_KEY, create: false });
     opening.catch(() => {
       if (globalForDb.__appDb === opening) globalForDb.__appDb = undefined;
     });
