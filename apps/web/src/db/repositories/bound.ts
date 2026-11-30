@@ -1,0 +1,139 @@
+import { getDb } from "../client";
+import {
+  describeAiConfig,
+  getAiConfig,
+  resetAiField,
+  saveAiOverrides,
+  saveByokApiKey,
+  setAllowCloudPii,
+} from "./ai-config";
+import {
+  changeStage,
+  closeAsNoResponse,
+  listStageHistory,
+  recordFollowUp,
+  setRecruiter,
+} from "./applications";
+import { getBackupTask, getRestoreTask, requestBackup, requestRestore } from "./backups";
+import { dismissReminder, getDashboard } from "./dashboard";
+import { setEligibilityOverride } from "./eligibility";
+import {
+  confirmReembed,
+  embedMissing,
+  getEmbeddingStatus,
+  reconcileEmbeddings,
+  retryEmbedding,
+} from "./embeddings";
+import {
+  createJob,
+  deleteJob,
+  describeJobDeletion,
+  getJob,
+  getJobChain,
+  listJobHistory,
+  listJobs,
+  listOrganizations,
+  repostJob,
+  updateJob,
+} from "./jobs";
+import { listLookups } from "./lookups";
+import { getProfile, listSkillSuggestions, saveProfileAndRequestRecompute } from "./profile";
+import { getResumeInfo, removeResume, saveResume } from "./resume";
+import { confirmRecoveryKey, isRecoveryKeyConfirmed } from "./settings";
+
+/**
+ * Repository functions bound to the app's database, for pages and Server Actions. They may not
+ * import `db/client` (Biome), so this is the one place that does. It exposes functions, never `db`.
+ */
+import {
+  dismissResumeSuggestions,
+  getJobSkillStatus,
+  getResumeSkillStatus,
+  requestResumeParse,
+  requestSkillExtraction,
+} from "./skills";
+
+export const loadProfile = async () => getProfile((await getDb()).db);
+export const storeProfile = async (data: Parameters<typeof saveProfileAndRequestRecompute>[1]) =>
+  saveProfileAndRequestRecompute((await getDb()).db, data);
+export const loadSkillSuggestions = async () => listSkillSuggestions((await getDb()).db);
+export const loadLookups = async () => listLookups((await getDb()).db);
+export const loadKeyConfirmed = async () => isRecoveryKeyConfirmed((await getDb()).db);
+export const storeKeyConfirmed = async () => confirmRecoveryKey((await getDb()).db);
+export const storeResume = async (resume: Parameters<typeof saveResume>[1]) =>
+  saveResume((await getDb()).db, resume);
+export const deleteResume = async () => removeResume((await getDb()).db);
+export const loadResumeInfo = async () => getResumeInfo((await getDb()).db);
+export const loadJob = async (id: string) => getJob((await getDb()).db, id);
+export const loadJobs = async (sector: Parameters<typeof listJobs>[1]) =>
+  listJobs((await getDb()).db, sector);
+export const loadOrganizations = async () => listOrganizations((await getDb()).db);
+export const loadJobDeletion = async (id: string) => describeJobDeletion((await getDb()).db, id);
+export const storeNewJob = async (data: Parameters<typeof createJob>[1]) =>
+  createJob((await getDb()).db, data);
+export const storeJobEdit = async (id: string, data: Parameters<typeof updateJob>[2]) =>
+  updateJob((await getDb()).db, id, data);
+export const removeJob = async (id: string) => deleteJob((await getDb()).db, id);
+export const storeOverride = async (
+  applicationId: string,
+  input: Parameters<typeof setEligibilityOverride>[2],
+) => setEligibilityOverride((await getDb()).db, applicationId, input);
+export const loadJobHistory = async (id: string) => listJobHistory((await getDb()).db, id);
+export const storeStageChange = async (
+  applicationId: string,
+  change: Parameters<typeof changeStage>[2],
+) => changeStage((await getDb()).db, applicationId, change);
+export const loadStageHistory = async (applicationId: string) =>
+  listStageHistory((await getDb()).db, applicationId);
+export const loadDashboard = async (lastBackupAt: number | null) =>
+  getDashboard((await getDb()).db, new Date(), { lastBackupAt });
+export const storeDismissal = async (input: Parameters<typeof dismissReminder>[1]) =>
+  dismissReminder((await getDb()).db, input);
+export const storeRecruiter = async (
+  applicationId: string,
+  data: Parameters<typeof setRecruiter>[2],
+) => setRecruiter((await getDb()).db, applicationId, data);
+export const storeFollowUp = async (
+  applicationId: string,
+  data: Parameters<typeof recordFollowUp>[2],
+) => recordFollowUp((await getDb()).db, applicationId, data);
+export const closeStale = async (applicationIds: string[]) =>
+  closeAsNoResponse((await getDb()).db, applicationIds);
+export const loadJobChain = async (id: string) => getJobChain((await getDb()).db, id);
+export const storeRepost = async (id: string) => repostJob((await getDb()).db, id);
+export const loadBackupTask = async () => getBackupTask((await getDb()).db);
+export const startBackup = async () => requestBackup((await getDb()).db);
+export const loadRestoreTask = async () => getRestoreTask((await getDb()).db);
+export const startRestore = async (payload: Parameters<typeof requestRestore>[1]) =>
+  requestRestore((await getDb()).db, payload);
+export const loadAiConfigView = async () => describeAiConfig((await getDb()).db);
+export const loadAiConfig = async () => getAiConfig((await getDb()).db);
+/** What the resume's skills look like on the profile page, or null with AI off (no AI is shown then). */
+export const loadResumeSkills = async () => {
+  const { db } = await getDb();
+  return (await getAiConfig(db)).mode === "none" ? null : getResumeSkillStatus(db);
+};
+/** A private job's skills, with no waiting or failed notice when AI is off. */
+export const loadJobSkills = async (jobId: string) => {
+  const { db } = await getDb();
+  const status = await getJobSkillStatus(db, jobId);
+  return status && (await getAiConfig(db)).mode === "none"
+    ? { ...status, task: null, reason: null }
+    : status;
+};
+export const retryJobSkills = async (jobId: string) =>
+  requestSkillExtraction((await getDb()).db, jobId);
+export const dismissResumeSkills = async () => dismissResumeSuggestions((await getDb()).db);
+export const retryResumeSkills = async () => requestResumeParse((await getDb()).db);
+export const storeAiOverrides = async (patch: Parameters<typeof saveAiOverrides>[1]) =>
+  saveAiOverrides((await getDb()).db, patch);
+export const storeByokApiKey = async (key: string) => saveByokApiKey((await getDb()).db, key);
+export const removeAiField = async (field: Parameters<typeof resetAiField>[1]) =>
+  resetAiField((await getDb()).db, field);
+export const storeCloudConsent = async (allowed: boolean) =>
+  setAllowCloudPii((await getDb()).db, allowed);
+export const loadEmbeddingStatus = async () => getEmbeddingStatus((await getDb()).db);
+export const syncEmbeddings = async () => reconcileEmbeddings((await getDb()).db);
+export const startReembed = async () => confirmReembed((await getDb()).db);
+export const startEmbedMissing = async () => embedMissing((await getDb()).db);
+export const startEmbeddingRetry = async () => retryEmbedding((await getDb()).db);

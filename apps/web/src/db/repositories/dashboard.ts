@@ -1,0 +1,181 @@
+import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { deriveFollowUps, type FollowUpCandidate } from "../../jobs/followups";
+import {
+  backupReminder,
+  deadlineInstant,
+  deadlineReminder,
+  dismissalKey,
+  type Reminder,
+  restoreReminder,
+  verdictReminder,
+} from "../../jobs/reminders";
+import { applications, jobPostings, reminderDismissals } from "../schema";
+import type { ReminderDismissalInput } from "../validation";
+import { listVerdictChanges } from "./eligibility";
+import type { Executor } from "./executor";
+import { getFollowUpThresholds, getLastRestore } from "./settings";
+
+export type DashboardJob = {
+  jobId: string;
+  title: string;
+  organization: string;
+  sector: "GOVERNMENT" | "PRIVATE";
+  deadlineOn: string | null;
+  deadlineTime: string | null;
+  /** The user's override if there is one, else the engine's verdict. */
+  eligibility: string;
+  fitScore: number | null;
+};
+
+export type Dashboard = {
+  counts: {
+    total: number;
+    byStage: Record<string, number>;
+    bySector: Record<"GOVERNMENT" | "PRIVATE", number>;
+  };
+  /** The next three deadlines among jobs not yet applied to. */
+  upcoming: DashboardJob[];
+  /** An eligible government job, or a scored private one, that is still open and not applied to. */
+  best: DashboardJob | null;
+  reminders: Reminder[];
+};
+
+const UPCOMING = 3;
+
+/**
+ * Everything the dashboard shows, from current data. Reminders are derived here on every load, so
+ * a sleeping machine never misses one; only dismissals are stored.
+ */
+export async function getDashboard(
+  db: Executor,
+  now = new Date(),
+  /** When the newest backup file was made, or null for none. Left out, no backup reminder is made. */
+  { lastBackupAt }: { lastBackupAt?: number | null } = {},
+): Promise<Dashboard> {
+  const nowMs = now.getTime();
+
+  const grouped = await db
+    .select({
+      stage: applications.lifecycleStage,
+      sector: jobPostings.sectorType,
+      n: count(),
+    })
+    .from(applications)
+    .innerJoin(jobPostings, eq(applications.jobId, jobPostings.id))
+    .groupBy(applications.lifecycleStage, jobPostings.sectorType);
+  const counts: Dashboard["counts"] = {
+    total: 0,
+    byStage: {},
+    bySector: { GOVERNMENT: 0, PRIVATE: 0 },
+  };
+  for (const row of grouped) {
+    counts.total += row.n;
+    counts.byStage[row.stage] = (counts.byStage[row.stage] ?? 0) + row.n;
+    counts.bySector[row.sector] += row.n;
+  }
+
+  // A deadline decides what is worth doing only for jobs not yet applied to.
+  const discovered = await db
+    .select({
+      jobId: jobPostings.id,
+      title: jobPostings.title,
+      organization: jobPostings.organization,
+      sector: jobPostings.sectorType,
+      deadlineOn: jobPostings.deadlineOn,
+      deadlineTime: jobPostings.deadlineTime,
+      eligibility: sql<string>`coalesce(${applications.eligibilityOverride}, ${applications.eligibilityStatus})`,
+      fitScore: applications.fitScore,
+    })
+    .from(applications)
+    .innerJoin(jobPostings, eq(applications.jobId, jobPostings.id))
+    .where(eq(applications.lifecycleStage, "DISCOVERED"));
+
+  const closesAt = (job: DashboardJob) =>
+    job.deadlineOn === null
+      ? Number.POSITIVE_INFINITY
+      : deadlineInstant(job.deadlineOn, job.deadlineTime);
+  const open = discovered
+    .filter((job) => closesAt(job) >= nowMs)
+    .sort((a, b) => closesAt(a) - closesAt(b));
+
+  const upcoming = open.filter((job) => job.deadlineOn !== null).slice(0, UPCOMING);
+  const best =
+    open
+      .filter((job) =>
+        job.sector === "GOVERNMENT" ? job.eligibility === "eligible" : job.fitScore !== null,
+      )
+      .sort((a, b) => (b.fitScore ?? -1) - (a.fitScore ?? -1))[0] ?? null;
+
+  const [dismissed, changes, followUpCandidates, thresholds, lastRestore] = await Promise.all([
+    db
+      .select({
+        type: reminderDismissals.type,
+        subject: reminderDismissals.subject,
+        triggerKey: reminderDismissals.triggerKey,
+      })
+      .from(reminderDismissals),
+    listVerdictChanges(db),
+    listFollowUpCandidates(db),
+    getFollowUpThresholds(db),
+    getLastRestore(db),
+  ]);
+  const hidden = new Set(dismissed.map((d) => dismissalKey(d.type, d.subject, d.triggerKey)));
+
+  const deadlines = open.flatMap((job) => deadlineReminder(job, nowMs) ?? []);
+  const verdicts = changes
+    .filter((change) => change.stage !== "REJECTED")
+    .map((change) => verdictReminder(change));
+  const followUps = deriveFollowUps(followUpCandidates, thresholds, nowMs);
+  const notices = [
+    lastBackupAt === undefined ? undefined : backupReminder(lastBackupAt, nowMs),
+    restoreReminder(lastRestore, nowMs),
+  ].flatMap((reminder) => reminder ?? []);
+  const reminders = [...deadlines, ...followUps, ...verdicts, ...notices].filter(
+    (r) => !hidden.has(dismissalKey(r.type, r.subject, r.triggerKey)),
+  );
+
+  return { counts, upcoming, best, reminders };
+}
+
+/**
+ * Private applications waiting for a reply. `enteredAt` is the latest real stage change, and
+ * `followUps` counts the "Followed up" history rows since then (rows whose from and to stage match).
+ */
+async function listFollowUpCandidates(db: Executor): Promise<FollowUpCandidate[]> {
+  const enteredAt = sql<number>`(select max(changed_at) from stage_history
+    where application_id = ${applications.id} and (from_stage is null or from_stage <> to_stage))`;
+  const rows = await db
+    .select({
+      applicationId: applications.id,
+      jobId: jobPostings.id,
+      title: jobPostings.title,
+      organization: jobPostings.organization,
+      stage: applications.lifecycleStage,
+      enteredAt,
+      lastContactAt: applications.lastContactAt,
+      nextActionDue: applications.nextActionDue,
+      recruiterContact: applications.recruiterContact,
+      followUps: sql<number>`(select count(*) from stage_history
+        where application_id = ${applications.id} and from_stage = to_stage and changed_at >= ${enteredAt})`,
+    })
+    .from(applications)
+    .innerJoin(jobPostings, eq(applications.jobId, jobPostings.id))
+    .where(
+      and(
+        eq(jobPostings.sectorType, "PRIVATE"),
+        inArray(applications.lifecycleStage, ["APPLIED", "ASSESSMENT", "INTERVIEW"]),
+      ),
+    );
+  return rows.map(({ recruiterContact, ...row }) => ({
+    ...row,
+    hasRecruiterContact: recruiterContact !== null && recruiterContact.trim() !== "",
+  }));
+}
+
+/** Hides one reminder until its trigger key changes. Dismissing twice is harmless. */
+export async function dismissReminder(db: Executor, input: ReminderDismissalInput) {
+  await db
+    .insert(reminderDismissals)
+    .values({ type: input.type, subject: input.subject, triggerKey: input.trigger_key })
+    .onConflictDoNothing();
+}
