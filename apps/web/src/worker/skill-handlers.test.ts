@@ -435,6 +435,14 @@ describe("what the profile page shows", () => {
     expect(await getResumeSkillStatus(t.db)).toMatchObject({ task: "failed" });
   });
 
+  it("shows nothing about a reading once the resume is removed, even if its task is still queued", async () => {
+    await withResume();
+    expect(await getResumeSkillStatus(t.db)).toMatchObject({ task: "waiting" });
+    await removeResume(t.db);
+    expect(await resumeTasks()).toHaveLength(1); // still queued
+    expect(await getResumeSkillStatus(t.db)).toMatchObject({ task: null, reason: null });
+  });
+
   it("dismissing clears the list but remembers the resume was read", async () => {
     const { handlers } = world(reply(["Go"]));
     await withResume();

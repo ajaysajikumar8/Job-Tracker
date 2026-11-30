@@ -1,6 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useTransition } from "react";
 import { Button } from "../../../components/ui/button";
 import type { ResumeSkillStatus } from "../../../db/repositories/skills";
 import { dismissResumeSkillsAction, retryResumeSkillsAction } from "./actions";
@@ -14,11 +15,22 @@ type Props = {
   onReview?: () => void;
 };
 
+const POLL_MS = 2000;
+
 const label = "font-mono text-label tracking-widest text-ink-3 uppercase";
 
 /** Skills the AI found in the resume, to confirm one by one. Nothing here changes the profile by itself. */
 export function ResumeSkills({ status, have = [], onAdd, onReview }: Props) {
+  const router = useRouter();
   const [pending, start] = useTransition();
+  const waiting = status?.task === "waiting";
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => router.refresh(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, router]);
+
   if (!status) return null;
 
   if (status.task === "waiting") {
