@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertWritable, ReadOnlyError } from "./write-guard";
 
 const SRC = import.meta.dirname;
@@ -41,6 +41,7 @@ describe("assertWritable", () => {
 
   it("throws under DEMO_MODE=1", () => {
     vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("TURSO_DATABASE_URL", "libsql://demo.example.turso.io");
     expect(() => assertWritable()).toThrow(ReadOnlyError);
   });
 
@@ -91,5 +92,74 @@ export const b = async () => 1;
     const action = `"use server";\nexport async function save() { assertWritable(); }\n`;
     expect(guardProblems("actions.ts", action)).toEqual([]);
     expect(guardProblems("app/api/x/route.ts", `export async function GET() {}\n`)).toEqual([]);
+  });
+});
+
+const loaders = import.meta.glob<Record<string, unknown>>("./**/*.{ts,tsx}");
+const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
+
+/** Source files of one kind, with the loader that imports each one. */
+function discover(isKind: (file: string, source: string) => boolean) {
+  return sourceFiles(SRC)
+    .map((file) => ({ file: relative(SRC, file), source: readFileSync(file, "utf8") }))
+    .filter(({ file, source }) => isKind(file, source))
+    .map(({ file }) => {
+      const load = loaders[`./${file.split("\\").join("/")}`];
+      if (!load) throw new Error(`${file}: not importable by the test`);
+      return { file, load };
+    });
+}
+
+describe("demo mode at runtime", () => {
+  beforeEach(() => {
+    vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("TURSO_DATABASE_URL", "libsql://demo.example.turso.io");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  const actionFiles = discover((_, source) => USE_SERVER.test(source));
+  const routeFiles = discover((file) => /(^|\/)route\.tsx?$/.test(file));
+
+  it("finds the endpoints it is meant to check", () => {
+    expect(actionFiles.length).toBeGreaterThanOrEqual(6);
+    expect(routeFiles.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("every Server Action throws ReadOnlyError when called with nothing", async () => {
+    const wrong: string[] = [];
+    for (const { file, load } of actionFiles) {
+      for (const [name, action] of Object.entries(await load())) {
+        if (typeof action !== "function") continue;
+        const outcome = await Promise.resolve()
+          .then(() => action(undefined, undefined))
+          .then(
+            () => "resolved",
+            (error: unknown) => (error instanceof ReadOnlyError ? "ok" : String(error)),
+          );
+        if (outcome !== "ok") wrong.push(`${file} ${name}: ${outcome}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("every Route Handler answers 403, whatever its method", async () => {
+    const wrong: string[] = [];
+    for (const { file, load } of routeFiles) {
+      for (const [name, handler] of Object.entries(await load())) {
+        if (!HTTP_METHODS.includes(name) || typeof handler !== "function") continue;
+        const request = new Request("http://localhost/x", {
+          method: name === "HEAD" ? "GET" : name,
+        });
+        const context = { params: Promise.resolve({ name: "x" }) };
+        const status = await Promise.resolve()
+          .then(() => handler(request, context) as Response)
+          .then(
+            (response) => response.status,
+            (error: unknown) => String(error),
+          );
+        if (status !== 403) wrong.push(`${file} ${name}: ${status}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
