@@ -168,6 +168,15 @@ describe("restoreReminder", () => {
     );
   });
 
+  it("adds the API key hint only when the restored settings need a key", () => {
+    const hint = "Your API key is not stored in backups: enter it again in Settings → AI.";
+    expect(restoreReminder(restore, now, true)?.message).toBe(
+      `Your data was restored from a backup made on 2026-11-28. What was here before is saved as pre-restore-x.zip (see Settings). ${hint}`,
+    );
+    expect(restoreReminder(restore, now, false)?.message).not.toContain("API key");
+    expect(restoreReminder(restore, now)?.message).not.toContain("API key");
+  });
+
   it("goes away after two weeks, and for an install that never restored", () => {
     expect(RESTORE_NOTICE_DAYS).toBe(14);
     expect(restoreReminder({ ...restore, at: now - 14 * day }, now)).toBeDefined();

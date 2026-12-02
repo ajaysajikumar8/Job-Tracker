@@ -243,3 +243,8 @@ Many notifications say "born not earlier than X and not later than Y" instead of
 - **Misaligned dates.** If the typed date is later than that boundary, an age number would also admit people born in between. The form says so, shows both dates, and stores the age only after the user confirms. On confirmation it appends "Age bound was given as a birth date; check borderline birth dates" to `manual_checks`. It does not guess a stricter or looser number.
 - **Not stored.** The typed dates are not kept as data. The original wording stays in the job's free-text note, as for other phrasings.
 - **Tests.** The converter has its own table: aligned and misaligned dates, birthday on the cutoff, leap-day dates, and a round trip (age to date to age) for every case.
+
+## Amendment (2026-11-30): plain-date helpers, not `date-fns`
+
+"Age calculation" said the completed years are computed with `date-fns` on date-only values. The engine does not use `date-fns`: `src/eligibility/dates.ts` has the few helpers it needs (leap years, days in a month, the next day, completed years on a date, the leap-day rule) on plain year, month and day numbers, and the library is not a dependency. The rule itself is unchanged: age is the completed years on `as_on`, never computed from timestamps or the machine's timezone. The tests in `dates.test.ts` and `evaluate.test.ts` cover the birthday-on-the-cutoff and 29 February cases.
+

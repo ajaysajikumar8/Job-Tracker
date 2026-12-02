@@ -1,7 +1,7 @@
 # Tech Stack Reference
 
 > Current tools only, each with a one-line reason. The reasoning behind each decision is in the linked ADR.
-> Last updated: 2026-11-12
+> Last updated: 2026-11-30
 
 ---
 
@@ -27,7 +27,7 @@
                 │     Ollama (optional) ── or ── BYOK cloud endpoint       │
                 └──────────────────────────────────────────────────────────┘
 
-  Public demo:  Vercel (DEMO_MODE, read-only) ──▶ Turso (fake, precomputed data). No AI calls.
+  Public demo (planned):  Vercel (DEMO_MODE, read-only) ──▶ Turso (invented sample data). No AI calls.
 ```
 
 ---
@@ -52,7 +52,6 @@
 | **cmdk** | Searchable comboboxes for long lists (organisations, skills, categories). |
 | **TanStack Table v8** | Dense, sortable, filterable application tables with sticky headers. |
 | **React Hook Form + Zod resolver** | The long onboarding form without re-rendering on every keystroke; reuses server schemas. |
-| **date-fns** | Deadline math and "age as of cutoff date" calculations. |
 | **next/font** | Self-hosted fonts with no layout shift; choices recorded in `docs/DESIGN.md`. |
 
 ## 3. Data: Phase 1 ([ADR 0004](adr/0004-data-storage.md))
@@ -63,7 +62,8 @@
 | **Drizzle ORM + drizzle-kit** | Typed queries; the only migration tool in the repo. |
 | **`files` table (BLOBs)** | Resumes and PDFs inside the encrypted database; no file paths. |
 | **Bootstrap step** | Before web and worker start: applies a staged restore, migrations (after a pre-migration copy) and lookup seeding. |
-| **Turso** | Hosted libSQL for the read-only demo; same driver as local. |
+| **`fflate`** | Writes and reads the encrypted backup ZIP ([ADR 0008](adr/0008-backup-and-restore.md)). |
+| **Turso** | Hosted libSQL for the read-only demo (not deployed yet); same driver as local. The same app reads a plain `file:` copy of the demo database locally. |
 
 ## 4. AI: Optional ([ADR 0005](adr/0005-ai-strategy.md))
 
@@ -76,7 +76,7 @@
 | **unpdf** | Resume PDF → text. |
 | **mammoth** | Resume `.docx` → text. |
 
-Modes: `none` (default) · `ollama` · `byok`. Each task has a fallback chain plus a PII guard.
+Modes: `none` (default) · `ollama` · `byok`. Each task has a fallback chain plus a PII guard. Every AI setting is chosen in Settings → AI and stored in the database; there are no AI environment variables (ADR 0005 amendment, 2026-11-30).
 
 **If `nomic-embed-text` is ever unavailable.** Only the fit score depends on embeddings; vectors are derived data (never backed up) and are rebuilt from your text. Any model that meets all of these can replace it in Settings → AI, followed by a guarded re-embed:
 
@@ -104,26 +104,26 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | Tool | Why |
 |:---|:---|
 | **Vitest** | Unit tests, especially for the eligibility engine. |
-| **Playwright (TS)** | A few end-to-end smoke tests against the demo build. |
+| **Playwright (TS)** | Seven smoke tests against a production build of the demo (`pnpm build && pnpm e2e`); drives the installed Google Chrome, so no browser download. |
 | **Biome** | Lint and format in one fast tool (replaces ESLint + Prettier). |
 | **Ruff + pytest** | Python lint/format and tests (Phase 2). |
-| **GitHub Actions** | Typecheck, lint, test and build on every PR. |
-| **Docker (single image, optional)** | Self-host convenience: web app + worker, with `data/` mounted as a volume. The app also runs as plain processes. Compose only if Python arrives and the image was built. |
-| **Vercel** | Hosts the read-only demo. |
-| **Seed/export script** | Runs the AI pipeline locally over sample data and exports it to the demo DB. |
+| **GitHub Actions** | Install, typecheck, lint, test, build and the Playwright smoke tests on every pull request. |
+| **Docker (single image, optional)** | Self-host convenience: web app + worker, with `data/` mounted as a volume. Not built yet; the app runs as plain processes. Compose only if Python arrives and the image is built. |
+| **Vercel** | Will host the read-only demo (not deployed yet). |
+| **Demo database script** | `apps/web/scripts/make-demo-db.ts` loads invented data (`demo-data.ts`) into one plain SQLite file; skills and fit scores are hand-written sample values, so it needs no AI ([ADR 0002](adr/0002-product-direction.md) amendment). |
 
 ---
 
 ## Repository Layout
 
 ```
-apps/web/            Next.js app + worker.ts          Phase 1
+apps/web/            Next.js app + worker.ts, scripts/ (launcher, bootstrap, demo data), e2e/   Phase 1
 apps/extension/      Plasmo extension                 Phase 2
 packages/shared/     Zod schemas, enums, types        Phase 2 (created when a 2nd consumer exists)
 services/ingest/     Python ingestion (uv)            Phase 2, outside the pnpm workspace
 docs/                PRD support, ADRs, STACK, DESIGN
 data/                Local DB, backups, restore staging (git-ignored)
-.env.local           Recovery key and AI defaults, repo root (git-ignored)
+.env.local           Recovery key and optional data folder and port, repo root (git-ignored)
 ```
 
 Rules: `apps → packages` only; a package exists only once it has two consumers; internal packages export TS source (no build step).
@@ -139,6 +139,7 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | tRPC | Server Actions already give typed calls in a single app. |
 | TanStack Query, SSE | Not needed for one user; add only if a concrete screen needs it. |
 | Auth.js | Single user; optional local passcode only. |
+| date-fns | Age and deadline math use a few plain-date helpers (`eligibility/dates.ts`), so no timezone can change a verdict ([ADR 0010](adr/0010-eligibility-rule-model.md) amendment). |
 | Prisma | Heavier; weaker libSQL support than Drizzle. |
 | Cloudflare R2 / S3 | No hosted file storage. |
 | LangChain | No chains or agents; single structured calls. |
@@ -152,12 +153,12 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | ADR | Decision |
 |:---|:---|
 | [0001](adr/0001-record-architecture-decisions.md) | Use ADRs for architectural decisions |
-| [0002](adr/0002-product-direction.md) | Local-first personal tool; precomputed read-only demo; distributed via GitHub |
+| [0002](adr/0002-product-direction.md) | Local-first personal tool; read-only demo on invented sample data with no live AI; distributed via GitHub |
 | [0003](adr/0003-application-architecture.md) | Single Next.js app + worker in a pnpm workspace; Python deferred to Phase 2 |
 | [0004](adr/0004-data-storage.md) | SQLite (libSQL) + Drizzle; files as BLOBs in the encrypted DB; auto-migration at start-up; single-user schema |
-| [0005](adr/0005-ai-strategy.md) | Optional AI: `none` / `ollama` / `byok`, fallback chains, PII guard, pinned embeddings |
+| [0005](adr/0005-ai-strategy.md) | Optional AI: `none` / `ollama` / `byok`, fallback chains, PII guard, pinned embeddings; configured in Settings only |
 | [0006](adr/0006-data-ingestion.md) | Manual entry → curated scrapers → Web Clipper, all via the Backlog |
 | [0007](adr/0007-browser-extension.md) | Plasmo extension with pairing token and LinkedIn rate limits |
 | [0008](adr/0008-backup-and-restore.md) | Encrypted, versioned ZIP backup keyed by the recovery key; stage the restore, swap the database in bootstrap |
 | [0009](adr/0009-recovery-key-storage.md) | Recovery key lives in the `RECOVERY_KEY` env var (root `.env.local`); app never writes env files; `pnpm keygen`; rotation via backup + restore |
-| [0010](adr/0010-eligibility-rule-model.md) | Age limits typed per job (highest matching row wins); seeded lookup lists keyed by stable text keys; pure eligibility engine |
+| [0010](adr/0010-eligibility-rule-model.md) | Age limits typed per job (highest matching row wins); seeded lookup lists keyed by stable text keys; pure eligibility engine with its own plain-date helpers |

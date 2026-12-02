@@ -11,7 +11,7 @@ import {
 } from "../../jobs/reminders";
 import { applications, jobPostings, reminderDismissals } from "../schema";
 import type { ReminderDismissalInput } from "../validation";
-import { aiResultsVisible } from "./ai-config";
+import { aiResultsVisible, getAiConfig } from "./ai-config";
 import { listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
 import { getFollowUpThresholds, getLastRestore } from "./settings";
@@ -133,9 +133,12 @@ export async function getDashboard(
     .filter((change) => change.stage !== "REJECTED")
     .map((change) => verdictReminder(change));
   const followUps = deriveFollowUps(followUpCandidates, thresholds, nowMs);
+  // A backup never holds the API key, so a restored "your own provider" setting needs it entered again.
+  const ai = lastRestore ? await getAiConfig(db) : undefined;
+  const needsApiKey = ai?.mode === "byok" && ai.byokApiKey === undefined;
   const notices = [
     lastBackupAt === undefined ? undefined : backupReminder(lastBackupAt, nowMs),
-    restoreReminder(lastRestore, nowMs),
+    restoreReminder(lastRestore, nowMs, needsApiKey),
   ].flatMap((reminder) => reminder ?? []);
   const reminders = [...deadlines, ...followUps, ...verdicts, ...notices].filter(
     (r) => !hidden.has(dismissalKey(r.type, r.subject, r.triggerKey)),

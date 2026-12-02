@@ -134,12 +134,22 @@ export function backupReminder(lastBackupAt: number | null, now: number): Remind
 
 export type LastRestore = { at: number; backup_created_at: string; pre_restore: string | null };
 
-/** A short notice after a restore, with where the previous data went. */
-export function restoreReminder(restore: LastRestore | null, now: number): Reminder | undefined {
+/**
+ * A short notice after a restore, with where the previous data went. `needsApiKey` is true when the
+ * restored settings use your own AI provider but no key is saved: a backup never holds the key.
+ */
+export function restoreReminder(
+  restore: LastRestore | null,
+  now: number,
+  needsApiKey = false,
+): Reminder | undefined {
   if (!restore || now - restore.at > RESTORE_NOTICE_DAYS * DAY_MS) return undefined;
   const made = restore.backup_created_at.slice(0, 10);
   const saved = restore.pre_restore
     ? ` What was here before is saved as ${restore.pre_restore} (see Settings).`
+    : "";
+  const key = needsApiKey
+    ? " Your API key is not stored in backups: enter it again in Settings → AI."
     : "";
   return {
     type: "restore_done",
@@ -148,7 +158,7 @@ export function restoreReminder(restore: LastRestore | null, now: number): Remin
     jobId: null,
     href: "/settings",
     actionLabel: "Open Settings",
-    message: `Your data was restored from a backup made on ${made}.${saved}`,
+    message: `Your data was restored from a backup made on ${made}.${saved}${key}`,
     severity: "warn",
   };
 }

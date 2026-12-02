@@ -1,15 +1,19 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadEnvFiles } from "../src/load-env";
 import { bootstrap, isUserFacingError } from "./bootstrap";
 
 /** A staged restore (ADR 0008) exits with this code to ask for a clean restart. */
 const RESTART_EXIT_CODE = 75;
 
-/** Not Next's default 3000, so it does not collide with other local projects. `WEB_PORT` overrides it, for a second install. */
-const WEB_PORT = /^\d{2,5}$/.test(process.env.WEB_PORT ?? "")
-  ? (process.env.WEB_PORT as string)
-  : "4817";
+/**
+ * Not Next's default 3000, so it does not collide with other local projects. `WEB_PORT` overrides it,
+ * for a second install. Read it only after `.env.local` is loaded, or a value set there is ignored.
+ */
+export function webPort(env: Record<string, string | undefined> = process.env): string {
+  return /^\d{2,5}$/.test(env.WEB_PORT ?? "") ? (env.WEB_PORT as string) : "4817";
+}
 
 export interface ProcessSpec {
   name: string;
@@ -126,6 +130,7 @@ async function main() {
     process.exit(2);
   }
 
+  loadEnvFiles();
   const require = createRequire(import.meta.url);
   const cwd = fileURLToPath(new URL("..", import.meta.url));
   const controller = new AbortController();
@@ -141,7 +146,7 @@ async function main() {
         name: "web",
         command: process.execPath,
         // 127.0.0.1 only: the app must not be reachable from another machine (ADR 0003).
-        args: [require.resolve("next/dist/bin/next"), mode, "-H", "127.0.0.1", "-p", WEB_PORT],
+        args: [require.resolve("next/dist/bin/next"), mode, "-H", "127.0.0.1", "-p", webPort()],
         cwd,
       },
       {
