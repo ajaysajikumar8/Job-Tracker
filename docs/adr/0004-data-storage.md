@@ -164,6 +164,7 @@ Phase 2 needs somewhere for jobs found by scrapers and the clipper to wait for t
 - **Decision.** A separate intake table. A posting and its application are created only on Accept. No existing query reads `backlog_items`, so nothing leaks by default, and no AI work runs until the user accepts.
 - **Columns.** `id`, `source_type` (`SCRAPER` or `CLIPPER`), `source_url` (normalised, unique), `content_hash`, `status` (`pending` or `rejected`), `candidate` (JSON, loosely validated by `backlogCandidateSchema`, null on a rejected row), `created_at`, `updated_at`. `raw_payload` and `clip_id` are added by the milestones that use them (scrapers, clip API).
 - **Accept** creates the job through `createJob` and deletes the row in one transaction. **Reject** keeps the row as a tombstone (address and hash kept, details dropped) so a source does not bring the item back.
+- **Changed 2026-12-02:** the tombstone keeps a scraper from bringing the item back; a clip does bring it back (ADR 0007, fourth amendment).
 - **`job_postings.content_hash`** (nullable; null for manual entries) and an index on `job_postings.source_url` let ingest recognise a notification already in the tracker and update it as a corrigendum.
 - **Backup.** `backlog_items` is exported (registry `since: 5`). Fixture `schema-5.zip` includes a pending item and a tombstone.
 - **`BACKLOG` stays in the stage list**, unused (there is no CHECK constraint, and the status chip references it).
