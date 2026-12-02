@@ -1,3 +1,9 @@
+import {
+  type BacklogCandidate,
+  backlogCandidateSchema,
+  dateOnly,
+  timeOfDay,
+} from "@jat/shared/clip";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import { STAGE_LINE } from "../jobs/lifecycle";
@@ -28,10 +34,6 @@ import {
 // validation (ADR 0008) import from here. Entity schemas come from the Drizzle tables, so a column
 // cannot drift from its schema. Only the JSON columns and a few formats are written by hand.
 
-/** A calendar date, `YYYY-MM-DD` (ADR 0004 amendment, 2026-11-16). */
-export const dateOnly = z.iso.date();
-/** `HH:mm`, local time. */
-export const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 /** A lookup key such as `cat:obc` or `custom:<uuid>` (ADR 0010). */
 const lookupKey = z.string().min(1);
 const years = z.number().int().nonnegative();
@@ -331,29 +333,7 @@ export type ReminderDismissalInput = z.infer<typeof reminderDismissalInputSchema
 /** `job_postings.other_dates`, for example an exam date. */
 export const otherDatesSchema = z.array(z.strictObject({ label: z.string().min(1), on: dateOnly }));
 
-/**
- * `backlog_items.candidate`: what a scraper or the clipper found, in the job form's field names.
- * Every field is optional and loose, because a source can miss any of them; Accept checks the
- * strict `jobInputSchema`. Unknown keys are dropped.
- */
-export const backlogCandidateSchema = z.object({
-  sector_type: z.enum(SECTOR_TYPES).optional(),
-  organization: z.string().max(200).optional(),
-  title: z.string().max(300).optional(),
-  work_model: z.enum(WORK_MODELS).optional(),
-  vacancies: z.number().int().min(0).max(10_000_000).optional(),
-  deadline_on: dateOnly.optional(),
-  deadline_time: timeOfDay.optional(),
-  description_text: z.string().max(50_000).optional(),
-  /** The notification's own number, for example "Advt. No. 12/2027". */
-  reference: z.string().max(100).optional(),
-  /** Other dates the notice names (exam, admit card), kept as the source gave them. */
-  other_dates: z
-    .array(z.strictObject({ label: z.string().min(1).max(100), on: dateOnly }))
-    .max(20)
-    .optional(),
-});
-export type BacklogCandidate = z.infer<typeof backlogCandidateSchema>;
+export { type BacklogCandidate, backlogCandidateSchema, dateOnly, timeOfDay };
 
 /** `job_postings.extracted_skills`. */
 export const skillsSchema = z.array(z.string().min(1));
