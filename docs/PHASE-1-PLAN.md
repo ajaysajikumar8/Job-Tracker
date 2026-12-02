@@ -8,7 +8,7 @@
 
 - **Real data rule:** no real personal data (DOB, category, CTC, resume) goes in until **M8 (backup/restore)** is done. The PRD calls backup the only safety net.
 - **Phase gate:** nothing from "Not in Phase 1" below gets built here.
-- A new ADR is needed for every major technical choice. Next free number: **0011**. Do not rewrite or renumber an ADR once code refers to it; supersede it or add a dated amendment.
+- A new ADR is needed for every major technical choice. Next free number: **0012**. Do not rewrite or renumber an ADR once code refers to it; supersede it or add a dated amendment.
 - Update `MEMORY.md` at the end of each milestone.
 
 ## Milestone order
@@ -201,7 +201,7 @@ M5–M7 give a usable slice with no AI. M8 comes before AI because the schema is
 Out of scope for Phase 1:
 
 - Backlog / Triage queue, duplicate check, scraper adapters, `scraper_sources` table, `services/ingest` (Python) → **Phase 2**. Manual jobs enter at `DISCOVERED`.
-- Web Clipper, LinkedIn referrals, pairing token, `/api/clips` → **Phase 2** (`apps/extension`, `packages/shared`).
+- Web Clipper, pairing token, `/api/clips` → **Phase 2** (`apps/extension`, `packages/shared`).
 - Post-mortem prompt on `REJECTED`, keyword-to-roadmap injection, foundation-based upskilling (Epic 3) → **Phase 2**.
 - Duplicate detection via embeddings → **Phase 2**.
 - Vacancy extraction from PDFs (Epic 5), LMS, starter templates, spaced repetition, **Preparedness Score computation** (Epic 6) → **Phase 3**. The column may exist; nothing fills it.

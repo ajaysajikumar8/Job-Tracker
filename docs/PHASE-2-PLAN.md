@@ -1,146 +1,188 @@
 # Phase 2 Implementation Plan: Discovery Pipeline and Backlog
 
 > Scope: PRD §6 Phase 2 (Epics 1, 3 and 8). ADRs 0006 and 0007.
-> Status: Draft, 2026-11-02. Planned at a coarser grain than Phase 1 on purpose: Phase 1 will surface things that change this. **Re-read and refine this file at the start of Phase 2 (task P2-M0).**
+> Status: Rewritten 2026-12-02 after a full review (three independent reads of this plan, Phase 3, and every ADR against the real code). Earlier drafts: 2026-11-02, refreshed 2026-12-01. P2-M1 is built. **Decisions D1 to D13 ("Open decisions") were accepted by the user on 2026-12-02 ("go with the defaults")** and are written into the tasks below. Items marked Proposed in Phase 3 stay proposals until P3-M0.
 > Ground rules from `PHASE-1-PLAN.md` still apply (an ADR for major choices; update `MEMORY.md` per milestone).
 
 ## Entry gate
 
-Phase 2 starts only when Phase 1 is done and used for real for at least a couple of weeks. Specifically:
+- [x] **Waived by the user on 2026-12-01.** The original gate asked for Phase 1 to be used for real for a couple of weeks. Phase 1 finished on 2026-11-30 and no real jobs have been entered yet. Consequence: the first scraper adapters (P2-M4) cannot be chosen from real use yet, and the duplicate matcher (P2-M2) has no real data to be tuned on. Both are handled by the order below.
+- [x] Phase 1 M1–M9 and M11 are done except the leftovers listed in `MEMORY.md` (Docker image, hosting, passcode, demo review). Nothing in Phase 2 needs those.
+- [x] Next free ADR number is 0012 (ADR 0011 is the phone access and crash recovery ADR).
 
-- [ ] Phase 1 M1–M8 complete (backup/restore working with fixtures), plus the README from M11. The Docker image (M11) is optional and not part of this gate. M9 (AI) and M10 (public demo) may still be open: Phase 1's own risk table lets them slip, and nothing in Phase 2 requires them, except that the embedding duplicate matcher (P2-M2) needs M9.
-- [ ] Real jobs have been entered by hand. The pain points (which fields get retyped, which sites are copied from most) decide **which scraper adapters to build first**, not a guess made now.
-- [ ] Next free ADR number is 0011 or higher (check `docs/adr/`).
+## Phase 1 leftovers that touch Phase 2
+
+- [ ] **Commit, back up, then apply migration `0004`.** M1 is uncommitted, and migration `0004` is applied to the real `data/app.db` by the next `pnpm dev` or `pnpm start`. Order: commit, take a manual "Back up everything", start the app. Until then a checkout of the committed code (schema 4) would refuse a backup made at schema 5. Do this before M5 starts. Migration `0004` is additive (a new table, one empty column, two indexes), tested on a copy of a Phase 1 database, and bootstrap makes a pre-migrate copy first; the commit and backup are for a way back (there is no down migration), not because the file is faulty. It need not wait for slice 1e, which is code only. Record the date here and in `MEMORY.md`.
+- [ ] **Bootstrap failure notices never reach the UI.** `db/bootstrap.ts` produces `restore_failed` and `seed_failed` notices; only `scripts/bootstrap.ts` prints them (`console.warn`). ADR 0008 and ADR 0010 and Phase 1's plan promise a banner. Decided (D12): persist the notice (a file in `data/`, read like the worker heartbeat) and show a banner, since the restore path is the highest-risk path; or amend the ADRs to say "console only" (D12).
 
 ## Milestone order
 
 ```
-P2-M0 Refine + decisions ─▶ P2-M1 Backlog + schema ─▶ P2-M2 Duplicate check
-      ─▶ P2-M3 Python ingest service ─▶ P2-M4 Scraper adapters
+P2-M0 Decide ─▶ P2-M1 Backlog (built) ─▶ [commit, back up, apply 0004]
       ─▶ P2-M5 Clip API + shared package ─▶ P2-M6 Extension clipper
-      ─▶ P2-M7 Referral bridge ─▶ P2-M8 Post-mortem + upskilling ─▶ P2-M9 Hardening
+      ─▶ P2-M2 Duplicate check (non-AI)           (moved after the clipper, D11)
+      ─▶ P2-M3 Python ingest (child process) ─▶ P2-M4 Scraper adapters
+      ─▶ P2-M8 Post-mortem + skill priorities ─▶ P2-M9 Hardening   (P2-M7 dropped)
 ```
 
-The Backlog and duplicate check come before any ingestion source, because every source feeds them. Manual entry can use them from day one, so they can be tested without scrapers.
+**Why this order.** The clipper works on every site and needs no Python, so it goes first. It is also the first thing that puts real jobs into the Backlog: today nothing feeds the Backlog (the manual-entry toggle was dropped), so a duplicate matcher built now would have no data to be tuned on. Hence M2 moves after M6 (accepted, D11). Scrapers (M3, M4) come last because they are the heaviest and need real use to pick sites. Milestone numbers keep their old labels, so the order is not numeric.
+
+## Decisions (D1 to D13, accepted 2026-12-02)
+
+| # | Question | Decision (accepted 2026-12-02) |
+|:--|:---|:---|
+| D1 | How does Python deliver scraped items? | A **child process of the Node worker**: the `scrape_source` task runs `uv run ingest scrape <adapter_key>`, Python prints one JSON line per item, Node validates it with Zod and calls `ingestToBacklog`. Python never opens the database and never holds `RECOVERY_KEY`. One writer, one normaliser and hasher, no shared task queue. Replaces the three Python ADRs with one. |
+| D2 | What may a source update (corrigendum) overwrite on a tracked job? | Only `deadline_on`, `deadline_time` and `vacancies` (and `vacancies` only until the user confirms a value extracted from the notification in Phase 3; after that the source's value is shown as a prompt). Any other changed field is shown on the job as "the source says X now" and is not applied, so a user's own corrections survive. (Today `ingestToBacklog` overlays every field the source gave; this is a bug to fix with a test.) |
+| D3 | Can a clip bring back an item the user rejected? | Yes for the clipper (a clip is an explicit user action) with a popup message; scrapers stay ignored. |
+| D4 | Final candidate fields | Add optional `reference` (advertisement number) and `other_dates` to the candidate (stored as JSON, so **no schema change**); prefix the hash with a version (`v1:`); do **not** add `raw_payload` or a `clip_id` column. Migration `0004` and `schema-5.zip` stay as they are: nothing real holds an item or a source hash yet, so changing these in code later touches no real data. |
+| D5 | Where does "keep both" live? | In `reminder_dismissals` (type `duplicate_pair`, subject = the two normalised source URLs sorted, trigger key = the two content hashes). No migration, already backed up, survives Accept, and a changed item is flagged again. Replaces the `dismissed_matches` column. |
+| D6 | Embedding duplicate matcher? | **Dropped** (not "M2b"): embeddings exist only for private jobs and the main duplicates are government jobs; no real data to tune on. Revisit if real misses are recorded. PRD Epic 1 and Feature 1 get amended. |
+| D7 | A third duplicate action, "Update tracked job from this"? | Yes, limited to dates and vacancies, then the item becomes a tombstone. It is the only way a deadline extension published under another URL reaches the tracker. |
+| D8 | Where do focus skills live? | One JSON column on `profile` (exported in backups). With AI off, the skill-gap analysis shows an explicit empty state ("needs AI skill extraction"). |
+| D9 | Entry gate | Waived (recorded above). |
+| D10 | Apply `0004` when? | After D4, with the commit-backup-start order above, before M5. |
+| D11 | Move M2 after M6? | Yes, see the order above. |
+| D12 | Show bootstrap failure notices? | Yes, persisted banner. |
+| D13 | Passcode | One short dedicated ADR that also settles the first-run "optional passcode" item and how the clip token relates to the passcode. ADR 0011 stage 1 (scheduled backups) is worth pulling forward to before M3, because real data will exist by then. |
 
 ---
 
-## P2-M0: Refine and decide
+## P2-M0: Decide
 
-- [ ] **Re-read the PRD, ADR 0006/0007 and this file against what Phase 1 taught us.** Update this plan. **Done when:** unclear or stale tasks are rewritten.
-- [ ] **ADR: FastAPI vs plain Python worker** (ADR 0003 deferred it). FastAPI only if Next.js needs a *synchronous* call (for example "parse this PDF now"). Otherwise the Python service consumes the `tasks` table. **Done when:** ADR Accepted. **Default:** plain worker, because it avoids a second HTTP server, a second port and a second auth surface.
-- [ ] **ADR: Python and the shared database.** Python reads and writes existing tables but never migrates (ADR 0004). Decide how it opens the **encrypted** libSQL file (Python libSQL bindings must support the same encryption and the same key mechanism from Phase 1's key ADR) and how it avoids violating the single-writer limit. Phase 1 M2's spike already tests this (check 7); start from its recorded result in ADR 0004. **Done when:** a spike proves Python can open the encrypted file while web + worker are running. **Gate:** if Python cannot open the file, the fallback is Python posting results back through a local Route Handler (authenticated), and the ADR records it.
-- [ ] **ADR: scraper legality and politeness policy.** `robots.txt` handling, user agent, per-source rate limit, backoff, and a per-source kill switch. Review each target site's terms before writing its adapter. **Done when:** policy written and linked from each adapter.
-- [ ] **Decide the first 2 adapters** from real usage (candidates: FreeJobAlert, SarkariResult). **Done when:** chosen and recorded.
-- [ ] **LinkedIn risk decision.** ADR 0007 already says the rate limit reduces but does not remove account-ban risk. Accept the risk before P2-M7, or drop the referral feature. **Done when:** the decision is recorded.
+- [x] **Re-read the PRD, ADRs and this plan against the real code.** Done 2026-12-02 by three independent reviews; the findings are applied in this rewrite and in the ADR, PRD, STACK, README and `MEMORY.md` updates of the same date.
+- [x] **LinkedIn risk decision (2026-12-01): drop the referral bridge (P2-M7).** The risk is a ban of the user's personal account, whether it runs as a script or as an extension. The clipper stays: it only reads the page the user is viewing. If referrals are wanted later, the low-risk shape is a link to LinkedIn's own people-search page.
+- [x] **ADR 0007 amendment (2026-12-01):** records the drop and that the clipper is universal.
+- [x] **Decide D1 to D13** above. Accepted 2026-12-02.
+- [ ] **One ADR: "Python is a child process of the Node worker; it never opens the database"** (D1). Replaces "FastAPI vs plain worker" (answer: neither, no server) and "Python and the shared database" (answer: it does not open it). Records why: ADR 0004's check 7 proved Python can open the encrypted file, but then Python would have to reimplement URL normalisation, a byte-identical hash and the corrigendum path, and the shared task queue cannot be shared (`claimNext` claims any due task; the Node runner fails a type it does not know as permanent, and its stale recovery would fail Python's running tasks). **Due before P2-M3.** Amends ADR 0003, 0004 and 0006.
+- [ ] **ADR: scraper legality and politeness policy.** `robots.txt`, user agent, per-source rate limit, backoff, per-source kill switch; review each target site's terms before its adapter. **Due before P2-M3.**
+- [ ] **Decide the first 2 adapters** (candidates: FreeJobAlert, SarkariResult) from the sites the clipper shows you use. **Due before P2-M4.**
+- [x] **Apply the ADR 0011 no-regret constraints** (section below) to the tasks that follow.
 
-## P2-M1: Backlog stage and schema changes
+## P2-M1: Backlog (intake table)
 
-- [ ] **Migration:** `scraper_sources`, `source_run` (last run, status, counts, error), job `source_type` already exists, add `dedupe_key`, `clip_id` (nullable, unique: idempotency key for clips, ADR 0007 amendment), `raw_payload` (original scraped data for debugging) and `content_hash` (to detect corrigendums). **Done when:** the migration applies cleanly on a copy of a Phase 1 database, and the Phase 1 backup fixtures still restore.
-- [ ] **Update the backup table registry** (Phase 1 M8) with `scraper_sources`. Bump `schema_version`, add a new fixture. **Done when:** a Phase 1 backup restores into Phase 2 and a Phase 2 backup round-trips.
-- [ ] **Backlog screen:** a TanStack table of `BACKLOG` items with bulk actions: Accept (→ `DISCOVERED`), Edit then Accept, Reject/Delete, Merge. **Done when:** the page has loading, empty and error states, and Accept runs in a transaction.
-- [ ] **Corrigendum handling:** an incoming item whose source reference matches an existing posting but has a different `content_hash` updates that posting and writes a history row (Phase 1 history table), instead of creating a new one. **Done when:** a changed deadline shows as an update, not a new Backlog item.
-- [ ] **Manual entry stays available** and can optionally route through the Backlog. **Done when:** unchanged Phase 1 behaviour by default.
+**Decision 2026-12-01 (ADR 0004 and 0006 amendments written): the Backlog is its own table, `backlog_items`, not a lifecycle stage.** A posting and its application are created only on Accept. Why: no existing query reads the new table, so nothing leaks into counts, reminders, suggestions or AI work; no embedding or skill extraction runs on untrusted text until the user accepts; the tracker's history starts at `DISCOVERED` on the day of acceptance; and a rejected row can stay as a tombstone so scrapers do not bring it back. The alternatives (a `BACKLOG` application, or a posting with no application) needed guards in about 10 queries and would have queued AI work per scraped item. `BACKLOG` stays in the stage enum, unused (no CHECK constraint, the status chip references it).
 
-## P2-M2: Duplicate check
+Columns of `backlog_items`: `id`, `source_type` (`SCRAPER` | `CLIPPER`), `source_url` (normalised, unique), `content_hash`, `status` (`pending` | `rejected`), `candidate` (JSON, loosely validated; dropped on reject), `created_at`, `updated_at`. `raw_payload` arrives with the scrapers (P2-M4) and `clip_id` with the clip API (P2-M5). `job_postings` gains `content_hash` and an index on `source_url`. Accept deletes the intake row; Reject keeps a tombstone.
 
-- [ ] **Non-AI matcher (always available):** normalised organisation + title + deadline/post date fuzzy match, with a similarity score and the reason. **Done when:** a test set of known duplicates and near-misses has recorded precision/recall.
-- [ ] **Embedding matcher (when AI is on):** reuse Phase 1's pinned embeddings and libSQL vector search. Never compare vectors from different `embedding_model` values. **Done when:** with AI off the feature still works, and with AI on it finds duplicates the fuzzy matcher misses.
-- [ ] **Duplicate groups UI:** side-by-side compare, Merge (pick field winners, keep the history) or Keep both. **Done when:** a merge is a single transaction and is undoable for 24 h (soft delete).
-- [ ] **"Duplicate Check" action** enqueues a worker task and shows progress. **Done when:** running twice produces no duplicate groups for already-resolved items.
+- [x] **1a. Migration `0004` (built 2026-12-01, not applied to the real database):** the `backlog_items` table, `job_postings.content_hash` and an index on `job_postings.source_url`. Registry entry (`since: 5`), validation schemas, backup fixture `schema-5.zip`. **Done when:** the migration applies cleanly on a copy of a Phase 1 database (temporary databases only; the real one only after the user's OK), the Phase 1 backup fixtures still restore, and a Phase 2 backup round-trips. **Built:** `drizzle/0004_backlog_intake.sql` (additive: the table, `content_hash`, two indexes), `db/schema/backlog.ts`, `backlogCandidateSchema` in `validation.ts`, registry entry `since: 5`, fixture `schema-5.zip` (older fixtures left untouched; regenerate only the new one), tests for constraints, a schema-4 database migrating forward with its rows, validation and the backup round trip. Test helper `CURRENT_SCHEMA_VERSION` in `backup/testing.ts` replaces hardcoded versions. 1,031 tests, typecheck and Biome pass.
+- [x] **1b. `ingestToBacklog` (built 2026-12-01)** (repository, one transaction; the single entry point the clipper and scrapers will use): a new URL creates a pending row; a known URL with the same hash does nothing; a pending row with a changed hash is updated in place; a tombstoned URL is ignored; an already-accepted posting (matched by `source_url`) with a changed hash is updated through `updateJob`, which writes the history row (corrigendum). `createJob` takes a source type, a URL and `content_hash` instead of hardcoding `MANUAL`. **Done when:** a changed deadline shows as an update on the posting, not a new Backlog item, and nothing here queues AI work. **Built:** `db/repositories/backlog.ts` (`ingestToBacklog`, result `created` | `updated` | `unchanged` | `ignored` | `invalid`), pure helpers in `jobs/intake.ts` (`normalizeSourceUrl`: http(s) only, no credentials, fragment or tracking parameters, sorted query; `hashCandidate`; `trimCandidate`), and `createJob` takes an optional `{ sourceType, contentHash }`. Decisions: a posting entered by hand (no hash) is never overwritten by a source (`already_tracked`); a rejected tombstone stays rejected even when the notification changes; a corrigendum keeps the stage, the sector, the user's criteria and notes, and only overlays the fields the source gave; an item needs a title or an organisation. 1,051 tests, typecheck and Biome pass.
+- [x] **1c. Accept and Reject (built 2026-12-01)** (bulk, transactional, partial results): Accept validates each candidate against the strict job schema and creates the job through `createJob` ("3 accepted, 2 need edits"); Reject turns the row into a tombstone. **Done when:** Accept is atomic per item and an invalid candidate is reported, not dropped. **Built** in `db/repositories/backlog.ts`: `acceptBacklogItem` (one item with form data, for Edit then Accept: creates the job through `createJob` and deletes the row in one transaction, always keeps the item's own address and hash, and refuses with `already_tracked` when a job with that address exists), `acceptBacklogItems` (bulk, one transaction per item, results `accepted` | `needs_edits` with the problem fields | `already_tracked` | `not_found`, in order, duplicates ignored) and `rejectBacklogItems` (tombstone, returns how many were pending). A test drops a table mid-accept to prove the item survives a failure. 1,061 tests pass.
+- [x] **1d. Backlog screen (built and checked live 2026-12-01):** sidebar entry with a count; a TanStack table of pending items with bulk Accept and Reject (confirm dialog); **Edit then Accept** opens the existing New Job form prefilled from the item. **Done when:** the page has loading, empty and error states, scraped text is rendered escaped (never as HTML), and Accept is disabled while in flight. **Built:** `/backlog` (`components/backlog/backlog-table.tsx`, TanStack table with selection, search, sort, 50 per page, bulk Accept and Reject with a confirm dialog and a "not added" list with reasons), `/backlog/[id]` (the New Job form prefilled, saving accepts the item; asks for the sector first when the source gave none), sidebar entry with a count, server actions in `app/(app)/backlog/actions.ts`, read-only in the demo. Checked in a browser on a throwaway install (port 4840, own data folder): mixed bulk Accept (2 added, 1 needs an edit), Edit then Accept, Reject, the empty state, a `<script>` description shown as text, and re-ingest (rejected ignored, accepted unchanged). Not checked: light theme, a phone width, the loading and error states by eye (the code paths exist), more than 50 items. 1,066 tests pass.
+- [x] **1e. Fix-ups from the review (D2, D4); code and tests only, no migration change. Done 2026-12-02.** (1) Candidate fields: add optional `reference` (advertisement number) and `other_dates` to `backlogCandidateSchema` (JSON, so no schema change); prefix the content hash with a version (`v1:`); no `raw_payload`, no `clip_id` column. (2) Corrigendum rule: an update of an already accepted posting applies only `deadline_on`, `deadline_time` and `vacancies`; any other changed field is not applied. Test: "a corrected title survives a deadline-only corrigendum". The "the source says X now" display on the job page is a follow-up. (3) Update the tests, the ADR 0006 and ADR 0010 wording that now says "decided", and `MEMORY.md`. **Done when:** the suite passes and the hash and candidate shape no longer need to change for the clipper or the first adapters.
+- [x] **Docs (2026-12-01):** ADR 0004 and ADR 0006 amendments, PRD wording (Backlog queue, `BacklogItem` entity, `content_hash`), `MEMORY.md`, UI checklist (in the 1d report).
+- Moved: **Merge** to P2-M2 (duplicate groups). The "manual entry through the Backlog" toggle is dropped. Not built here: `scraper_sources` and `source_run` (P2-M4).
 
-## P2-M3: Python ingest service
+## P2-M2: Duplicate check (non-AI; runs after P2-M6)
 
-- [ ] **`services/ingest`** with `uv`, `pyproject.toml`, Ruff and pytest, outside the pnpm workspace. **Done when:** `uv run pytest` passes.
-- [ ] **Task consumer** per the P2-M0 ADR (claims tasks atomically, same rules as the TS worker: retry, backoff, stale-task recovery). **Done when:** a `scrape_source` task is picked up by Python and a `duplicate_check` task is still picked up by Node. Task types are partitioned so the two workers never compete for the same type.
-- [ ] **`BaseScraper` interface** and `SCRAPER_REGISTRY` keyed by `adapter_key`, with output validated by Pydantic against a schema that mirrors the TS Zod one. **Done when:** a contract test fails if the two schemas drift (generate one from the other, or compare against a shared JSON Schema).
-- [ ] **HTTP layer:** `httpx`, honest user agent, `robots.txt` check, per-domain rate limit, retry with backoff, timeout, response-size cap, SSRF guard (only URLs from `sources.json`; no user-entered URLs fetched by a server). **Done when:** each rule has a test using a fake server.
-- [ ] **Scheduler:** daily cron in the Node worker (ADR 0003) enqueues one `scrape_source` task per enabled source. **Done when:** a disabled source is never run, and a failing source is backed off, not retried in a tight loop.
-- [ ] **`pnpm dev` also starts the Python process** if present; Docker changes are in P2-M9.
+Scope: groups that contain at least one **pending Backlog item**. Duplicates among already-tracked jobs are out of scope (delete one by hand). Computed when the Backlog page loads (a few hundred items against a few thousand jobs is milliseconds), so there is no "Duplicate Check" worker task and no progress UI.
+
+- [ ] **2a. Pure matcher `src/dedupe/` and its measured accuracy.** Normalise (lowercase, strip punctuation, drop "pvt", "ltd", "limited", "the", "of"); similarity = the higher of character-bigram Dice and word-set Dice, separately for organisation and title. Never flag when titles differ by a level word (junior/senior, assistant/deputy, I/II/III), a bracketed discipline ("JE (Civil)" vs "(Electrical)"), a post code, or a different number or year. Last dates: same or one missing = likely; within 30 days = possible; further apart = a different cycle (a government repost), not flagged. Compare only items that share an organisation word, and only against pending items plus postings from the last 120 days. Never pair two rows with the same source address or two postings already linked as a repost; compare a pending item's normalised address with the normalised address of manual postings (stored raw). Each flagged pair has a reason ("same organisation, title 92% alike, same last date"). **Done when:** a hand-written set of 30 or more labelled pairs (including hard negatives: same organisation with different roles, same title at other organisations, repost cycles, level words) records precision and recall (targets 90% and 80%), the thresholds are written down, and they are re-checked on real clips after P2-M6; a timing test with 10,000 jobs and 200 items stays under a second.
+- [ ] **2b. Groups and "keep both".** `findDuplicateGroups(db)` and `keepBoth` (D5: a row in `reminder_dismissals`, no migration). **Done when:** a resolved pair is never shown again until one side's content changes, and a group's pairs are decided in one transaction.
+- [ ] **2c. UI.** A chip per row and a banner on `/backlog`, linking to `/backlog/duplicates`: groups side by side (tracked job or Backlog item, organisation, title, last date, source), differences marked; actions **Reject this one**, **Keep both**, and for a pending-vs-tracked pair **Update tracked job from this** (D7: dates and vacancies through `updateJob`, then tombstone). Bulk Accept asks for confirmation when flagged items are selected. **Done when:** loading, empty and error states exist and every action is checked in a browser. A Backlog-to-Backlog Reject leaves a tombstone; there is no undo (a re-clip of the same page after a reject is allowed for the clipper, D3).
+- [ ] **2d. Docs.** ADR 0006 amendment (the matcher, D5, D6), PRD Epic 1 and Feature 1 (no embedding matcher), this plan, `MEMORY.md`.
+- Known gap: a rejected item has no details, so a second site's copy of it comes back as a new item. Fixing it means keeping organisation, title and date on rejected rows, which changes what ADRs 0004 and 0006 say about Reject. Left until real use shows it matters.
+
+## P2-M3: Python ingest service (a child process of the Node worker)
+
+- [ ] **`services/ingest`** with `uv`, `pyproject.toml`, Ruff and pytest, outside the pnpm workspace. All configuration comes from environment variables and it runs headless, so it can join the Docker image (ADR 0011 constraint 2). It never opens the database and never receives `RECOVERY_KEY` (D1). **Done when:** `uv run pytest` passes.
+- [ ] **`scrape_source` handler in the Node worker.** Starts `uv run ingest scrape <adapter_key>`, reads one JSON line per item from stdout, validates each line with Zod and calls `ingestToBacklog`; kills the child when the worker's abort signal fires. The runner takes one task at a time, so a scrape blocks AI tasks while it runs, and `updated_at` is set only at claim, with a 15-minute stale timeout (ADR 0003 amendment): **a hard per-source time limit of 10 minutes or less.** **Done when:** a fixture run ends in `ingestToBacklog` calls, a hung child is killed at the limit, and a failed child fails the task with its error text.
+- [ ] **`BaseScraper` interface** and `SCRAPER_REGISTRY` keyed by `adapter_key`. **Contract:** generate a JSON Schema from the Zod candidate schema (`z.toJSONSchema`), commit it, validate adapter output against it in pytest, and a vitest test fails when the committed file is stale. **Done when:** a changed Zod schema without the regenerated file fails CI.
+- [ ] **HTTP layer:** `httpx`, honest user agent, `robots.txt`, per-domain rate limit, retry with backoff, timeout, response-size cap. **SSRF rule:** only http(s) URLs on the source's registered host(s), no redirect off those hosts, no private addresses (detail and pagination links on the same site are allowed; no user-entered URL is ever fetched). **Done when:** each rule has a test against a fake server.
+- [ ] **Catch-up scheduler.** The app is often off, so a fixed 03:00 cron misses scrapes. At worker start and then hourly, enqueue `scrape_source` for each enabled source whose last success is older than about 20 hours (dedupe key `scrape_source:<adapter_key>`); back off using `consecutive_failures`. **Done when:** a disabled source never runs and a failing source is not retried in a tight loop.
 
 ## P2-M4: Scraper adapters
 
 Each adapter is additive and isolated: one class, one registry entry, one seed row (ADR 0006).
 
-- [ ] **`sources.json` + seeding** into `scraper_sources` on first boot, never overwriting user changes (enable/disable). **Done when:** re-seeding is idempotent.
-- [ ] **Adapter 1** (from P2-M0). Saved HTML fixtures committed for tests, so tests never hit the network. **Done when:** parsing fixtures yields correct organisation, title, dates and source reference, and a changed fixture produces a clear parse error, not silent empty data.
-- [ ] **Adapter 2.** **Done when:** same as adapter 1.
-- [ ] **Per-source health in Settings:** last run, count, last error, enable/disable toggle, "run now". **Done when:** a broken adapter is visible in the UI with its error.
-- [ ] **Breakage canary:** a run that returns zero items from a source that usually returns many is flagged as suspected breakage. **Done when:** it shows a warning and does not silently mark the run healthy.
-- [ ] **Contributor guide:** how to add an adapter through a GitHub issue + PR. **Done when:** a new adapter can be added by following the doc alone.
+- [ ] **`scraper_sources` table** (migration, registry entry with `since`, backup fixture, `make-backup-fixtures.ts`): `adapter_key` (unique), `enabled`, and run state as columns (`last_run_at`, `last_ok_at`, `last_count`, `last_invalid`, `last_error`, `consecutive_failures`), with the run-state columns in the registry's `omit`. No `source_run` table. **Seeding runs in bootstrap on every start** (as the lookup tables do, not in demo mode), by `adapter_key`, insert-or-ignore, never touching `enabled`, so an adapter shipped later appears. **Done when:** re-seeding is idempotent and a restore keeps the user's `enabled` choices.
+- [ ] **Adapter 1** (from P2-M0) with saved HTML fixtures, so tests never use the network. Adapters emit **only stable fields**: text such as "posted 3 days ago" would change the content hash on every run and make every daily run an update (and re-queue AI work for accepted private jobs). **Done when:** fixtures yield the right organisation, title, dates and `reference`; a changed fixture is a clear parse error, not empty data; and scraping the same fixture twice with only volatile text changed yields `unchanged`.
+- [ ] **Adapter 2.** Same.
+- [ ] **First run of a source** ingests only items whose deadline has not passed (no flood of old notices).
+- [ ] **Retention** in the daily maintenance hook: delete tombstones not updated for 180 days; turn pending items whose `deadline_on` has passed into tombstones. **Done when:** the Backlog cannot grow without limit and the tests say so.
+- [ ] **Per-source health in Settings:** last run, count, invalid count, last error, enable/disable, "run now".
+- [ ] **Breakage canary:** zero items from a source that usually returns many, or a run that is mostly `invalid`, is flagged as suspected breakage. **Done when:** a warning shows and the run is not marked healthy.
+- [ ] **Contributor guide:** how to add an adapter through an issue and a PR.
 
 ## P2-M5: Clip API and `packages/shared`
 
-*This milestone creates `packages/shared`, because the clip payload is its first real second consumer (ADR 0003, ADR 0007).*
+*Creates `packages/shared` (add `packages/*` to `pnpm-workspace.yaml`, which lists only `apps/*` today).*
 
-- [ ] **`packages/shared`:** clip payload Zod schema, enums. Exports TypeScript source, no build step, `transpilePackages` in Next.js. **Done when:** `apps/web` imports it.
-- [ ] **`POST /api/clips` Route Handler:** pairing token check (constant-time compare), origin allow-list (`chrome-extension://<id>` with a pinned extension ID; Firefox's random `moz-extension://` origin cannot be allow-listed, so the token is its only gate, ADR 0007; no CORS `*`), payload validated with the shared schema, request size cap, creates a `BACKLOG` posting only. Exposes **no reads**. **Done when:** missing token, wrong token, wrong origin and oversized/malformed payloads are each rejected with tests.
-- [ ] **Idempotent clips (ADR 0007 amendment):** the clip payload schema includes a client-generated `clip_id`; the handler returns success without creating anything for a `clip_id` it already holds. **Done when:** posting the same clip twice leaves one `BACKLOG` posting.
-- [ ] **`GET /api/health` for the extension:** returns only `{ ok: true }` (no version, no counts, no reads), allowed from the extension origin. **Done when:** the response body is exactly that, and it still returns 403 under `DEMO_MODE`.
-- [ ] **Pairing in Settings:** generate / rotate / revoke the token. It is shown once, stored hashed if feasible, and **excluded from backups** (Phase 1 ADR 0008). **Done when:** rotating invalidates the old token immediately.
-- [ ] **`DEMO_MODE` and passcode interplay:** the clip endpoint is disabled in the demo. **Done when:** it returns 403 under `DEMO_MODE`.
-- [ ] **Rate limit on the endpoint** (local abuse by a malicious page). **Done when:** repeated bad-token requests are throttled.
+- [ ] **`packages/shared`:** the clip payload Zod schema and enums, TypeScript source, no build step, `transpilePackages` in Next.js. **Done when:** `apps/web` imports it.
+- [ ] **`POST /api/clips`:** pairing token check (constant-time compare), origin allow-list (`chrome-extension://<id>`, pinned ID; Firefox's random `moz-extension://` origin cannot be allow-listed, so the token is its only gate), payload validated with the shared schema, request size cap, then **`ingestToBacklog`** (one entry point). No reads. It answers the CORS preflight (`OPTIONS`) for the pinned extension origin only, never `*`. It returns 200 with `{status, reason}` for every ingest outcome (`created`, `updated`, `unchanged`, `ignored` with its reason, D3) and 422 for `invalid`, so the popup can say "Already in your tracker", "Updated your tracked job" or "You rejected this earlier". Links in responses are relative (ADR 0011 constraint 3). First line `assertWritable()`. **Done when:** missing token, wrong token, wrong origin, a preflight from another origin, oversized and malformed payloads are each rejected with tests, and the `Origin` header is shown to arrive.
+- [ ] **Idempotency without a `clip_id` column:** a resend has the same normalised address and the same hash, so `ingestToBacklog` returns `unchanged` (or `ignored` after a reject; and still `unchanged` after Accept, because the posting keeps the item's hash). `clip_id` stays in the payload only as the extension's outbox key. **Done when:** posting the same clip twice, before and after Accept, creates no second item. (Amends ADR 0007's "repeat of a known `clip_id`".)
+- [ ] **`GET /api/health`:** exactly `{ ok: true }`, allowed from the extension origin, 403 under `DEMO_MODE`.
+- [ ] **Pairing in Settings:** generate, rotate, revoke. Stored as **`clip_token_hash`** (SHA-256 of a 32-byte random token; the name matches the registry's secret-setting pattern, so it is excluded from backups), shown once. After a restore the existing post-restore notice also says "re-pair the extension". **Done when:** rotating invalidates the old token at once and a restore does not carry the hash.
+- [ ] **Passcode interplay:** the passcode does not exist yet. When it is built (ADR 0011 stage 2), `/api/clips` and `/api/health` are exempt from the session cookie and gated by the token only (the extension cannot hold a cookie session).
+- [ ] **No rate limit on bad tokens:** a 256-bit token cannot be guessed, and an in-memory limit per process is overbuilt (dropped from the earlier plan).
 
-## P2-M6: Extension: Web Clipper
+## P2-M6: Extension: universal Web Clipper
 
-- [ ] **`apps/extension`** with Plasmo (React + TS), Chrome first, Firefox second. **Done when:** it loads unpacked in Chrome.
-- [ ] **Permissions kept minimal:** `activeTab` and `storage`, no blanket host permissions. **Done when:** the manifest has no `<all_urls>` unless a written reason exists.
-- [ ] **Pairing UI:** paste token + app URL, with a connection test. **Done when:** a wrong token shows a clear error.
-- [ ] **Content-script extractors:** a generic one (JSON-LD `JobPosting`, meta tags, visible-text heuristics) plus optional per-site extractors (Naukri, LinkedIn, company pages). **Done when:** a fixture-page test set records what each extractor gets right.
-- [ ] **Review popup:** the user sees and corrects extracted fields before sending. Clips are best-effort, never auto-submitted. **Done when:** nothing is sent without the user confirming.
-- [ ] **Outbox and send flow (ADR 0007 amendment):** a confirmed clip is validated with the shared schema, given a `clip_id`, and stored in `chrome.storage.local` before any request. It is POSTed with the token and retried with backoff via `chrome.alarms`. The popup shows the pending count. **Done when:** a clip confirmed while the app is off is delivered once, after the app starts, even if the popup and browser were closed in between, and a double send creates one posting.
-- [ ] **Health check and error messages:** on popup open, call `/api/health` with a 3 s timeout and show a status dot. Messages per ADR 0007 amendment: unreachable ("Start the app, then retry; your clip is saved"), 401 (re-pair), 403 (check extension ID), 422 (names the field), 5xx. Only unreachable and 5xx are retried; others stay in the outbox as "needs attention". **Done when:** each case has a test against a fake server, and a wrong token is never retried.
+- [ ] **`apps/extension`** with Plasmo (React + TypeScript), Chrome first, Firefox second. **Done when:** it loads unpacked in Chrome.
+- [ ] **Permissions:** `activeTab`, `scripting`, `storage`, `alarms`, plus host permissions `http://localhost/*` and `http://127.0.0.1/*` (a ts.net host stays an optional permission requested at runtime, ADR 0011). `activeTab` alone does not reach `localhost`, and the outbox retry needs `alarms`. The content script is injected with `chrome.scripting.executeScript`, not declared (a declared Plasmo content script matches every page). **Done when:** the manifest has no `<all_urls>` and the pairing UI tells Firefox users to grant host access.
+- [ ] **Pairing UI:** paste token and app URL (a setting, never hardcoded to `localhost`, ADR 0011 constraint 1) with a connection test. A wrong token shows a clear error.
+- [ ] **Extractors:** one generic extractor (JSON-LD `JobPosting`, meta tags, visible-text heuristics) on any page the user clicks it on; optional per-site extractors later, chosen from real use. A PDF in the browser viewer has no DOM: clip the URL and title only (reading it is Epic 5, Phase 3). **Done when:** a fixture-page set records what each extractor gets right.
+- [ ] **Review popup:** the user sees and corrects fields; nothing is sent without confirming.
+- [ ] **Outbox and send flow (ADR 0007 amendment):** a confirmed clip is validated, stored in `chrome.storage.local`, POSTed with the token and retried with backoff through `chrome.alarms`; the popup shows the pending count. **Done when:** a clip confirmed while the app is off is delivered once after it starts, even if the browser was closed meanwhile.
+- [ ] **Health check and messages:** a status dot from `/api/health` (3 s timeout); messages per the ADR 0007 table plus the ingest outcomes from P2-M5. Only unreachable and 5xx are retried; a wrong token is never retried.
 
-## P2-M7: Extension: LinkedIn referral bridge
+## P2-M7: Extension: LinkedIn referral bridge (DROPPED 2026-12-01)
 
-*Only if the P2-M0 risk decision says go.*
+Dropped: account-ban risk to the user's personal LinkedIn account for a feature the tracker does not need. The number stays so older references still make sense.
 
-- [ ] **Hard rate limit:** 10 checks per rolling 24 h in `chrome.storage.local`, enforced **before** any request and working offline. **Done when:** the 11th attempt is blocked in a test, including after a browser restart.
-- [ ] **Explicit trigger only:** a "Find Referrals" action in the dashboard, passed to the extension; never a background poll. **Done when:** no LinkedIn request occurs without a user click.
-- [ ] **Session tokens never leave the browser;** only names and profile URLs go to the app. **Done when:** a network capture of the app-bound request contains no LinkedIn cookies or tokens.
-- [ ] **Store results** in `network_matches` on the application, with a "last checked" time. **Done when:** results are visible on the job page and are covered by backup/restore.
-- [ ] **Failure behaviour:** on a captcha, 429 or unexpected response, stop, show a warning and stop further checks for the day (do not retry). **Done when:** tested with a mocked response.
+## P2-M8: Post-mortem and skill priorities (Epic 3)
 
-## P2-M8: Post-mortem and foundation-based upskilling (Epic 3)
+Scope (PRD, 2026-11-04): in Phase 2 the post-mortem feeds a **skill-priority list** only; Phase 3 connects it to syllabus nodes. No syllabus tree, no checklists, no revision counters.
 
-**Scope tension (resolved in the PRD, 2026-11-04):** the PRD's Feature 2 now says that in Phase 2 the post-mortem feeds `current_focus_skills` (a skill-priority list) only, and Phase 3 connects those skills to syllabus nodes. Nobody builds half an LMS here.
+Already built in Phase 1: `applications.post_mortem_notes`, `rejection_reason`, and a note field on Close (`stage-panel.tsx`). Missing, and added here: a home for focus skills, the post-mortem rule below, and the skill-gap panel.
 
-- [ ] **Post-mortem prompt on `REJECTED` with reason `rejected`** (mandatory or optional, per the user setting): free text plus tags. Stored in `post_mortem_notes`. `no_response` and `withdrawn` skip it. **Done when:** moving to `REJECTED` with reason `rejected` offers it, skipping is allowed if the setting says so, and `no_response` never prompts.
-- [ ] **Keyword extraction:** non-AI path (match against a known skill list the user already has from Phase 1 skill combobox) and an AI path (validated Zod output, provenance fields). **Done when:** with AI off, matching skills are still suggested, and the user confirms them before they affect anything.
-- [ ] **Reprioritise `current_focus_skills`** from confirmed post-mortem skills (transaction, with an audit trail). **Done when:** a confirmed skill moves up the focus list.
-- [ ] **Skill-gap analysis:** across shortlisted private jobs (stages `APPLIED` and later, or a "shortlisted" flag), count demanded skills the profile lacks, and rank by demand count and by closeness to skills already known. **Done when:** output is deterministic and explained ("needed by 7 of 12 jobs; you already know X which it builds on").
-- [ ] **"Next skill to learn" panel** on the Private tab and dashboard. **Done when:** it has loading/empty/error states, and an empty state when too few jobs exist.
-- [ ] **Scope guard:** no syllabus tree, no checklists, no revision counters. **Done when:** none of those tables exist.
+- [ ] **Post-mortem only for `rejected`.** Today a note is saved for any reason, including `no_response`. Offer free text on `rejected` only; `no_response` and `withdrawn` skip it. An optional setting `post_mortem_required` (default off). No tags: the confirmed skills are the tags.
+- [ ] **Focus skills (D8):** one JSON column on `profile` (exported). Non-AI path: the user picks or types skills in the existing skills combobox on the post-mortem. AI path: validated suggestions with provenance, confirmed by the user. **Done when:** with AI off the feature still works, and nothing changes without the user's confirmation.
+- [ ] **Skill-gap analysis** over private jobs that are not `REJECTED`: demanded skills the profile lacks, ranked by demand count, and by closeness (co-occurrence with skills you already know in the same jobs). Deterministic and explained ("needed by 7 of 12 jobs; you already know X, which it builds on"). With AI off there are no extracted skills, so it shows an explicit empty state ("needs AI skill extraction"). **Done when:** loading, empty and error states exist.
+- [ ] **"Next skill to learn" panel** on the Private tab and dashboard.
+- [ ] **Scope guard:** no syllabus, checklist or revision tables, and no audit trail table.
 
-## P2-M9: Hardening, Docker and docs
+## P2-M9: Hardening and docs
 
-- [ ] **Docker (optional, only if the Phase 1 image was built):** the single image now also runs Python, so move to Compose (`docs/STACK.md`: "Compose only once Python arrives"). **Done when:** `docker compose up` runs web + worker + ingest with `data/` mounted, and the encrypted DB opens from all three.
-- [ ] **CI:** add Ruff + pytest and extension build. **Done when:** PRs run both toolchains.
-- [ ] **Extension distribution:** unpacked-load instructions at minimum; store submission is optional and decided separately. **Done when:** the README explains installing it.
-- [ ] **End-to-end test:** a fixture scrape → Backlog → duplicate check → accept → tracker. **Done when:** it runs in CI without network.
-- [ ] **Security review** of the clip endpoint, the Python-to-DB path and the extension permissions. **Done when:** findings are fixed or recorded.
-- [ ] **Demo update:** add sample Backlog items and a duplicate group to the fake dataset; the clip endpoint and scraper controls stay disabled. **Done when:** the demo shows the Backlog read-only.
-- [ ] **Update `MEMORY.md`, `docs/STACK.md`, ADR index and backup fixtures.**
+- [ ] **Docker (only if the Phase 1 image exists; it does not today):** one image that also holds Python and `uv`. No Compose is needed under D1.
+- [ ] **CI:** add Ruff, pytest and the extension build. **Done when:** PRs run both toolchains.
+- [ ] **Extension distribution:** unpacked-load instructions; store submission is a separate decision.
+- [ ] **Tests:** a vitest integration test feeds adapter-fixture JSON lines through the handler into `ingestToBacklog`; a Playwright test on a **temporary install** (temp `DATA_DIR`, test `RECOVERY_KEY`, test token) goes POST `/api/clips` → Backlog → Accept (the existing Playwright suite runs only on the read-only demo). Add `/backlog` to the demo e2e screens now.
+- [ ] **Security review** of the clip endpoint, the child-process path and the extension permissions.
+- [ ] **Demo:** sample Backlog rows and one duplicate group in `make-demo-db`/`demo-data.ts` (the demo's `/backlog` is empty today); clip endpoint and scraper controls stay disabled.
+- [ ] **Update `MEMORY.md`, `docs/STACK.md`, the ADR index and backup fixtures.**
 
 ---
 
 ## Not in Phase 2
 
 - Vacancy extraction from notification PDFs (Epic 5), LMS and spaced repetition (Epic 6), Preparedness Score → **Phase 3**.
-- Shared/published dataset of parsed notifications → out of scope (ADR 0006).
-- Email digest and extension notifications → later.
-- Store-listed extension, Firefox parity beyond a working build → optional.
+- Embedding duplicate matcher (dropped, D6), field-level merge of duplicates, an undo for rejects.
+- Shared/published dataset of parsed notifications (ADR 0006).
+- LinkedIn referral bridge (dropped, see P2-M7). Email digest and extension notifications → later (no plan yet).
+- Store-listed extension, Firefox parity beyond a working build → optional, no owner.
+- AI-drafted follow-up messages (PRD says "possible later in Phase 2"): **not planned**; delete the PRD line or plan it.
+
+## Constraints from ADR 0011
+
+Phase 2 work must keep these true so phone access over Tailscale needs no rework:
+
+1. The extension's API base URL is configurable, not hardcoded to `localhost` (the pairing token stays). A ts.net host is an optional permission requested at runtime.
+2. The Python ingest service reads all configuration from environment variables, runs headless, and can be added to the Docker image.
+3. No code builds absolute URLs from a hardcoded `localhost` (for example reminder links).
 
 ## Risks and scalability notes
 
 | Risk | Mitigation |
 |:---|:---|
-| Scrapers break whenever a site changes HTML (ADR 0006's main maintenance cost) | Fixture tests, zero-result canary, per-source health, per-source kill switch |
-| Scraping policy or terms violations | P2-M0 policy ADR, honest user agent, `robots.txt`, low frequency |
-| Python cannot open the encrypted libSQL file | P2-M0 spike; fallback is an authenticated local Route Handler |
-| Two writers (Node and Python) on one SQLite file | Short transactions, `busy_timeout`, task types partitioned between workers |
-| TS and Python schemas drift | Contract test against a shared schema |
-| Any web page can hit `localhost` | Pairing token, origin allow-list, create-only endpoint, no reads |
-| LinkedIn terms and account risk | Explicit opt-in, hard limit, P2-M0 go/no-go |
+| Scrapers break whenever a site changes HTML (ADR 0006's main maintenance cost) | Fixture tests, zero-result and mostly-invalid canary, per-source health, per-source kill switch |
+| Scraping policy or terms violations | Politeness ADR, honest user agent, `robots.txt`, low frequency |
+| Two sources of truth for URL normalisation and hashing | Python never writes: Node validates and calls `ingestToBacklog` (D1) |
+| A scrape blocks AI tasks (the runner takes one task at a time) and the 15-minute stale timeout re-queues long tasks | Per-source limit of 10 minutes or less |
+| Volatile page text makes every run an "update" and re-queues AI work | Stable fields only; test with a volatile-text fixture |
+| A source corrigendum overwrites the user's own corrections | D2: only dates and vacancies are applied; test "a corrected title survives a deadline-only corrigendum" |
+| A source moves a government deadline, but the eligibility cutoff date (`as_on`) is not moved (ADR 0010 asks the form to confirm it) | Decided: a dashboard reminder "deadline changed by the source, check the cutoff date"; never move `as_on` silently |
+| Any web page can hit `localhost` | Pairing token, origin allow-list, create-only endpoint, no reads; the passcode does not exist yet |
+| Backlog grows without bound | Retention rules in P2-M4 |
+| Duplicate matcher flags real reposts or misses aliases | Date rule, level-word rule, accuracy numbers recorded, thresholds re-checked on real clips; aliases ("TCS") are a known miss |
 | Clipper DOM heuristics are fragile | Review popup, per-site extractors, fixture tests |
-| Backlog grows unbounded | Retention rule for rejected items and old `raw_payload` |
+| Migration `0004` applied before a commit and backup | Commit, back up, then start the app (Phase 1 leftovers above) |

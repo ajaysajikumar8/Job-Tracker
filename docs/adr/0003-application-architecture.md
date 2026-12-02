@@ -14,7 +14,7 @@ The app still needs:
 - a desktop-first UI with dense tables and long forms,
 - background work that must not block the UI (AI extraction takes 3–8 s on CPU; scheduled reminders; scraping in Phase 2),
 - HTTP endpoints the browser extension can call (Phase 2),
-- Python-grade PDF table extraction for government notifications (Phase 2).
+- Python-grade PDF table extraction for government notifications (Phase 3).
 
 ## Decision
 
@@ -93,3 +93,10 @@ Tailwind CSS (theme tokens as CSS variables), Radix UI primitives, `cmdk` for se
 - **Write guard:** `assertWritable()` (`src/write-guard.ts`) throws `ReadOnlyError` under `DEMO_MODE`. It reads the mode through `parseEnv`, so an invalid value throws instead of allowing writes. `write-guard.test.ts` scans all of `src/` and fails when a `"use server"` file or a mutating Route Handler (`POST`, `PUT`, `PATCH`, `DELETE`) has fewer `assertWritable()` calls than exported actions or handlers. The check is per file, not per function body, and rejects default and re-exports it cannot count. The per-endpoint POST check is the M10 audit.
 - **Passcode (deferred, design settled):** not built in M4, because with the servers bound to `127.0.0.1` it protects nothing. It is needed when the app is reachable by others (home server, VPN, public host). Design for when it is built: `PASSCODE_HASH` (scrypt, from a `pnpm passcode` script, like `pnpm keygen`) in the env file or the host's secrets; the app never writes env files (ADR 0009), so Settings shows On/Off and instructions, not a "set passcode" form. Session: signed httpOnly cookie, key derived from `RECOVERY_KEY` (HKDF). Failed attempts rate-limited in memory. LAN or hosted use also needs `ALLOWED_HOSTS` (honoured only when a passcode is set) and a launcher bind variable.
 - **Public hosting is a separate decision.** Vercel-style serverless cannot run this app with real data: it needs a persistent disk for the encrypted SQLite file and a long-running worker. Candidates are a VPS or Fly.io-style volume running the M11 image, or a private network such as Tailscale. A public host also needs HTTPS-only cookies, real rate limiting and `ALLOWED_HOSTS` set to its domain. This needs its own ADR that revisits ADR 0002.
+
+## Amendment (2026-12-02): corrections found by the full review
+
+- **Why the demo cannot open a real database.** The text above says `db/client.ts` throws in `DEMO_MODE`. It does not. Under `DEMO_MODE=1`, `getDb` opens `TURSO_DATABASE_URL` through `openDemoDatabase` and never reads `RECOVERY_KEY`. For a `file:` URL it sets `PRAGMA query_only`; for a hosted Turso URL it relies on a **read-only token created at deploy time**, which the code does not enforce. Writes are also refused by `assertWritable()` at the top of every Server Action and mutating Route Handler (`write-guard.test.ts` enforces it).
+- **Environment variables not recorded in an ADR before:** `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (demo only), `DATA_DIR` (where `app.db`, backups and restore files live) and `WEB_PORT` (a second install on another port). `DATA_DIR` must never point at a synced folder (ADR 0011).
+- **Route Handlers.** The text above says they exist only for the extension and health checks. Four exist for the UI itself: the recovery key, the backup download, the restore upload and the restore status. Each refuses a cross-site request (`sec-fetch-site`), apart from the Host allow-list.
+- **Python.** The text above says `services/ingest` reads and writes the tables. That is superseded by the Python ADR planned in `docs/PHASE-2-PLAN.md` (Python as a child process of the Node worker that never opens the database; decision D1, accepted 2026-12-02, to be recorded as its own ADR before P2-M3). PDF table parsing is **Phase 3** (Epic 5), not Phase 2.

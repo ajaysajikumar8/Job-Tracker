@@ -156,3 +156,22 @@ The native `libsql` module loads under `next dev` and bundles under `next build`
 ## Amendment (2026-11-27): changed-verdict columns on `applications`
 
 Migration `0002` adds two nullable columns to `applications`: `previous_eligibility_status` and `eligibility_changed_at`. A recompute that was asked to report (ADR 0010, "Lookup rows changed by seeding") sets both when an already-evaluated application's engine status changes, so the dashboard can derive the "verdict changed" reminder from the row at read time (PHASE-1-PLAN M7). A first evaluation, a recompute the user caused (a profile or criteria save) and an unchanged verdict write neither. A later change overwrites an earlier report, and a dismissal is keyed by `eligibility_changed_at`. The migration is additive and needs no backfill. The `recompute_eligibility` task payload is `{ report: boolean }`; reporting and quiet requests use separate dedupe keys (`recompute_eligibility:all` and `:profile`) so a quiet request cannot swallow a reporting one.
+
+## Amendment (2026-12-01): the Backlog is a table, `backlog_items` (migration `0004`)
+
+Phase 2 needs somewhere for jobs found by scrapers and the clipper to wait for the user. Two earlier shapes were considered and rejected: an application at the `BACKLOG` stage, and a posting with no application until accepted. Either puts unreviewed rows in `job_postings`, which about ten existing queries read (counts, reminders, recompute, fit scoring, embedding backfill, and the organisation and skill suggestions). Each would have needed a guard, a missed guard fails silently, and every scraped item would have queued embedding and skill-extraction work on untrusted text.
+
+- **Decision.** A separate intake table. A posting and its application are created only on Accept. No existing query reads `backlog_items`, so nothing leaks by default, and no AI work runs until the user accepts.
+- **Columns.** `id`, `source_type` (`SCRAPER` or `CLIPPER`), `source_url` (normalised, unique), `content_hash`, `status` (`pending` or `rejected`), `candidate` (JSON, loosely validated by `backlogCandidateSchema`, null on a rejected row), `created_at`, `updated_at`. `raw_payload` and `clip_id` are added by the milestones that use them (scrapers, clip API).
+- **Accept** creates the job through `createJob` and deletes the row in one transaction. **Reject** keeps the row as a tombstone (address and hash kept, details dropped) so a source does not bring the item back.
+- **`job_postings.content_hash`** (nullable; null for manual entries) and an index on `job_postings.source_url` let ingest recognise a notification already in the tracker and update it as a corrigendum.
+- **Backup.** `backlog_items` is exported (registry `since: 5`). Fixture `schema-5.zip` includes a pending item and a tombstone.
+- **`BACKLOG` stays in the stage list**, unused (there is no CHECK constraint, and the status chip references it).
+- **Consequence.** The duplicate check (P2-M2) compares across two tables. No fit score or skills exist for an item until it is accepted.
+
+## Amendment (2026-12-02): records that were missing
+
+- **Migration `0003` and `profile.suggested_skills`.** One nullable JSON column holds the skills the AI found in the resume, with their provenance inside the value (`skills`, `provider`, `model`, `promptVersion`, `generatedAt`). `[]` means "read, nothing pending" and `null` means "never read". This departs from the flat provenance columns of the 2026-11-17 amendment because the provenance describes one set of suggestions, replaced as a whole and never queried by field.
+- **UUID table list:** `backlog_items` also uses a text UUID primary key (see the 2026-12-01 amendment).
+- **Python access.** The Python access described in this ADR (spike check 7 passed) remains true, but the planned use is changed: Python does not open the database; see the Python ADR planned in `docs/PHASE-2-PLAN.md` (decision D1).
+- **LMS shape.** "Syllabus trees ... JSON" above is not decided; the shape is settled by the Phase 3 syllabus ADR (`docs/PHASE-3-PLAN.md`, P3-M0).

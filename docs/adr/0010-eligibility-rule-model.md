@@ -248,3 +248,6 @@ Many notifications say "born not earlier than X and not later than Y" instead of
 
 "Age calculation" said the completed years are computed with `date-fns` on date-only values. The engine does not use `date-fns`: `src/eligibility/dates.ts` has the few helpers it needs (leap years, days in a month, the next day, completed years on a date, the leap-day rule) on plain year, month and day numbers, and the library is not a dependency. The rule itself is unchanged: age is the completed years on `as_on`, never computed from timestamps or the machine's timezone. The tests in `dates.test.ts` and `evaluate.test.ts` cover the birthday-on-the-cutoff and 29 February cases.
 
+## Amendment (2026-12-02): a source corrigendum can leave the cutoff date stale
+
+The cutoff-date rule above says that when a corrigendum moves the deadline on a job whose basis is `last_date`, the form asks whether to move `as_on` and never changes it silently. `ingestToBacklog` (ADR 0006 amendment, 2026-12-01) can change `deadline_on` of an accepted posting through `updateJob` with no form. `as_on` then stays as it was and the verdict is recomputed against the old date. Decided 2026-12-02 (`docs/PHASE-2-PLAN.md`, risks): a dashboard reminder "deadline changed by the source, check the cutoff date"; `as_on` is never moved silently. Until built, treat this as a known gap.

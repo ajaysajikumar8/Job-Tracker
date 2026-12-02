@@ -4,7 +4,7 @@ A local-first tracker for government and private job applications. It runs on yo
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** Phase 1 (the core tracker) is built. Scrapers, the browser extension and learning tools are planned for later phases (see `docs/PHASE-2-PLAN.md`). A Docker image and a public demo are not available yet.
+> **Status:** Phase 1 (the core tracker) is built. Scrapers, the browser extension and learning tools are planned for later phases (see `docs/PHASE-2-PLAN.md` and `docs/PHASE-3-PLAN.md`). The Backlog, where jobs found by the clipper or a scraper will wait for your review, is built; nothing feeds it yet. A Docker image and a public demo are not available yet.
 
 ## What it does
 
@@ -139,7 +139,8 @@ The code is a pnpm workspace with one app, `apps/web` (Next.js 16, React, TypeSc
 | `docs/STACK.md` | Every tool in use, with the reason |
 | `docs/adr/` | Why each major technical choice was made |
 | `docs/DESIGN.md` | The visual design |
-| `docs/PHASE-1-PLAN.md` | The task list and what is done |
+| `docs/PHASE-1-PLAN.md` | The Phase 1 task list (done) |
+| `docs/PHASE-2-PLAN.md`, `docs/PHASE-3-PLAN.md` | The next phases: the clipper and scrapers; learning tools |
 | `MEMORY.md` | Current state of the project |
 
 Eligibility rules are plain code in `apps/web/src/eligibility/` and must never import anything from the AI layer (a test enforces it).
