@@ -24,10 +24,12 @@ export type IngestInput = {
 
 export type IngestResult =
   | { status: "created"; id: string }
+  /** A clip brought a rejected item back. */
+  | { status: "restored"; id: string }
   | { status: "updated"; target: "backlog"; id: string }
   | { status: "updated"; target: "posting"; id: string; changed: TrackedField[] }
   | { status: "unchanged"; target: "backlog" | "posting"; id: string }
-  /** A rejected item stays rejected; a job entered by hand is never overwritten by a source. */
+  /** A scraper leaves a rejected item rejected; a job entered by hand is never overwritten. */
   | { status: "ignored"; reason: "rejected" | "already_tracked"; id: string }
   | { status: "invalid"; reason: string };
 
@@ -112,7 +114,24 @@ export async function ingestToBacklog(
         .returning({ id: backlogItems.id });
       return { status: "created", id: (created as { id: string }).id };
     }
-    if (item.status === "rejected") return { status: "ignored", reason: "rejected", id: item.id };
+    if (item.status === "rejected") {
+      // Clipping a page is an explicit "I want this", unlike a scraper finding it again.
+      if (input.sourceType !== "CLIPPER") {
+        return { status: "ignored", reason: "rejected", id: item.id };
+      }
+      await tx
+        .update(backlogItems)
+        .set({
+          sourceType: input.sourceType,
+          status: "pending",
+          contentHash,
+          candidate,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .where(eq(backlogItems.id, item.id));
+      return { status: "restored", id: item.id };
+    }
     if (item.contentHash === contentHash) {
       return { status: "unchanged", target: "backlog", id: item.id };
     }

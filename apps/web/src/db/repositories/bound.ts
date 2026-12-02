@@ -1,3 +1,4 @@
+import { receiveClip } from "../../clips/receive";
 import { getDb } from "../client";
 import {
   aiResultsVisible,
@@ -179,3 +180,6 @@ export const storeBacklogRejects = async (ids: string[]) =>
 export const loadClipTokenCreatedAt = async () => getClipTokenCreatedAt((await getDb()).db);
 export const storeClipToken = async () => createClipToken((await getDb()).db);
 export const removeClipToken = async () => revokeClipToken((await getDb()).db);
+
+export const handleClipRequest = async (request: Request) =>
+  receiveClip((await getDb()).db, request);

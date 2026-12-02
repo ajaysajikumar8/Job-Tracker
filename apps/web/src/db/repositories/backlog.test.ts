@@ -96,19 +96,42 @@ describe("the same source again", () => {
     expect(row?.contentHash).toBe(hashCandidate({ ...candidate, deadline_on: "2027-04-30" }));
   });
 
-  it("stays rejected: a tombstone is never brought back, even when the notification changed", async () => {
-    await ingest();
-    await t.db
+  const reject = () =>
+    t.db
       .update(backlogItems)
       .set({ status: "rejected", candidate: null })
       .where(eq(backlogItems.sourceUrl, URL_A));
-    expect(await ingest()).toMatchObject({ status: "ignored", reason: "rejected" });
-    expect(await ingest({ deadline_on: "2027-09-09" })).toMatchObject({
+  const scrape = (over: Record<string, unknown> = {}) =>
+    ingestToBacklog(t.db, {
+      sourceType: "SCRAPER",
+      sourceUrl: URL_A,
+      candidate: { ...candidate, ...over },
+    });
+
+  it("stays rejected for a scraper, even when the notification changed", async () => {
+    await ingest();
+    await reject();
+    expect(await scrape()).toMatchObject({ status: "ignored", reason: "rejected" });
+    expect(await scrape({ deadline_on: "2027-09-09" })).toMatchObject({
       status: "ignored",
       reason: "rejected",
     });
     const [row] = await rows();
     expect(row).toMatchObject({ status: "rejected", candidate: null });
+  });
+
+  it("is brought back by a clip, as a pending item found now", async () => {
+    const { id } = (await ingest()) as { id: string };
+    await reject();
+    expect(await ingest({}, URL_A, 7_000)).toEqual({ status: "restored", id });
+    const all = await rows();
+    expect(all).toEqual([
+      expect.objectContaining({
+        status: "pending",
+        candidate: expect.objectContaining({ title: "Clerk" }),
+        createdAt: 7_000,
+      }),
+    ]);
   });
 });
 
@@ -395,7 +418,7 @@ describe("accepting several at once", () => {
 });
 
 describe("rejecting items", () => {
-  it("keeps a tombstone that a later ingest ignores", async () => {
+  it("keeps a tombstone that a later scrape ignores", async () => {
     const item = await pending();
     expect(await rejectBacklogItems(t.db, [item.id], 8_000)).toBe(1);
     const [row] = await rows();
@@ -406,7 +429,12 @@ describe("rejecting items", () => {
       sourceUrl: URL_A,
       contentHash: item.contentHash,
     });
-    expect(await ingest({ title: "Changed" })).toMatchObject({ status: "ignored" });
+    const scraped = await ingestToBacklog(t.db, {
+      sourceType: "SCRAPER",
+      sourceUrl: URL_A,
+      candidate: { ...candidate, title: "Changed" },
+    });
+    expect(scraped).toMatchObject({ status: "ignored" });
     expect(await t.db.select().from(jobPostings)).toHaveLength(0);
   });
 
