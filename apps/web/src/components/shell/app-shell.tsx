@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-
+import { loadBacklogCount } from "../../db/repositories/bound";
 import {
   BacklogIcon,
   DashboardIcon,
@@ -19,6 +19,26 @@ function Section({ children }: { children: ReactNode }) {
     <div className="px-2.5 pt-4 pb-1.5 font-mono text-label tracking-widest text-ink-3 uppercase">
       {children}
     </div>
+  );
+}
+
+/** The Backlog entry, with how many items wait. The link works even when the count cannot be read. */
+async function BacklogLink() {
+  let waiting = 0;
+  try {
+    waiting = await loadBacklogCount();
+  } catch {}
+  return (
+    <NavLink href="/backlog">
+      <BacklogIcon />
+      Backlog
+      {waiting > 0 && (
+        <span className="ml-auto rounded-chip bg-surface-2 px-1.5 font-mono text-caption font-semibold text-ink tabular-nums">
+          {waiting}
+          <span className="sr-only"> waiting</span>
+        </span>
+      )}
+    </NavLink>
   );
 }
 
@@ -55,8 +75,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <PrivateIcon />
             Private / IT
           </NavLink>
+          <Section>Intake</Section>
+          <BacklogLink />
           <Section>Coming soon</Section>
-          <NavSoon icon={<BacklogIcon />}>Backlog</NavSoon>
           <NavSoon icon={<LearningIcon />}>Learning</NavSoon>
         </nav>
         <div className="mt-auto flex flex-col gap-3 border-t border-line pt-3">
