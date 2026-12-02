@@ -50,7 +50,13 @@ import {
 import { listLookups } from "./lookups";
 import { getProfile, listSkillSuggestions, saveProfileAndRequestRecompute } from "./profile";
 import { getResumeInfo, removeResume, saveResume } from "./resume";
-import { confirmRecoveryKey, isRecoveryKeyConfirmed } from "./settings";
+import {
+  confirmRecoveryKey,
+  createClipToken,
+  getClipTokenCreatedAt,
+  isRecoveryKeyConfirmed,
+  revokeClipToken,
+} from "./settings";
 
 /**
  * Repository functions bound to the app's database, for pages and Server Actions. They may not
@@ -169,3 +175,7 @@ export const storeBacklogAccept = async (
 ) => acceptBacklogItem((await getDb()).db, id, data);
 export const storeBacklogRejects = async (ids: string[]) =>
   rejectBacklogItems((await getDb()).db, ids);
+
+export const loadClipTokenCreatedAt = async () => getClipTokenCreatedAt((await getDb()).db);
+export const storeClipToken = async () => createClipToken((await getDb()).db);
+export const removeClipToken = async () => revokeClipToken((await getDb()).db);

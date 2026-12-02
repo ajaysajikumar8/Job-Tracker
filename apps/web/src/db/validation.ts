@@ -289,6 +289,12 @@ export const followUpInputSchema = z.strictObject({
 export type FollowUpInput = z.input<typeof followUpInputSchema>;
 export type FollowUpData = z.output<typeof followUpInputSchema>;
 
+/** `settings` key `clip_token_hash`: the browser clipper's pairing token, hashed (ADR 0007). */
+export const clipTokenSchema = z.strictObject({
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+  createdAt: z.number(),
+});
+
 /** `settings` key `last_restore`: set by a restore, so the dashboard can say it happened. Install-specific, never backed up. */
 export const lastRestoreSchema = z.strictObject({
   at: z.number().int(),

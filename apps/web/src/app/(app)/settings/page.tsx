@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import type { ReactNode } from "react";
 import { listBackups, listPreRestore } from "../../../backup/files";
 import { restoreState } from "../../../backup/restore-state";
 import { AiSettings } from "../../../components/ai-settings";
@@ -10,11 +11,13 @@ import { dataDir } from "../../../data-dir";
 import {
   loadAiConfigView,
   loadBackupTask,
+  loadClipTokenCreatedAt,
   loadEmbeddingStatus,
   loadRestoreTask,
 } from "../../../db/repositories/bound";
 import { isDemo } from "../../../demo";
 import { BackupButton } from "./backup-button";
+import { ClipperPairing } from "./clipper-pairing";
 
 export const metadata = { title: "Settings · Job Application Tracker" };
 
@@ -30,7 +33,11 @@ export default async function SettingsPage() {
   await connection();
   return (
     <>
-      <PageHeader label="You" title="Settings" description="Recovery, AI and privacy." />
+      <PageHeader
+        label="You"
+        title="Settings"
+        description="Recovery, AI, the clipper and privacy."
+      />
       <div className="flex max-w-2xl flex-col gap-12">
         {!isDemo() && (
           <section aria-labelledby="key-heading" className="flex flex-col gap-3">
@@ -45,6 +52,7 @@ export default async function SettingsPage() {
           </section>
         )}
         <AiSection />
+        <ClipperSection />
         <DataAndPrivacy />
       </div>
     </>
@@ -82,6 +90,31 @@ async function AiSection() {
       {heading}
       <AiSettings key={JSON.stringify(view)} view={view} embeddings={embeddings} />
     </section>
+  );
+}
+
+async function ClipperSection() {
+  const frame = (children: ReactNode) => (
+    <section aria-labelledby="clipper-heading" className="flex flex-col gap-3">
+      <h2 id="clipper-heading" className="font-display text-title font-bold tracking-[-0.03em]">
+        Browser clipper
+      </h2>
+      {children}
+    </section>
+  );
+  if (process.env.DEMO_MODE === "1") {
+    return frame(<Empty title="Not available in the demo">The demo accepts no clips.</Empty>);
+  }
+  let createdAt: number | null;
+  try {
+    createdAt = await loadClipTokenCreatedAt();
+  } catch {
+    return frame(<ErrorState>The pairing status could not be read.</ErrorState>);
+  }
+  return frame(
+    <ClipperPairing
+      pairedSince={createdAt === null ? null : new Date(createdAt).toLocaleDateString()}
+    />,
   );
 }
 

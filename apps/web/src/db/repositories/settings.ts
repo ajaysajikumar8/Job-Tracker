@@ -1,6 +1,8 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { settings } from "../schema";
 import {
+  clipTokenSchema,
   DEFAULT_FOLLOW_UP_THRESHOLDS,
   type FollowUpThresholds,
   followUpThresholdsSchema,
@@ -61,4 +63,44 @@ export const LAST_RESTORE = "last_restore";
 export async function getLastRestore(db: Executor) {
   const parsed = lastRestoreSchema.safeParse(await getSetting(db, LAST_RESTORE));
   return parsed.success ? parsed.data : null;
+}
+
+/** The name makes it a secret setting (ADR 0008), so it never enters a backup. */
+export const CLIP_TOKEN_HASH = "clip_token_hash";
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
+/**
+ * A new pairing token for the browser clipper (ADR 0007). Only its hash is stored, so the returned
+ * value cannot be shown again. Replaces any earlier token.
+ */
+export async function createClipToken(db: Executor, now = Date.now()): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await setSetting(
+    db,
+    CLIP_TOKEN_HASH,
+    { hash: sha256(token).toString("hex"), createdAt: now },
+    now,
+  );
+  return token;
+}
+
+export async function revokeClipToken(db: Executor): Promise<void> {
+  await db.delete(settings).where(eq(settings.key, CLIP_TOKEN_HASH));
+}
+
+async function storedClipToken(db: Executor) {
+  const parsed = clipTokenSchema.safeParse(await getSetting(db, CLIP_TOKEN_HASH));
+  return parsed.success ? parsed.data : null;
+}
+
+/** When the current pairing token was made, or null if the clipper is not paired. */
+export async function getClipTokenCreatedAt(db: Executor): Promise<number | null> {
+  return (await storedClipToken(db))?.createdAt ?? null;
+}
+
+export async function verifyClipToken(db: Executor, token: string): Promise<boolean> {
+  const stored = await storedClipToken(db);
+  // Both sides are SHA-256 digests, so the lengths always match and the comparison is constant-time.
+  return stored !== null && timingSafeEqual(sha256(token), Buffer.from(stored.hash, "hex"));
 }
