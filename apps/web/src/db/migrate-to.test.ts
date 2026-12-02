@@ -51,6 +51,22 @@ describe("migrateTo", () => {
     expect(await journal()).toHaveLength(readSchemaVersion(folder));
   });
 
+  it("carries a Phase 1 database (schema 4) forward without losing a row", async () => {
+    await migrateTo(database.db, folder, 4);
+    expect(await columns("job_postings")).not.toContain("content_hash");
+    await database.db.run(
+      sql`insert into job_postings (id, source_type, sector_type, organization, title)
+          values ('j1', 'MANUAL', 'PRIVATE', 'Org', 'Engineer')`,
+    );
+    await migrate(database.db, { migrationsFolder: folder });
+    expect(await columns("job_postings")).toContain("content_hash");
+    expect(await columns("backlog_items")).toContain("candidate");
+    const rows = await database.db.all<{ title: string; content_hash: string | null }>(
+      sql`select title, content_hash from job_postings`,
+    );
+    expect(rows).toEqual([{ title: "Engineer", content_hash: null }]);
+  });
+
   it("applies none for a count of zero, and refuses more than exist", async () => {
     await migrateTo(database.db, folder, 0);
     expect(await journal()).toHaveLength(0);

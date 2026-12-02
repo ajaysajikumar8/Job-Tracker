@@ -1,0 +1,477 @@
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { hashCandidate } from "../../jobs/intake";
+import {
+  applications,
+  backlogItems,
+  jobPostingHistory,
+  jobPostings,
+  stageHistory,
+  tasks,
+} from "../schema";
+import { seedLookups } from "../seed/seed";
+import { createTestDb } from "../testing";
+import { jobInputSchema } from "../validation";
+import {
+  acceptBacklogItem,
+  acceptBacklogItems,
+  countBacklog,
+  getBacklogItem,
+  ingestToBacklog,
+  listBacklog,
+  rejectBacklogItems,
+} from "./backlog";
+import { createJob } from "./jobs";
+
+let t: Awaited<ReturnType<typeof createTestDb>>;
+beforeEach(async () => {
+  t = await createTestDb();
+  await seedLookups(t);
+  await t.db.delete(tasks); // seeding queues a recompute; these tests count only what ingest queues
+});
+afterEach(() => t.cleanup());
+
+const URL_A = "https://jobs.example.test/post/12";
+const candidate = {
+  sector_type: "GOVERNMENT" as const,
+  organization: "Example Commission",
+  title: "Clerk",
+  deadline_on: "2027-03-15",
+};
+const ingest = (over: Record<string, unknown> = {}, url = URL_A, now = 1_000) =>
+  ingestToBacklog(
+    t.db,
+    { sourceType: "CLIPPER", sourceUrl: url, candidate: { ...candidate, ...over } },
+    now,
+  );
+const rows = () => t.db.select().from(backlogItems);
+
+describe("a new item", () => {
+  it("lands in the Backlog as pending, under its normalised address, with no posting and no AI work", async () => {
+    const result = await ingest({}, `${URL_A}/?utm_source=mail#top`);
+    expect(result.status).toBe("created");
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        sourceType: "CLIPPER",
+        sourceUrl: URL_A,
+        status: "pending",
+        candidate: expect.objectContaining({ title: "Clerk" }),
+        contentHash: hashCandidate(candidate),
+      }),
+    ]);
+    expect(await t.db.select().from(jobPostings)).toHaveLength(0);
+    expect(await t.db.select().from(applications)).toHaveLength(0);
+    expect(await t.db.select().from(tasks)).toHaveLength(0);
+  });
+
+  it("trims text, drops blanks and unknown keys, and keeps a partial candidate", async () => {
+    await ingest({ title: "  Clerk ", organization: "  ", salary: "high", deadline_on: undefined });
+    const [row] = await rows();
+    expect(row?.candidate).toEqual({ sector_type: "GOVERNMENT", title: "Clerk" });
+  });
+
+  it("is refused when the address, the details or the identity are unusable", async () => {
+    expect(await ingest({}, "javascript:alert(1)")).toMatchObject({ status: "invalid" });
+    expect(await ingest({ deadline_on: "15/03/2027" })).toMatchObject({ status: "invalid" });
+    expect(await ingest({ title: " ", organization: "" })).toMatchObject({ status: "invalid" });
+    expect(await rows()).toHaveLength(0);
+  });
+});
+
+describe("the same source again", () => {
+  it("is recognised through any form of the address, and changes nothing", async () => {
+    await ingest();
+    const again = await ingest({}, "https://JOBS.example.test/post/12/?fbclid=1");
+    expect(again).toMatchObject({ status: "unchanged", target: "backlog" });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("updates a pending item in place when the notification changed", async () => {
+    await ingest();
+    const result = await ingest({ deadline_on: "2027-04-30" }, URL_A, 5_000);
+    expect(result).toMatchObject({ status: "updated", target: "backlog" });
+    const [row] = await rows();
+    expect(row).toMatchObject({ updatedAt: 5_000, status: "pending" });
+    expect(row?.candidate).toMatchObject({ deadline_on: "2027-04-30" });
+    expect(row?.contentHash).toBe(hashCandidate({ ...candidate, deadline_on: "2027-04-30" }));
+  });
+
+  it("stays rejected: a tombstone is never brought back, even when the notification changed", async () => {
+    await ingest();
+    await t.db
+      .update(backlogItems)
+      .set({ status: "rejected", candidate: null })
+      .where(eq(backlogItems.sourceUrl, URL_A));
+    expect(await ingest()).toMatchObject({ status: "ignored", reason: "rejected" });
+    expect(await ingest({ deadline_on: "2027-09-09" })).toMatchObject({
+      status: "ignored",
+      reason: "rejected",
+    });
+    const [row] = await rows();
+    expect(row).toMatchObject({ status: "rejected", candidate: null });
+  });
+});
+
+describe("the extra candidate fields", () => {
+  it("are stored, and do not stop a list row being ready or a bulk Accept", async () => {
+    const extra = {
+      reference: "Advt. 12/2027",
+      other_dates: [{ label: "Exam", on: "2027-06-01" }],
+    };
+    const { id } = (await ingest(extra)) as { id: string };
+    const [row] = await rows();
+    expect(row?.candidate).toMatchObject(extra);
+    expect(await listBacklog(t.db)).toEqual([expect.objectContaining({ id, ready: true })]);
+    expect(await acceptBacklogItems(t.db, [id], 2_000)).toEqual([
+      expect.objectContaining({ id, status: "accepted" }),
+    ]);
+  });
+});
+
+describe("a notification already in the tracker (corrigendum)", () => {
+  const accepted = async () => {
+    const data = jobInputSchema.parse({
+      ...candidate,
+      source_url: URL_A,
+      criteria_note: "My own note",
+      eligibility_criteria: { schema_version: 1, age: { max: 40, as_on: "2027-01-01" } },
+    });
+    const job = await createJob(t.db, data, 1_000, {
+      sourceType: "CLIPPER",
+      contentHash: hashCandidate(candidate),
+    });
+    await t.db.delete(tasks);
+    return job;
+  };
+
+  it("records the source on the job it creates", async () => {
+    const { jobId } = await accepted();
+    const [job] = await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(job).toMatchObject({
+      sourceType: "CLIPPER",
+      sourceUrl: URL_A,
+      contentHash: hashCandidate(candidate),
+    });
+  });
+
+  it("updates the posting and writes a history row, instead of adding a Backlog item", async () => {
+    const { jobId } = await accepted();
+    const result = await ingest({ deadline_on: "2027-04-30" }, URL_A, 9_000);
+    expect(result).toMatchObject({ status: "updated", target: "posting", id: jobId });
+    expect(result.status === "updated" && "changed" in result && result.changed).toEqual([
+      "deadline_on",
+    ]);
+
+    const [job] = await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(job).toMatchObject({
+      deadlineOn: "2027-04-30",
+      updatedAt: 9_000,
+      contentHash: hashCandidate({ ...candidate, deadline_on: "2027-04-30" }),
+      criteriaNote: "My own note",
+    });
+    expect(job?.eligibilityCriteria).toMatchObject({ age: { max: 40 } });
+    const history = await t.db.select().from(jobPostingHistory);
+    expect(history).toEqual([
+      expect.objectContaining({
+        jobId,
+        field: "deadline_on",
+        oldValue: JSON.stringify("2027-03-15"),
+        newValue: JSON.stringify("2027-04-30"),
+        changedAt: 9_000,
+      }),
+    ]);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("keeps the stage the user has moved it to", async () => {
+    const { applicationId } = await accepted();
+    await t.db
+      .update(applications)
+      .set({ lifecycleStage: "APPLIED" })
+      .where(eq(applications.id, applicationId));
+    await ingest({ deadline_on: "2027-04-30" });
+    const [app] = await t.db.select().from(applications);
+    expect(app?.lifecycleStage).toBe("APPLIED");
+    expect(await t.db.select().from(stageHistory)).toHaveLength(1);
+  });
+
+  it("does nothing when the source said the same thing", async () => {
+    const { jobId } = await accepted();
+    expect(await ingest()).toMatchObject({ status: "unchanged", target: "posting", id: jobId });
+    expect(await t.db.select().from(jobPostingHistory)).toHaveLength(0);
+  });
+
+  it("a corrected title survives a deadline-only corrigendum", async () => {
+    const { jobId } = await accepted();
+    await t.db
+      .update(jobPostings)
+      .set({ title: "My corrected title" })
+      .where(eq(jobPostings.id, jobId));
+    const result = await ingest({
+      title: "Their new title",
+      description_text: "new text",
+      deadline_on: "2027-04-30",
+    });
+    expect(result).toMatchObject({
+      status: "updated",
+      target: "posting",
+      changed: ["deadline_on"],
+    });
+    const [job] = await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(job).toMatchObject({
+      title: "My corrected title",
+      descriptionText: null,
+      deadlineOn: "2027-04-30",
+      contentHash: hashCandidate({
+        ...candidate,
+        title: "Their new title",
+        description_text: "new text",
+        deadline_on: "2027-04-30",
+      }),
+    });
+    const history = await t.db.select().from(jobPostingHistory);
+    expect(history.map((h) => h.field)).toEqual(["deadline_on"]);
+  });
+
+  it("applies the vacancy count and the deadline time, and nothing when only other fields changed", async () => {
+    const { jobId } = await accepted();
+    expect(await ingest({ title: "Other title" })).toMatchObject({
+      status: "updated",
+      target: "posting",
+      changed: [],
+    });
+    expect(await t.db.select().from(jobPostingHistory)).toHaveLength(0);
+    const result = await ingest({ vacancies: 25, deadline_time: "17:00" });
+    expect(result).toMatchObject({ status: "updated", target: "posting" });
+    const [job] = await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(job).toMatchObject({ vacancies: 25, deadlineTime: "17:00", title: "Clerk" });
+  });
+
+  it("never changes the sector", async () => {
+    const { jobId } = await accepted();
+    await ingest({ sector_type: "PRIVATE", deadline_on: "2027-04-30" });
+    const [job] = await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(job).toMatchObject({ sectorType: "GOVERNMENT", deadlineOn: "2027-04-30" });
+  });
+
+  it("leaves a job entered by hand alone, even when it has the same address", async () => {
+    const manual = await createJob(
+      t.db,
+      jobInputSchema.parse({ ...candidate, source_url: URL_A, title: "My title" }),
+    );
+    const result = await ingest({ title: "Their title" });
+    expect(result).toMatchObject({
+      status: "ignored",
+      reason: "already_tracked",
+      id: manual.jobId,
+    });
+    const [job] = await t.db.select().from(jobPostings);
+    expect(job).toMatchObject({ title: "My title", contentHash: null });
+    expect(await rows()).toHaveLength(0);
+  });
+});
+
+const pending = async (over: Record<string, unknown> = {}, url = URL_A) => {
+  await ingest(over, url);
+  const [row] = await t.db.select().from(backlogItems).where(eq(backlogItems.sourceUrl, url));
+  return row as typeof backlogItems.$inferSelect;
+};
+
+describe("accepting an item", () => {
+  it("creates the job at DISCOVERED and removes the item, keeping the source and hash", async () => {
+    const item = await pending();
+    const data = jobInputSchema.parse({ ...candidate, source_url: item.sourceUrl });
+    const result = await acceptBacklogItem(t.db, item.id, data, 7_000);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(await rows()).toHaveLength(0);
+    const [job] = await t.db.select().from(jobPostings);
+    expect(job).toMatchObject({
+      id: result.jobId,
+      sourceType: "CLIPPER",
+      sourceUrl: URL_A,
+      contentHash: item.contentHash,
+      title: "Clerk",
+    });
+    const [app] = await t.db.select().from(applications);
+    expect(app).toMatchObject({ jobId: result.jobId, lifecycleStage: "DISCOVERED" });
+    expect(await t.db.select().from(stageHistory)).toEqual([
+      expect.objectContaining({ fromStage: null, toStage: "DISCOVERED", changedAt: 7_000 }),
+    ]);
+  });
+
+  it("uses what the user edited, but always the item's own address", async () => {
+    const item = await pending({ organization: undefined });
+    const data = jobInputSchema.parse({
+      ...candidate,
+      organization: "Fixed by me",
+      source_url: "https://elsewhere.example.test/x",
+    });
+    await acceptBacklogItem(t.db, item.id, data);
+    const [job] = await t.db.select().from(jobPostings);
+    expect(job).toMatchObject({ organization: "Fixed by me", sourceUrl: URL_A });
+  });
+
+  it("is atomic: when creating the job fails, the item is still there", async () => {
+    const item = await pending();
+    await t.db.run(sql`drop table stage_history`);
+    const data = jobInputSchema.parse({ ...candidate });
+    await expect(acceptBacklogItem(t.db, item.id, data)).rejects.toThrow();
+    expect(await rows()).toHaveLength(1);
+    expect(await t.db.select().from(jobPostings)).toHaveLength(0);
+  });
+
+  it("cannot be done twice, or for a rejected item", async () => {
+    const item = await pending();
+    const data = jobInputSchema.parse({ ...candidate });
+    expect((await acceptBacklogItem(t.db, item.id, data)).ok).toBe(true);
+    expect(await acceptBacklogItem(t.db, item.id, data)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+
+    const other = await pending({}, "https://jobs.example.test/post/99");
+    await rejectBacklogItems(t.db, [other.id]);
+    expect(await acceptBacklogItem(t.db, other.id, data)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(await t.db.select().from(jobPostings)).toHaveLength(1);
+  });
+
+  it("does not make a second job for an address already in the tracker", async () => {
+    const item = await pending();
+    const mine = await createJob(
+      t.db,
+      jobInputSchema.parse({ ...candidate, source_url: URL_A, title: "Mine" }),
+    );
+    const data = jobInputSchema.parse({ ...candidate });
+    expect(await acceptBacklogItem(t.db, item.id, data)).toEqual({
+      ok: false,
+      reason: "already_tracked",
+      jobId: mine.jobId,
+    });
+    expect(await rows()).toHaveLength(1);
+    expect(await t.db.select().from(jobPostings)).toHaveLength(1);
+  });
+});
+
+describe("accepting several at once", () => {
+  it("accepts the good ones and reports each of the others, in order", async () => {
+    const good = await pending({}, "https://jobs.example.test/post/1");
+    const missing = await pending({ organization: undefined }, "https://jobs.example.test/post/2");
+    const alsoGood = await pending({ title: "Typist" }, "https://jobs.example.test/post/3");
+    const results = await acceptBacklogItems(t.db, [
+      good.id,
+      missing.id,
+      "no-such-id",
+      alsoGood.id,
+      good.id,
+    ]);
+    expect(results.map((r) => r.status)).toEqual([
+      "accepted",
+      "needs_edits",
+      "not_found",
+      "accepted",
+    ]);
+    expect(results[1]).toMatchObject({
+      problems: [{ field: "organization", message: "Enter the organisation" }],
+    });
+    expect((await rows()).map((r) => r.id)).toEqual([missing.id]);
+    expect(await t.db.select().from(jobPostings)).toHaveLength(2);
+  });
+
+  it("asks for an edit when the source did not say whether the job is government or private", async () => {
+    const item = await pending({ sector_type: undefined });
+    const [result] = await acceptBacklogItems(t.db, [item.id]);
+    expect(result).toMatchObject({ status: "needs_edits" });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("does nothing for an empty selection", async () => {
+    expect(await acceptBacklogItems(t.db, [])).toEqual([]);
+  });
+});
+
+describe("rejecting items", () => {
+  it("keeps a tombstone that a later ingest ignores", async () => {
+    const item = await pending();
+    expect(await rejectBacklogItems(t.db, [item.id], 8_000)).toBe(1);
+    const [row] = await rows();
+    expect(row).toMatchObject({
+      status: "rejected",
+      candidate: null,
+      updatedAt: 8_000,
+      sourceUrl: URL_A,
+      contentHash: item.contentHash,
+    });
+    expect(await ingest({ title: "Changed" })).toMatchObject({ status: "ignored" });
+    expect(await t.db.select().from(jobPostings)).toHaveLength(0);
+  });
+
+  it("counts only the items that were pending", async () => {
+    const one = await pending({}, "https://jobs.example.test/post/1");
+    const two = await pending({}, "https://jobs.example.test/post/2");
+    expect(await rejectBacklogItems(t.db, [one.id])).toBe(1);
+    expect(await rejectBacklogItems(t.db, [one.id, two.id, "no-such-id"])).toBe(1);
+    expect(await rejectBacklogItems(t.db, [])).toBe(0);
+  });
+});
+
+describe("reading the Backlog", () => {
+  it("lists pending items newest first, says which are ready, and leaves tombstones out", async () => {
+    await ingest({}, "https://jobs.example.test/post/1", 1_000);
+    await ingest({ organization: undefined }, "https://jobs.example.test/post/2", 2_000);
+    const gone = await pending({}, "https://jobs.example.test/post/3");
+    await rejectBacklogItems(t.db, [gone.id]);
+    // createdAt is set by the database, so order by what is stored
+    await t.db
+      .update(backlogItems)
+      .set({ createdAt: 1_000 })
+      .where(eq(backlogItems.sourceUrl, "https://jobs.example.test/post/1"));
+    await t.db
+      .update(backlogItems)
+      .set({ createdAt: 2_000 })
+      .where(eq(backlogItems.sourceUrl, "https://jobs.example.test/post/2"));
+
+    const list = await listBacklog(t.db);
+    expect(list.map((r) => [r.sourceUrl, r.ready])).toEqual([
+      ["https://jobs.example.test/post/2", false],
+      ["https://jobs.example.test/post/1", true],
+    ]);
+    expect(list[1]).toMatchObject({
+      sector: "GOVERNMENT",
+      organization: "Example Commission",
+      title: "Clerk",
+      deadlineOn: "2027-03-15",
+      foundAt: 1_000,
+    });
+    expect(await countBacklog(t.db)).toBe(2);
+  });
+
+  it("shows an unreadable candidate as empty and not ready, without failing", async () => {
+    const item = await pending();
+    await t.db
+      .update(backlogItems)
+      .set({ candidate: { deadline_on: "not a date" } })
+      .where(eq(backlogItems.id, item.id));
+    expect(await listBacklog(t.db)).toEqual([
+      expect.objectContaining({ title: null, ready: false }),
+    ]);
+    expect((await getBacklogItem(t.db, item.id))?.candidate).toEqual({});
+  });
+
+  it("gets one pending item, and nothing for a rejected or missing one", async () => {
+    const item = await pending();
+    expect(await getBacklogItem(t.db, item.id)).toMatchObject({
+      id: item.id,
+      sourceUrl: URL_A,
+      candidate: { title: "Clerk" },
+    });
+    await rejectBacklogItems(t.db, [item.id]);
+    expect(await getBacklogItem(t.db, item.id)).toBeUndefined();
+    expect(await getBacklogItem(t.db, "no-such-id")).toBeUndefined();
+    expect(await countBacklog(t.db)).toBe(0);
+  });
+});

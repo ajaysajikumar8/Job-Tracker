@@ -32,21 +32,26 @@ function jobColumns(data: JobData) {
   };
 }
 
+/** Where a job came from when it did not come from the form: set by Accept (P2-M1). */
+export type JobSource = { sourceType: "SCRAPER" | "CLIPPER"; contentHash: string };
+
 /**
  * Creates the posting, its application at DISCOVERED, the first stage-history row and the first
- * eligibility verdict in one transaction.
+ * eligibility verdict in one transaction. Without `source` the job is a manual entry.
  */
 export async function createJob(
   db: Executor,
   data: JobData,
   now = Date.now(),
+  source?: JobSource,
 ): Promise<{ jobId: string; applicationId: string }> {
   return db.transaction(async (tx) => {
     const [job] = await tx
       .insert(jobPostings)
       .values({
         ...jobColumns(data),
-        sourceType: "MANUAL",
+        sourceType: source?.sourceType ?? "MANUAL",
+        contentHash: source?.contentHash ?? null,
         eligibilityCriteria: data.eligibility_criteria ?? null,
       })
       .returning({ id: jobPostings.id });

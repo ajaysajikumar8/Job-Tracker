@@ -15,6 +15,14 @@ import {
   recordFollowUp,
   setRecruiter,
 } from "./applications";
+import {
+  acceptBacklogItem,
+  acceptBacklogItems,
+  countBacklog,
+  getBacklogItem,
+  listBacklog,
+  rejectBacklogItems,
+} from "./backlog";
 import { getBackupTask, getRestoreTask, requestBackup, requestRestore } from "./backups";
 import { dismissReminder, getDashboard } from "./dashboard";
 import { setEligibilityOverride } from "./eligibility";
@@ -150,3 +158,14 @@ export const syncEmbeddings = async () => reconcileEmbeddings((await getDb()).db
 export const startReembed = async () => confirmReembed((await getDb()).db);
 export const startEmbedMissing = async () => embedMissing((await getDb()).db);
 export const startEmbeddingRetry = async () => retryEmbedding((await getDb()).db);
+export const loadBacklog = async () => listBacklog((await getDb()).db);
+export const loadBacklogCount = async () => countBacklog((await getDb()).db);
+export const loadBacklogItem = async (id: string) => getBacklogItem((await getDb()).db, id);
+export const storeBacklogAccepts = async (ids: string[]) =>
+  acceptBacklogItems((await getDb()).db, ids);
+export const storeBacklogAccept = async (
+  id: string,
+  data: Parameters<typeof acceptBacklogItem>[2],
+) => acceptBacklogItem((await getDb()).db, id, data);
+export const storeBacklogRejects = async (ids: string[]) =>
+  rejectBacklogItems((await getDb()).db, ids);

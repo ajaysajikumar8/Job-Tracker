@@ -4,6 +4,7 @@ import { STAGE_LINE } from "../jobs/lifecycle";
 import { REMINDER_TYPES } from "../jobs/reminders";
 import {
   applications,
+  backlogItems,
   ELIGIBILITY_OVERRIDES,
   ELIGIBILITY_STATUSES,
   files,
@@ -330,6 +331,30 @@ export type ReminderDismissalInput = z.infer<typeof reminderDismissalInputSchema
 /** `job_postings.other_dates`, for example an exam date. */
 export const otherDatesSchema = z.array(z.strictObject({ label: z.string().min(1), on: dateOnly }));
 
+/**
+ * `backlog_items.candidate`: what a scraper or the clipper found, in the job form's field names.
+ * Every field is optional and loose, because a source can miss any of them; Accept checks the
+ * strict `jobInputSchema`. Unknown keys are dropped.
+ */
+export const backlogCandidateSchema = z.object({
+  sector_type: z.enum(SECTOR_TYPES).optional(),
+  organization: z.string().max(200).optional(),
+  title: z.string().max(300).optional(),
+  work_model: z.enum(WORK_MODELS).optional(),
+  vacancies: z.number().int().min(0).max(10_000_000).optional(),
+  deadline_on: dateOnly.optional(),
+  deadline_time: timeOfDay.optional(),
+  description_text: z.string().max(50_000).optional(),
+  /** The notification's own number, for example "Advt. No. 12/2027". */
+  reference: z.string().max(100).optional(),
+  /** Other dates the notice names (exam, admit card), kept as the source gave them. */
+  other_dates: z
+    .array(z.strictObject({ label: z.string().min(1).max(100), on: dateOnly }))
+    .max(20)
+    .optional(),
+});
+export type BacklogCandidate = z.infer<typeof backlogCandidateSchema>;
+
 /** `job_postings.extracted_skills`. */
 export const skillsSchema = z.array(z.string().min(1));
 
@@ -382,6 +407,7 @@ const jobPostingColumns = nullableColumns({
   extractedSkills: skillsSchema,
   embedding: embeddingSchema,
 });
+const backlogItemColumns = nullableColumns({ candidate: backlogCandidateSchema });
 const applicationColumns = nullableColumns({
   nextActionDue: dateOnly,
   eligibilityResult: eligibilityResultSchema,
@@ -396,6 +422,10 @@ export const schemas = {
   jobPostings: {
     select: createSelectSchema(jobPostings, jobPostingColumns.select),
     insert: createInsertSchema(jobPostings, jobPostingColumns.insert),
+  },
+  backlogItems: {
+    select: createSelectSchema(backlogItems, backlogItemColumns.select),
+    insert: createInsertSchema(backlogItems, backlogItemColumns.insert),
   },
   jobPostingHistory: {
     select: createSelectSchema(jobPostingHistory),

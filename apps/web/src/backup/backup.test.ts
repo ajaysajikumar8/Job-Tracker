@@ -8,6 +8,7 @@ import { saveProfile } from "../db/repositories/profile";
 import { setFollowUpThresholds, setSetting } from "../db/repositories/settings";
 import { enqueue } from "../db/repositories/tasks";
 import {
+  backlogItems,
   files,
   jobPostings,
   profile,
@@ -24,7 +25,7 @@ import { createBackup } from "./export";
 import { BACKUP_FORMAT_VERSION, type Manifest } from "./manifest";
 import { openBackup, readBackup } from "./read";
 import { readSchemaVersion } from "./schema-version";
-import { rewriteBackup } from "./testing";
+import { CURRENT_SCHEMA_VERSION, rewriteBackup } from "./testing";
 
 const KEY = "a".repeat(64);
 const OTHER_KEY = "b".repeat(64);
@@ -40,7 +41,7 @@ afterEach(() => t.cleanup());
 
 const now = new Date("2026-11-29T10:00:00.000Z");
 const backup = (key = KEY) =>
-  createBackup({ db: t.db, key, appVersion: "0.1.0", schemaVersion: 3, now });
+  createBackup({ db: t.db, key, appVersion: "0.1.0", schemaVersion: CURRENT_SCHEMA_VERSION, now });
 
 /** A tracker with a bit of everything in it. */
 async function fill() {
@@ -87,6 +88,21 @@ async function fill() {
   await t.db
     .insert(refCategories)
     .values({ key: "custom:1", label: "My own category", kind: "reservation", isCustom: true });
+  await t.db.insert(backlogItems).values([
+    {
+      sourceType: "CLIPPER",
+      sourceUrl: "https://example.test/pending",
+      contentHash: "h-pending",
+      candidate: { organization: "Pending Org", title: "Analyst" },
+    },
+    {
+      sourceType: "SCRAPER",
+      sourceUrl: "https://example.test/rejected",
+      contentHash: "h-rejected",
+      status: "rejected",
+      candidate: null,
+    },
+  ]);
   await setFollowUpThresholds(t.db, { applied_days: 9, assessment_days: 4, cold_days: 50 });
   await setSetting(t.db, "ai_api_key", "sk-SECRET-VALUE");
   await setSetting(t.db, "extension_pairing_token", "pair-SECRET");
@@ -111,6 +127,10 @@ describe("createBackup and openBackup", () => {
     expect(opened.tables.applications).toHaveLength(1);
     expect(opened.tables.stage_history).toHaveLength(1);
     expect(opened.tables.reminder_dismissals).toHaveLength(1);
+    expect(opened.tables.backlog_items).toHaveLength(2);
+    expect(opened.tables.backlog_items).toContainEqual(
+      expect.objectContaining({ status: "rejected", candidate: null }),
+    );
     expect(opened.tables.job_postings?.[0]).toMatchObject({
       id: job.jobId,
       organization: "Kerala PSC Unique Org",
@@ -126,7 +146,7 @@ describe("createBackup and openBackup", () => {
     expect(manifest).toMatchObject({
       format_version: BACKUP_FORMAT_VERSION,
       app_version: "0.1.0",
-      schema_version: 3,
+      schema_version: CURRENT_SCHEMA_VERSION,
       created_at: "2026-11-29T10:00:00.000Z",
       embedding_model: "nomic-embed",
       file_count: 1,
@@ -411,6 +431,7 @@ describe("a backup made before some tables existed", () => {
   const olderThanLookups = (bytes: Uint8Array, keepLookups = false) =>
     rewriteBackup(bytes, KEY, ({ tables, manifest }) => {
       manifest.schema_version = 1; // the lookup tables came with migration 0001
+      delete tables.backlog_items; // and the Backlog with 0004
       if (!keepLookups) for (const name of LOOKUPS) delete tables[name];
     });
 

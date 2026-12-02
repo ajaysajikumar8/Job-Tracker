@@ -1,6 +1,7 @@
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import {
   applications,
+  backlogItems,
   files,
   jobPostingHistory,
   jobPostings,
@@ -102,6 +103,13 @@ export const REGISTRY: readonly TableSpec[] = [
     table: jobPostingHistory,
     schema: "jobPostingHistory",
     since: 1,
+    exported: true,
+  },
+  {
+    name: "backlog_items",
+    table: backlogItems,
+    schema: "backlogItems",
+    since: 5,
     exported: true,
   },
   { name: "applications", table: applications, schema: "applications", since: 1, exported: true },

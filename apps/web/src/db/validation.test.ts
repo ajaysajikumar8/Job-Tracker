@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "./client";
 import {
   applications,
+  backlogItems,
   files,
   jobPostingHistory,
   jobPostings,
@@ -22,6 +23,7 @@ import {
   tasks,
 } from "./schema";
 import {
+  backlogCandidateSchema,
   eligibilityCriteriaSchema,
   eligibilityResultSchema,
   manualDemographicsSchema,
@@ -216,6 +218,40 @@ describe("every table survives insert → read → parse", () => {
       name: "Computer Science",
       parentKey: null,
     });
+  });
+});
+
+describe("backlog items", () => {
+  it("survive insert → read → parse, with a candidate and as a tombstone", async () => {
+    await roundTrip("backlogItems", backlogItems, {
+      sourceType: "CLIPPER",
+      sourceUrl: "https://example.test/1",
+      contentHash: "h1",
+      candidate: { organization: "Org", title: "Clerk", deadline_on: "2027-03-15" },
+    });
+    await roundTrip("backlogItems", backlogItems, {
+      sourceType: "SCRAPER",
+      sourceUrl: "https://example.test/2",
+      contentHash: "h2",
+      status: "rejected",
+      candidate: null,
+    });
+  });
+
+  it("accept a candidate with any field missing, and drop keys it does not know", () => {
+    expect(backlogCandidateSchema.parse({})).toEqual({});
+    expect(backlogCandidateSchema.parse({ title: "Clerk", salary: "high" })).toEqual({
+      title: "Clerk",
+    });
+  });
+
+  it("refuse a candidate with a bad date, an unknown sector or text over the limit", () => {
+    expect(backlogCandidateSchema.safeParse({ deadline_on: "15/03/2027" }).success).toBe(false);
+    expect(backlogCandidateSchema.safeParse({ sector_type: "NGO" }).success).toBe(false);
+    expect(backlogCandidateSchema.safeParse({ title: "x".repeat(301) }).success).toBe(false);
+    expect(backlogCandidateSchema.safeParse({ description_text: "x".repeat(50_001) }).success).toBe(
+      false,
+    );
   });
 });
 

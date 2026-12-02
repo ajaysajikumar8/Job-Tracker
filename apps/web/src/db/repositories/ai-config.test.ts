@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBackup } from "../../backup/export";
 import { openBackup } from "../../backup/read";
+import { CURRENT_SCHEMA_VERSION } from "../../backup/testing";
 import { createTestDb } from "../testing";
 import {
   AI_ALLOW_CLOUD_PII,
@@ -155,7 +156,7 @@ describe("backups", () => {
       db: t.db,
       key,
       appVersion: "0.1.0",
-      schemaVersion: 3,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
       now: new Date(),
     });
     const saved = openBackup(bytes, key).tables.settings ?? [];

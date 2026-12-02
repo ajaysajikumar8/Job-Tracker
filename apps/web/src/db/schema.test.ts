@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "./client";
 import {
   applications,
+  backlogItems,
   files,
   jobPostingHistory,
   jobPostings,
@@ -160,6 +161,42 @@ describe("constraints", () => {
     await db.insert(reminderDismissals).values(row);
     await expectRejected(db.insert(reminderDismissals).values(row), /UNIQUE/i);
     await db.insert(reminderDismissals).values({ ...row, triggerKey: "2026-12-20" });
+  });
+});
+
+describe("backlog intake", () => {
+  const item = (overrides: Partial<typeof backlogItems.$inferInsert> = {}) => ({
+    sourceType: "CLIPPER" as const,
+    sourceUrl: "https://example.test/jobs/1",
+    contentHash: "h1",
+    candidate: { organization: "Org", title: "Clerk" },
+    ...overrides,
+  });
+
+  it("starts pending, with timestamps, and stores the candidate as JSON", async () => {
+    const [row] = await db.insert(backlogItems).values(item()).returning();
+    expect(row).toMatchObject({ status: "pending", candidate: { organization: "Org" } });
+    expect(row?.createdAt).toBeGreaterThan(1_700_000_000_000);
+  });
+
+  it("allows one row per source URL, tombstones included", async () => {
+    await db.insert(backlogItems).values(item());
+    await expectRejected(db.insert(backlogItems).values(item({ contentHash: "h2" })), /UNIQUE/i);
+    await db.insert(backlogItems).values(item({ sourceUrl: "https://example.test/jobs/2" }));
+  });
+
+  it("keeps a tombstone with no candidate", async () => {
+    const [row] = await db
+      .insert(backlogItems)
+      .values(item({ status: "rejected", candidate: null }))
+      .returning();
+    expect(row).toMatchObject({ status: "rejected", candidate: null });
+  });
+
+  it("leaves postings without a content hash, and lets two postings share a source URL", async () => {
+    const first = await insertJob({ sourceUrl: "https://example.test/a" });
+    await insertJob({ sourceUrl: "https://example.test/a", contentHash: "h" });
+    expect(first.contentHash).toBeNull();
   });
 });
 

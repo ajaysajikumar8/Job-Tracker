@@ -5,9 +5,13 @@ import { customType, integer, text } from "drizzle-orm/sqlite-core";
 // no CHECK constraint (ADR 0004): validation is Zod's job.
 export const FILE_KINDS = ["resume"] as const;
 export const SOURCE_TYPES = ["MANUAL", "SCRAPER", "CLIPPER"] as const;
+/** What can arrive in the Backlog: manual entry goes straight to the tracker. */
+export const INTAKE_SOURCE_TYPES = ["SCRAPER", "CLIPPER"] as const;
+/** A rejected item stays as a tombstone so a scraper does not bring it back (P2-M1). */
+export const BACKLOG_STATUSES = ["pending", "rejected"] as const;
 export const SECTOR_TYPES = ["GOVERNMENT", "PRIVATE"] as const;
 export const WORK_MODELS = ["onsite", "hybrid", "remote"] as const;
-/** BACKLOG is kept for forward compatibility; Phase 1 never writes it. */
+/** BACKLOG is never written: waiting items live in `backlog_items` (ADR 0004 amendment, 2026-12-01). */
 export const LIFECYCLE_STAGES = [
   "BACKLOG",
   "DISCOVERED",

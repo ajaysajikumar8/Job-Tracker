@@ -1,5 +1,5 @@
 // Application stages (PHASE-1-PLAN M7). Pure, so the rules are testable without a database.
-// BACKLOG exists in the schema for later phases; Phase 1 never moves an application into or out of it.
+// BACKLOG exists in the stage list but is never used: waiting items live in `backlog_items` (ADR 0004 amendment, 2026-12-01).
 
 export const STAGE_LINE = ["DISCOVERED", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER"] as const;
 export type LineStage = (typeof STAGE_LINE)[number];
