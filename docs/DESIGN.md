@@ -1,6 +1,6 @@
 # Design
 
-> Visual source of truth for the Next.js app and the Plasmo extension. Reuse it; do not invent a new direction per screen.
+> Visual source of truth for the Next.js app and the browser extension. Reuse it; do not invent a new direction per screen.
 > Derived from the original design mockups (26 screens), then checked against the frontend rules in `.agents/rules/AGENTS.md`. Where this file differs from the mockups, the difference is listed in "Changes from the mockups" and this file wins. The mockups are not in the repository, so nothing here depends on seeing them.
 > Last updated: 2026-11-04
 
@@ -138,7 +138,7 @@ Short and meaningful, CSS only: hover and state transitions at 150ms (`backgroun
 - Define the tokens once in `apps/web/src/app/globals.css` on `:root` (light) and `.dark` (dark), and expose them through the Tailwind theme (`bg`, `surface`, `ink`, `accent`, `ok`, `warn`, `bad`, and so on). No hard-coded hex values in components.
 - Fonts through `next/font/google` with `display: 'swap'` and CSS variables `--fd`, `--fb`, `--fm`. Load only the weights listed above.
 - Shared components (button, field, chips, table shell, states) live in one place and are reused. No copy-pasted markup.
-- The extension (Plasmo) imports the same tokens file.
+- The extension cannot import `globals.css` (it starts with `@import "tailwindcss"` and takes its fonts from `next/font`). The raw tokens move to a plain CSS file both apps import, and the extension declares its own `@font-face` (planned, P2-M6).
 
 ## Changes from the mockups
 

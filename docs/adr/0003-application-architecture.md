@@ -42,6 +42,8 @@ packages/shared/     Zod schemas, enums, types       (Phase 2, when a 2nd consum
 services/ingest/     Python ingestion service        (Phase 2, not a pnpm package)
 ```
 
+*Note (2026-12-03): the clipper is planned with plain Vite, not Plasmo (ADR 0007, fifth amendment).*
+
 - The workspace layout is created on day one, with only `apps/web`. That avoids moving the app and rewriting CI/Docker paths later.
 - Code moves into `packages/*` only when it has **two real consumers**. Dependencies point one way only: `apps → packages`.
 - Internal packages export TypeScript source directly (`"exports": "./src/index.ts"`) and are compiled by the consuming bundler (`transpilePackages` in Next.js). There is no separate build step.

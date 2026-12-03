@@ -14,7 +14,7 @@
                 │       RSC reads · Server Actions writes · Route Handlers │
                 │            │                                             │
   Extension ────┼──▶  /api/clips (pairing token)        [Phase 2]          │
-  (Plasmo)      │            │                                             │
+  (MV3, Vite)   │            │                                             │
                 │            ▼                                             │
                 │     data/app.db  (SQLite / libSQL, encrypted)            │
                 │       tables · JSON columns · vectors · `tasks` queue    │
@@ -97,7 +97,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | **httpx + BeautifulSoup4** | Static HTML scraping for curated adapters. |
 | **Playwright (Python)** | Only for sources that render with JavaScript. |
 | **Pydantic v2** | Python-side schemas; OpenAPI generates TS types if FastAPI is used. |
-| **Plasmo** (`apps/extension`) | MV3 universal Web Clipper, Chrome and Firefox (the LinkedIn referral bridge was dropped, ADR 0007 amendment 2026-12-01). |
+| **Plain Manifest V3 + Vite** (`apps/extension`) | Universal Web Clipper, Chrome first. No extension framework (Plasmo is no longer maintained; WXT is the fallback), ADR 0007 amendment 2026-12-03. |
 | **`packages/shared`** | Clip payload schema and enums shared by the web app and the extension. |
 
 ## 6. Quality, CI and Distribution
@@ -119,7 +119,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 
 ```
 apps/web/            Next.js app + worker.ts, scripts/ (launcher, bootstrap, demo data), e2e/   Phase 1
-apps/extension/      Plasmo extension                 Phase 2
+apps/extension/      Browser clipper (MV3, Vite)      Phase 2, planned
 packages/shared/     Zod schemas, enums, types        Phase 2 (clip contract, extension identity)
 services/ingest/     Python ingestion (uv)            Phase 2, outside the pnpm workspace
 docs/                PRD support, ADRs, STACK, DESIGN
@@ -159,7 +159,7 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | [0004](adr/0004-data-storage.md) | SQLite (libSQL) + Drizzle; files as BLOBs in the encrypted DB; auto-migration at start-up; single-user schema; the Backlog is the `backlog_items` table |
 | [0005](adr/0005-ai-strategy.md) | Optional AI: `none` / `ollama` / `byok`, fallback chains, PII guard, pinned embeddings; configured in Settings only |
 | [0006](adr/0006-data-ingestion.md) | Manual entry → curated scrapers → Web Clipper; scraped and clipped jobs go through one function, `ingestToBacklog`, into the `backlog_items` table |
-| [0007](adr/0007-browser-extension.md) | Plasmo universal clipper with pairing token and offline outbox (referral bridge dropped) |
+| [0007](adr/0007-browser-extension.md) | Universal clipper (plain Vite) with pairing token and offline outbox (referral bridge dropped) |
 | [0008](adr/0008-backup-and-restore.md) | Encrypted, versioned ZIP backup keyed by the recovery key; stage the restore, swap the database in bootstrap |
 | [0009](adr/0009-recovery-key-storage.md) | Recovery key lives in the `RECOVERY_KEY` env var (root `.env.local`); app never writes env files; `pnpm keygen`; rotation via backup + restore |
 | [0010](adr/0010-eligibility-rule-model.md) | Age limits typed per job (highest matching row wins); seeded lookup lists keyed by stable text keys; pure eligibility engine with its own plain-date helpers |
