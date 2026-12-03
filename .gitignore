@@ -41,9 +41,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# ── Plasmo extension ──────────────────────────────────
-.plasmo/
-
 # ── Python ────────────────────────────────────────────
 __pycache__/
 *.py[cod]

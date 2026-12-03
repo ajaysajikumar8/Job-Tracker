@@ -119,7 +119,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 
 ```
 apps/web/            Next.js app + worker.ts, scripts/ (launcher, bootstrap, demo data), e2e/   Phase 1
-apps/extension/      Browser clipper (MV3, Vite)      Phase 2, planned
+apps/extension/      Browser clipper (MV3, Vite)      Phase 2
 packages/shared/     Zod schemas, enums, types        Phase 2 (clip contract, extension identity)
 services/ingest/     Python ingestion (uv)            Phase 2, outside the pnpm workspace
 docs/                PRD support, ADRs, STACK, DESIGN

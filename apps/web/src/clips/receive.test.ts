@@ -74,6 +74,18 @@ describe("who may send a clip", () => {
     expect((await send()).response.status).toBe(401);
   });
 
+  // The extension's connection test relies on this order: an empty clip tells the code apart.
+  it("checks the origin, then the token, then the clip", async () => {
+    const empty = { body: "{}" };
+    const elsewhere = { ...empty, origin: "https://evil.example.test", bearer: "wrong" };
+    expect((await send(elsewhere)).response.status).toBe(403);
+    expect((await send({ ...empty, bearer: "wrong" })).response.status).toBe(401);
+    const paired = await send(empty);
+    expect(paired.response.status).toBe(422);
+    expect(paired.body.status).toBe("invalid");
+    expect(await stored()).toHaveLength(0);
+  });
+
   it("accepts Firefox's per-install origin, with the token", async () => {
     expect((await send({ origin: FIREFOX })).response.status).toBe(200);
     expect((await send({ origin: FIREFOX, bearer: null })).response.status).toBe(401);
