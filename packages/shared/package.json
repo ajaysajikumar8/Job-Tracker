@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./clip": "./src/clip.ts",
+    "./tokens.css": "./src/tokens.css",
     "./extension": "./src/extension.ts"
   },
   "scripts": {

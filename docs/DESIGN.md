@@ -135,10 +135,10 @@ Short and meaningful, CSS only: hover and state transitions at 150ms (`backgroun
 
 ## Implementation notes
 
-- Define the tokens once in `apps/web/src/app/globals.css` on `:root` (light) and `.dark` (dark), and expose them through the Tailwind theme (`bg`, `surface`, `ink`, `accent`, `ok`, `warn`, `bad`, and so on). No hard-coded hex values in components.
+- Define the tokens once in `packages/shared/src/tokens.css` on `:root` (light) and `.dark` (dark), and expose them through the Tailwind theme (`bg`, `surface`, `ink`, `accent`, `ok`, `warn`, `bad`, and so on). No hard-coded hex values in components.
 - Fonts through `next/font/google` with `display: 'swap'` and CSS variables `--fd`, `--fb`, `--fm`. Load only the weights listed above.
 - Shared components (button, field, chips, table shell, states) live in one place and are reused. No copy-pasted markup.
-- The extension cannot import `globals.css` (it starts with `@import "tailwindcss"` and takes its fonts from `next/font`). The raw tokens move to a plain CSS file both apps import, and the extension declares its own `@font-face` (planned, P2-M6).
+- The web app and the extension both import `tokens.css`. The web app maps it into the Tailwind theme (`globals.css`); the extension uses plain CSS and bundles the same three fonts from `@fontsource`, setting the `--font-*` variables itself.
 
 ## Changes from the mockups
 

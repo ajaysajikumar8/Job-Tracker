@@ -1,51 +1,7 @@
 @import "tailwindcss";
+@import "@jat/shared/tokens.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
-
-/* Design tokens (docs/DESIGN.md). Raw variable names are shared with the Plasmo extension. */
-:root {
-  color-scheme: light;
-  --bg: #f2f3f0;
-  --sf: #ffffff;
-  --sf2: #e8e9e4;
-  --ink: #15171b;
-  --ink2: #474b54;
-  --ink3: #5e626c;
-  --line: #d6d8d1;
-  --acc: #c8f03c;
-  --acc-hover: #b5de2a;
-  --onacc: #15171b;
-  --scrim: rgba(21, 23, 27, 0.45);
-  --dot: rgba(21, 23, 27, 0.13);
-  --ok: #0a6b4d;
-  --okbg: #dcf0e6;
-  --warn: #8f4500;
-  --warnbg: #fbe9d2;
-  --bad: #af2a20;
-  --badbg: #fadfdb;
-  --fd: var(--font-bricolage), "Segoe UI", sans-serif;
-  --fb: var(--font-source-sans), "Segoe UI", "Helvetica Neue", sans-serif;
-  --fm: var(--font-jetbrains), ui-monospace, Menlo, monospace;
-}
-
-.dark {
-  color-scheme: dark;
-  --bg: #101215;
-  --sf: #171a1e;
-  --sf2: #1f2328;
-  --ink: #ecede8;
-  --ink2: #b7bbc2;
-  --ink3: #959aa3;
-  --line: #2c3138;
-  --scrim: rgba(0, 0, 0, 0.6);
-  --dot: rgba(236, 237, 232, 0.09);
-  --ok: #5ad3a5;
-  --okbg: #0f2e25;
-  --warn: #f2aa5c;
-  --warnbg: #36250f;
-  --bad: #ff8f85;
-  --badbg: #3a1a17;
-}
 
 @theme inline {
   --color-*: initial;
