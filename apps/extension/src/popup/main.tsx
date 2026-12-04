@@ -20,6 +20,7 @@ type Result = Note & { link?: string | null };
 
 function Popup() {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [health, setHealth] = useState<Health | "checking">("checking");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -30,12 +31,22 @@ function Popup() {
   const entries = useOutbox();
 
   useEffect(() => {
-    loadSettings().then((loaded) => {
-      setSettings(loaded);
-      checkHealth(loaded.appUrl).then(setHealth);
-    });
+    loadSettings().then(
+      (loaded) => {
+        setSettings(loaded);
+        checkHealth(loaded.appUrl).then(setHealth);
+      },
+      () => setLoadFailed(true),
+    );
   }, []);
 
+  if (loadFailed) {
+    return (
+      <p role="alert" className="note bad">
+        The saved settings could not be read. Close the popup and try again.
+      </p>
+    );
+  }
   if (!settings) return <p className="lead">Loading…</p>;
   const { appUrl, code } = settings;
 
