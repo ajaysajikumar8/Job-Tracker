@@ -6,6 +6,7 @@ import {
   backlogItems,
   jobPostingHistory,
   jobPostings,
+  reminderDismissals,
   stageHistory,
   tasks,
 } from "../schema";
@@ -16,12 +17,14 @@ import {
   acceptBacklogItem,
   acceptBacklogItems,
   countBacklog,
+  findDuplicateGroups,
   getBacklogItem,
   ingestToBacklog,
+  keepBoth,
   listBacklog,
   rejectBacklogItems,
 } from "./backlog";
-import { createJob } from "./jobs";
+import { createJob, updateJob } from "./jobs";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -560,5 +563,134 @@ describe("reading the Backlog", () => {
     expect(await getBacklogItem(t.db, item.id)).toBeUndefined();
     expect(await getBacklogItem(t.db, "no-such-id")).toBeUndefined();
     expect(await countBacklog(t.db)).toBe(0);
+  });
+});
+
+describe("likely duplicates", () => {
+  const NOW = Date.now();
+  const DAY = 86_400_000;
+  const SITE_B = "https://other.example.test/clerk";
+  const SITE_C = "https://third.example.test/clerk";
+  const typed = (over: Record<string, unknown> = {}) =>
+    jobInputSchema.parse({ ...candidate, source_url: SITE_B, ...over });
+  const groups = () => findDuplicateGroups(t.db, NOW);
+  const keepAll = async () =>
+    keepBoth(
+      t.db,
+      (await groups()).flatMap((g) => g.pairs),
+    );
+
+  it("groups a pending item with a tracked job, and says why", async () => {
+    const item = await pending();
+    const job = await createJob(t.db, typed(), NOW);
+    expect(await groups()).toMatchObject([
+      {
+        members: [
+          { id: item.id, kind: "backlog" },
+          { id: job.jobId, kind: "posting" },
+        ],
+        pairs: [
+          {
+            a: item.id,
+            b: job.jobId,
+            level: "likely",
+            reason: "same organisation, same title, same last date",
+            subject: expect.stringMatching(/^[0-9a-f]{64}$/),
+            triggerKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("makes one group of rows that share a pair, and keeps unrelated ones apart", async () => {
+    await ingest();
+    await ingest({}, SITE_B);
+    await createJob(t.db, typed({ source_url: SITE_C }), NOW);
+    const other = { organization: "Water Board", title: "Pharmacist" };
+    await ingest(other, "https://jobs.example.test/post/90");
+    await ingest(other, "https://other.example.test/post/90");
+    const found = await groups();
+    expect(found.map((g) => g.members.length).sort()).toEqual([2, 3]);
+    expect(found.find((g) => g.members.length === 3)?.pairs).toHaveLength(3);
+  });
+
+  it("looks at pending items and recent jobs only", async () => {
+    await ingest();
+    await ingest({}, SITE_B);
+    const [, second] = await rows();
+    await rejectBacklogItems(t.db, [second?.id ?? ""]);
+    const { jobId } = await createJob(t.db, typed({ source_url: SITE_C }), NOW);
+    await t.db
+      .update(jobPostings)
+      .set({ createdAt: NOW - 121 * DAY })
+      .where(eq(jobPostings.id, jobId));
+    expect(await groups()).toEqual([]);
+  });
+
+  it("keeps a whole group in one call, and keeping it twice is harmless", async () => {
+    await ingest();
+    await ingest({}, SITE_B);
+    await createJob(t.db, typed({ source_url: SITE_C }), NOW);
+    const [group] = await groups();
+    await keepBoth(t.db, group?.pairs ?? []);
+    await keepBoth(t.db, group?.pairs ?? []);
+    expect(await groups()).toEqual([]);
+    expect(await t.db.select().from(reminderDismissals)).toHaveLength(3);
+  });
+
+  it("still pairs a third copy with the two that were kept", async () => {
+    await ingest();
+    await ingest({}, SITE_B);
+    await keepAll();
+    await ingest({}, SITE_C);
+    const [group] = await groups();
+    expect(group?.members).toHaveLength(3);
+    expect(group?.pairs).toHaveLength(2);
+  });
+
+  it("stays kept after one side is accepted, and through the same clip again", async () => {
+    const item = await pending();
+    await ingest({}, SITE_B);
+    await keepAll();
+    await acceptBacklogItem(t.db, item.id, jobInputSchema.parse(candidate), NOW);
+    await ingest();
+    await ingest({}, SITE_B);
+    expect(await groups()).toEqual([]);
+  });
+
+  it("comes back when a pending item's source changes", async () => {
+    await ingest();
+    await ingest({}, SITE_B);
+    await keepAll();
+    await ingest({ description_text: "Now with a syllabus" }, SITE_B);
+    expect(await groups()).toHaveLength(1);
+  });
+
+  it("comes back when a job typed by hand is edited", async () => {
+    await ingest();
+    const { jobId } = await createJob(t.db, typed(), NOW);
+    await keepAll();
+    expect(await groups()).toEqual([]);
+    await updateJob(t.db, jobId, typed({ description_text: "My notes from the notice" }));
+    expect(await groups()).toHaveLength(1);
+  });
+
+  it("comes back when an accepted job gets a corrigendum", async () => {
+    const item = await pending();
+    await ingest({}, SITE_B);
+    await keepAll();
+    await acceptBacklogItem(t.db, item.id, jobInputSchema.parse(candidate), NOW);
+    await ingest({ deadline_on: "2027-03-20" });
+    expect(await groups()).toHaveLength(1);
+  });
+
+  it("does not hide a pair that changed after it was shown", async () => {
+    await ingest();
+    await ingest({}, SITE_B);
+    const [shown] = await groups();
+    await ingest({ description_text: "changed meanwhile" }, SITE_B);
+    await keepBoth(t.db, shown?.pairs ?? []);
+    expect(await groups()).toHaveLength(1);
   });
 });

@@ -108,8 +108,11 @@ export function hashCandidate(c: BacklogCandidate, previous?: string): string {
   return [HASH_VERSION, everything, date, time, vacancies].join(":");
 }
 
+/** The part of a hash that covers everything the source said, the same in every version. */
+export const contentDigest = (hash: string) => hash.split(":")[1] ?? hash;
+
 /** Whether two hashes are of a source saying the same thing, whatever their version. */
-export const sameSource = (a: string, b: string) => a.split(":")[1] === b.split(":")[1];
+export const sameSource = (a: string, b: string) => contentDigest(a) === contentDigest(b);
 
 /**
  * The corrigendum fields the source gives now and had not given before. All it gives, when the old
