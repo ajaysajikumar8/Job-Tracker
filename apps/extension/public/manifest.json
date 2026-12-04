@@ -7,6 +7,14 @@
   "permissions": ["activeTab", "scripting", "storage", "alarms"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "optional_host_permissions": ["https://*.ts.net/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Clip this job"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true

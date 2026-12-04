@@ -7,6 +7,13 @@ export default defineConfig({
   plugins: [react()],
   build: {
     modulePreload: { polyfill: false },
-    rollupOptions: { input: { options: "options.html" } },
+    rollupOptions: {
+      input: { options: "options.html", popup: "popup.html", background: "src/background.ts" },
+      // The manifest names the worker, so its file name must not carry a hash.
+      output: {
+        entryFileNames: (chunk) =>
+          chunk.name === "background" ? "background.js" : "assets/[name]-[hash].js",
+      },
+    },
   },
 });

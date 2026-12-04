@@ -113,3 +113,207 @@ button:disabled {
     transition: none;
   }
 }
+
+select,
+textarea {
+  box-sizing: border-box;
+  border: 1px solid var(--ink3);
+  border-radius: 2px;
+  background: var(--sf);
+  padding: 0 8px;
+  color: var(--ink);
+  font: 14px var(--fm);
+}
+
+textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  font: 13px / 1.45 var(--fb);
+  resize: vertical;
+}
+
+/* The toolbar popup: the same look, tighter. The browser caps its height and scrolls. */
+body.popup {
+  width: 400px;
+}
+
+.popup main {
+  padding: 16px;
+}
+
+.popup h1 {
+  margin: 2px 0 0;
+  font-size: 26px;
+}
+
+.popup h2 {
+  margin: 0;
+  font: 700 18px / 1.2 var(--fd);
+}
+
+.popup form {
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 12px;
+}
+
+.popup label {
+  gap: 4px;
+  font-size: 13px;
+}
+
+.popup input,
+.popup select {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.popup .lead {
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.popup .note {
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.popup a {
+  color: inherit;
+}
+
+[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.row.start {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: stretch;
+  gap: 12px;
+}
+
+.pair label {
+  min-width: 0;
+}
+
+.pair input,
+.pair select {
+  width: 100%;
+}
+
+details {
+  align-self: stretch;
+}
+
+summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.source {
+  align-self: stretch;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink3);
+  font: 11px var(--fm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--bad);
+  font-weight: 400;
+}
+
+button.quiet {
+  flex-shrink: 0;
+  min-height: 30px;
+  border-color: var(--ink3);
+  background: transparent;
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+button.quiet:hover {
+  background: var(--sf2);
+}
+
+.state {
+  font: 11px var(--fm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.state.ok {
+  color: var(--ok);
+}
+
+.state.warn {
+  color: var(--warn);
+}
+
+.state.bad {
+  color: var(--bad);
+}
+
+.state.dot::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.note.warn {
+  background: var(--warnbg);
+  color: var(--warn);
+}
+
+section {
+  margin-top: 20px;
+  border-top: 1px solid var(--ink);
+  padding-top: 12px;
+}
+
+ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+li strong {
+  overflow-wrap: anywhere;
+}
+
+li p {
+  margin: 0;
+  color: var(--ink2);
+}

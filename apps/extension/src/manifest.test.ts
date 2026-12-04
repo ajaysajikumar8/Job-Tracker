@@ -15,4 +15,9 @@ describe("the manifest", () => {
     expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
     expect(manifest).not.toHaveProperty("content_scripts");
   });
+
+  it("has a toolbar popup and a background worker, which the build puts under these names", () => {
+    expect(manifest.action.default_popup).toBe("popup.html");
+    expect(manifest.background).toEqual({ service_worker: "background.js", type: "module" });
+  });
 });
