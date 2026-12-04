@@ -10,7 +10,7 @@ Job Discovery & Application Tracking System: a local-first tracker for governmen
 4. **Code Quality**: Write modular, typed, and well-documented code. We are building a scalable system brick by brick.
 
 ## Frontend Design Rules (Avoid Generic AI-Looking UI)
-These apply to any UI work in the Next.js app or the Plasmo extension.
+These apply to any UI work in the Next.js app or the browser extension.
 
 ### Aesthetic Direction
 - Before writing UI code, pick one clear aesthetic direction (e.g., editorial, brutalist, retro-technical, soft organic, industrial). State it in one sentence, then apply it consistently.

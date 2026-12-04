@@ -12,6 +12,10 @@ Amended (2026-12-01): the LinkedIn referral bridge is dropped; the clipper is un
 
 Amended (2026-12-02): clips go through `ingestToBacklog`; idempotency needs no `clip_id` column; permissions (third amendment at the end).
 
+Amended (2026-12-02, built): a clip brings back a rejected item; how the endpoint is gated (fourth amendment).
+
+Amended (2026-12-03): built with plain Vite instead of Plasmo; send path, extraction and Firefox (fifth amendment at the end).
+
 ## Context
 
 The extension has two jobs:
@@ -129,4 +133,33 @@ Decided 2026-12-02 in `docs/PHASE-2-PLAN.md` (P2-M5, P2-M6); to be built there, 
 - **A clip of a rejected item restores it** (`restored`), replacing "or `ignored` after a reject" in the amendment above: clipping is an explicit "I want this". Scrapers still leave a rejected item rejected. Consequence: a clip waiting in the outbox brings the item back if the user rejected it meanwhile.
 - **Gate.** `POST /api/clips` needs the extension's origin and the pairing token. The Chrome id is fixed by the public key in `packages/shared/src/extension.ts`, which goes into the manifest as `key`. Any `moz-extension://` origin is accepted, so on Firefox the token is the only gate. There is no `sec-fetch-site` check. The token is compared as SHA-256 digests in constant time, and the body is cut off at 256 KB while it is read.
 - **`GET /api/health`** answers `{ ok: true }` to any caller; only the extension's origin gets a CORS header.
+
+## Amendment (2026-12-03): plain Vite instead of Plasmo
+
+Accepted by the user on 2026-12-03, with Firefox as a trial only and fonts from the `@fontsource` packages.
+
+**Problem.** The "Framework: Plasmo" section no longer holds. Plasmo's last release and last commit on its main branch are 0.90.5 of 2025-05-17, and an issue asking whether it is still maintained has been open since 2026-02-07. It builds with Parcel 2.9.3 and pins its own TypeScript. Installed in a scratch folder it brought 520 packages, and pnpm 10 blocked 6 install scripts, 4 of them outside this repository's allow-list.
+
+**Decision.**
+- **No extension framework.** A hand-written `manifest.json` (Manifest V3), built with Vite. Vite is already in the lockfile through Vitest. The extension is one popup, one options page, one background worker and one injected script.
+- **New dependencies:** `vite` (made direct), `@vitejs/plugin-react`, `@types/chrome`, `happy-dom`, and the three `@fontsource` font packages.
+- **Fallback: WXT** (0.21.5, active). In the same experiment it did out of the box three things plain Vite needs a workaround for: reading the TS-source `@jat/shared` in its config, returning a value from an injected script, and generating the Firefox manifest. It adds about 110 packages and is still 0.x. Both use Vite and plain TypeScript entry files, so moving later is cheap.
+- **Rejected:** *CRXJS* (a Vite plugin centred on Chrome; Firefox undocumented). *Plasmo* (above).
+
+**Design.**
+- **Only the background worker sends.** The popup closes when it loses focus, so it puts the clip in the outbox, messages the worker and shows the result from storage changes. It saves the draft on every change.
+- **Outbox entry:** `clip_id`, payload, state (`pending`, `sending`, `attention`), attempts, next try, last error. A confirmed clip is sent at once; `chrome.alarms` only drives backoff (30 seconds doubling to 30 minutes). An entry left in `sending` by a stopped worker goes back to `pending`. Delivered entries are removed. `unchanged` on a second or later attempt means "delivered", not "already in your tracker".
+- **Retries.** Unreachable and 5xx are retried. 401, 403, 413 and 422 need the user. A demo's 403 ("Not available in the demo.") gets its own message, not the origin message.
+- **Connection test without a new endpoint:** `POST /api/clips` with `{}`. The server checks origin, then token, then body, so 422 means paired, 401 a wrong code and 403 a wrong origin, and nothing is stored. A server test pins that order. `/api/health` stays the status dot.
+- **Token** in `storage.local`, never `sync`. The injected script never touches storage.
+- **Extraction** is a self-contained script without Zod (Zod made it about 85 KB in the experiment, against under 1 KB). It is injected with `executeScript({ files })` and then called with `executeScript({ func })`, because a built bundle's own value is not returned. Fields are cut to the shared limits, which `@jat/shared/clip` exports as constants.
+- **Restricted pages** (browser pages, the web store, the PDF viewer): if injection fails, clip `tab.url` and `tab.title`. A job form embedded from another site is not readable; the popup suggests opening it in its own tab.
+- **`@jat/shared` stays out of the Vite config** (loading TypeScript source there needs an option Vite is removing). A test asserts the manifest `key` equals `EXTENSION_PUBLIC_KEY`.
+- **Styles.** `globals.css` cannot be imported (Tailwind and `next/font`), so the raw design tokens move to a plain CSS file both apps import, and the extension declares its own fonts.
+
+**Firefox.** MDN says `background.service_worker` is not supported, so the manifest declares both `scripts` and `service_worker`; it needs a fixed `gecko.id` and `data_collection_permissions`; host patterns carry no port. Since Firefox 127 host access is granted at install and can be revoked (replacing "must be granted by the user" above). An unpacked add-on lasts only until Firefox restarts; keeping it needs Mozilla's unlisted signing or a developer edition. Open: Firefox sent `Origin: null` for such requests in 2021 (bug 1685570, fixed in Firefox 87/88). What current builds send is untested, and the server refuses a null origin.
+
+**Consequences.**
+- **Positive:** few new packages, no framework conventions, nothing abandoned underneath.
+- **Negative:** no hot reload of the extension and no generated manifests; both are written by hand.
 

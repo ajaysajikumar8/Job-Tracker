@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Job Tracker Clipper",
+  "version": "0.1.0",
+  "description": "Clip a job posting into your own tracker.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1ArDZlVptqNCz2ip0YZNniXSOdoT0V5LXIJABT1u+fQAhVKdx4KnhOo4rwdkK4hMyFJ9wOppUesfJ6SgaN9Bjvh7+JI4YaQVjaZUssgaasrwINBw8dUaHuGes8AkpDH7EJbQX6HBJ8VMH/CD1E6c96oS5rpAzmRU/ZESd/OBUPgiNqgbje0OmZVzGjKfhULDQTvqVcjP4JkJcNx1t8Bgk3pa9febSU0HfgodlDdcJq5qVKp/EyxBij433cdljs43WwTQIQ0AAya2PfLOHOsAIWIdpNepr0Df3XkcTOFT7KfTLXCYKuvHGjAJPAsVK80/wJZOrztIb3+vTuD9d+ZSRQIDAQAB",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*.ts.net/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Clip this job"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
+}

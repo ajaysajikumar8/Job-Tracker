@@ -95,5 +95,5 @@ These cost almost nothing now and avoid a rewrite in stage 3:
 Resolve in a short spike before building stage 2:
 
 1. Does `tailscale serve` preserve the `Host` header, and what does Next.js 16 do with `X-Forwarded-Host` for the Server Actions origin check? `serverActions.allowedOrigins` may be needed.
-2. Does the Plasmo extension's optional host permission work cleanly for a user-specific `ts.net` domain on Chrome and Firefox?
+2. Does the Plasmo extension's optional host permission work cleanly for a user-specific `ts.net` domain on Chrome and Firefox? *(2026-12-03: "Plasmo" is now a plain Vite build, ADR 0007; the question stands.)*
 3. Which backup retention count and schedule feel right in practice (weekly and 8 are starting values).

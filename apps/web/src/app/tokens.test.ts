@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
-const css = readFileSync(join(import.meta.dirname, "globals.css"), "utf8");
+const css = readFileSync(createRequire(import.meta.url).resolve("@jat/shared/tokens.css"), "utf8");
 
 function block(selector: string): Record<string, string> {
   const match = css.match(new RegExp(`^${selector.replace(".", "\\.")} \\{([^}]*)\\}`, "m"));
-  if (!match?.[1]) throw new Error(`${selector} block not found in globals.css`);
+  if (!match?.[1]) throw new Error(`${selector} block not found in tokens.css`);
   return Object.fromEntries(
     [...match[1].matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]),
   );
