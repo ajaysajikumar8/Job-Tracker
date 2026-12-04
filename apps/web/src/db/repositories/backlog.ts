@@ -1,6 +1,12 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { TrackedField } from "../../jobs/fields";
-import { hashCandidate, normalizeSourceUrl, trimCandidate } from "../../jobs/intake";
+import {
+  hashCandidate,
+  movedFields,
+  normalizeSourceUrl,
+  sameSource,
+  trimCandidate,
+} from "../../jobs/intake";
 import { backlogItems, jobPostings } from "../schema";
 import {
   type BacklogCandidate,
@@ -50,14 +56,40 @@ function currentData(job: typeof jobPostings.$inferSelect) {
   };
 }
 
-const CORRIGENDUM_FIELDS = ["deadline_on", "deadline_time", "vacancies"] as const;
-
-function pickCorrigendum(candidate: BacklogCandidate) {
-  return Object.fromEntries(
-    CORRIGENDUM_FIELDS.flatMap((field) =>
-      candidate[field] === undefined ? [] : [[field, candidate[field]]],
-    ),
+/**
+ * What a changed source may overwrite on a tracked job (D2): the dates and vacancy count it changed
+ * itself, so the user's corrections to the others survive.
+ */
+function pickCorrigendum(candidate: BacklogCandidate, hash: string, deadlineOn: string | null) {
+  const picked: Record<string, unknown> = Object.fromEntries(
+    movedFields(candidate, hash).map((field) => [field, candidate[field]]),
   );
+  // A new last date never keeps the old date's closing time, and a time needs a date.
+  if (picked.deadline_on !== undefined && picked.deadline_on !== deadlineOn) {
+    picked.deadline_time = candidate.deadline_time;
+  }
+  if (!(picked.deadline_on ?? deadlineOn)) delete picked.deadline_time;
+  return picked;
+}
+
+/**
+ * The posting at this address, however its stored link is written; one that came from a source wins
+ * over one typed by hand. Reads every posting's link, which is fine for one person's tracker.
+ */
+async function findPosting(db: Executor, sourceUrl: string) {
+  const links = await db
+    .select({
+      id: jobPostings.id,
+      sourceUrl: jobPostings.sourceUrl,
+      contentHash: jobPostings.contentHash,
+    })
+    .from(jobPostings)
+    .where(isNotNull(jobPostings.sourceUrl));
+  const matches = links.filter((link) => normalizeSourceUrl(link.sourceUrl ?? "") === sourceUrl);
+  const match = matches.find((link) => link.contentHash !== null) ?? matches[0];
+  if (!match) return undefined;
+  const [posting] = await db.select().from(jobPostings).where(eq(jobPostings.id, match.id));
+  return posting;
 }
 
 export async function ingestToBacklog(
@@ -66,7 +98,8 @@ export async function ingestToBacklog(
   now = Date.now(),
 ): Promise<IngestResult> {
   const sourceUrl = normalizeSourceUrl(input.sourceUrl);
-  if (!sourceUrl) return { status: "invalid", reason: "The address is not a web page." };
+  if (!sourceUrl)
+    return { status: "invalid", reason: "The address is not a web page, or is too long." };
   const parsed = backlogCandidateSchema.safeParse(trimCandidate(input.candidate));
   if (!parsed.success) return { status: "invalid", reason: "The job details are not valid." };
   const candidate: BacklogCandidate = parsed.data;
@@ -77,28 +110,27 @@ export async function ingestToBacklog(
 
   return db.transaction(async (tx): Promise<IngestResult> => {
     // A notification already in the tracker. A posting entered by hand has no hash and is left alone.
-    const [posting] = await tx
-      .select()
-      .from(jobPostings)
-      .where(inArray(jobPostings.sourceUrl, [sourceUrl, input.sourceUrl.trim()]));
+    const posting = await findPosting(tx, sourceUrl);
     if (posting) {
       if (posting.contentHash === null) {
         return { status: "ignored", reason: "already_tracked", id: posting.id };
       }
-      if (posting.contentHash === contentHash) {
+      if (sameSource(posting.contentHash, contentHash)) {
         return { status: "unchanged", target: "posting", id: posting.id };
       }
-      // A corrigendum moves dates and vacancy counts only; anything else the user may have corrected.
       const merged = jobInputSchema.safeParse({
         ...currentData(posting),
-        ...pickCorrigendum(candidate),
+        ...pickCorrigendum(candidate, posting.contentHash, posting.deadlineOn),
       });
       if (!merged.success) return { status: "invalid", reason: "The update is not valid." };
       const result = await updateJob(tx, posting.id, merged.data, now);
       if (!result.ok) return { status: "invalid", reason: "The posting cannot be updated." };
       await tx
         .update(jobPostings)
-        .set({ contentHash, updatedAt: sql`${jobPostings.updatedAt}` })
+        .set({
+          contentHash: hashCandidate(candidate, posting.contentHash),
+          updatedAt: sql`${jobPostings.updatedAt}`,
+        })
         .where(eq(jobPostings.id, posting.id));
       return { status: "updated", target: "posting", id: posting.id, changed: result.changed };
     }
@@ -132,12 +164,12 @@ export async function ingestToBacklog(
         .where(eq(backlogItems.id, item.id));
       return { status: "restored", id: item.id };
     }
-    if (item.contentHash === contentHash) {
+    if (sameSource(item.contentHash, contentHash)) {
       return { status: "unchanged", target: "backlog", id: item.id };
     }
     await tx
       .update(backlogItems)
-      .set({ contentHash, candidate, updatedAt: now })
+      .set({ contentHash: hashCandidate(candidate, item.contentHash), candidate, updatedAt: now })
       .where(and(eq(backlogItems.id, item.id), eq(backlogItems.status, "pending")));
     return { status: "updated", target: "backlog", id: item.id };
   });
@@ -168,10 +200,7 @@ export async function acceptBacklogItem(
       .from(backlogItems)
       .where(and(eq(backlogItems.id, id), eq(backlogItems.status, "pending")));
     if (!item) return { ok: false, reason: "not_found" };
-    const [existing] = await tx
-      .select({ id: jobPostings.id })
-      .from(jobPostings)
-      .where(eq(jobPostings.sourceUrl, item.sourceUrl));
+    const existing = await findPosting(tx, item.sourceUrl);
     if (existing) return { ok: false, reason: "already_tracked", jobId: existing.id };
     const created = await createJob(tx, { ...data, source_url: item.sourceUrl }, now, {
       sourceType: item.sourceType,
