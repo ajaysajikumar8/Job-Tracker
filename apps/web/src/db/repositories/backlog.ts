@@ -1,13 +1,16 @@
-import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, count, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { type DuplicatePair, findDuplicatePairs, type MatchRow } from "../../dedupe/match";
 import type { TrackedField } from "../../jobs/fields";
 import {
+  contentDigest,
   hashCandidate,
   movedFields,
   normalizeSourceUrl,
   sameSource,
   trimCandidate,
 } from "../../jobs/intake";
-import { backlogItems, jobPostings } from "../schema";
+import { backlogItems, jobPostings, reminderDismissals } from "../schema";
 import {
   type BacklogCandidate,
   backlogCandidateSchema,
@@ -354,4 +357,162 @@ export async function getBacklogItem(
     sourceUrl: item.sourceUrl,
     candidate: readCandidate(item.candidate),
   };
+}
+
+// Likely duplicates (P2-M2): worked out when asked, from pending items and recent jobs. Only "keep
+// both" is stored, as a dismissal (decision D5).
+
+const KEPT_BOTH = "duplicate_pair";
+/** Older jobs belong to earlier recruitment cycles. */
+const RECENT_JOBS_MS = 120 * 86_400_000;
+
+/** What "keep both" remembers: which two rows, and what each of them said at the time. */
+export type KeptPair = { subject: string; triggerKey: string };
+
+export type DuplicateGroup = {
+  members: MatchRow[];
+  pairs: (DuplicatePair & KeptPair)[];
+};
+
+const sha256 = (values: string[]) =>
+  createHash("sha256").update(JSON.stringify(values)).digest("hex");
+
+/** A job typed by hand has no source hash, so one is made from what it says now. */
+function postingHash(job: typeof jobPostings.$inferSelect) {
+  const {
+    source_url: _url,
+    criteria_note: _note,
+    keep_criteria: _keep,
+    ...said
+  } = currentData(job);
+  return job.contentHash ?? hashCandidate(said);
+}
+
+/**
+ * The key of each pair. Both parts are digests: addresses and hashes are too long to store as they
+ * are. A row is known by its address, which Accept carries over to the job.
+ */
+async function keyPairs(
+  db: Executor,
+  pairs: DuplicatePair[],
+  rows: Map<string, MatchRow>,
+  itemHashes: Map<string, string>,
+) {
+  const jobIds = pairs.map((pair) => pair.b).filter((id) => rows.get(id)?.kind === "posting");
+  const jobs = jobIds.length
+    ? await db.select().from(jobPostings).where(inArray(jobPostings.id, jobIds))
+    : [];
+  const hashes = new Map([
+    ...itemHashes,
+    ...jobs.map((job) => [job.id, postingHash(job)] as const),
+  ]);
+  const side = (id: string) => {
+    const { kind, sourceUrl } = rows.get(id) as MatchRow;
+    const address =
+      kind === "backlog" ? sourceUrl : sourceUrl === null ? null : normalizeSourceUrl(sourceUrl);
+    return [address ?? `job:${id}`, contentDigest(hashes.get(id) as string)] as const;
+  };
+  return pairs.map((pair) => {
+    const sides = [side(pair.a), side(pair.b)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return {
+      ...pair,
+      subject: sha256(sides.map(([address]) => address)),
+      triggerKey: sha256(sides.map(([, digest]) => digest)),
+    };
+  });
+}
+
+/** Pairs that share a row make one group, in the order of the rows. */
+function group(rows: MatchRow[], pairs: DuplicateGroup["pairs"]): DuplicateGroup[] {
+  const parent = new Map<string, string>();
+  const root = (id: string): string => {
+    const next = parent.get(id);
+    return next === undefined ? id : root(next);
+  };
+  for (const { a, b } of pairs) {
+    const [first, second] = [root(a), root(b)];
+    if (first !== second) parent.set(second, first);
+  }
+  const paired = new Set(pairs.flatMap(({ a, b }) => [a, b]));
+  const groups = new Map<string, DuplicateGroup>();
+  for (const row of rows) {
+    if (!paired.has(row.id)) continue;
+    const found = groups.get(root(row.id));
+    if (found) found.members.push(row);
+    else groups.set(root(row.id), { members: [row], pairs: [] });
+  }
+  for (const pair of pairs) groups.get(root(pair.a))?.pairs.push(pair);
+  return [...groups.values()];
+}
+
+/**
+ * Groups of rows that look like one opening, each with at least one pending item, leaving out the
+ * pairs the user chose to keep. Newest item first.
+ */
+export async function findDuplicateGroups(
+  db: Executor,
+  now = Date.now(),
+): Promise<DuplicateGroup[]> {
+  const items = await db
+    .select()
+    .from(backlogItems)
+    .where(eq(backlogItems.status, "pending"))
+    .orderBy(desc(backlogItems.createdAt), desc(backlogItems.id));
+  if (items.length === 0) return [];
+  const jobs = await db
+    .select({
+      id: jobPostings.id,
+      organization: jobPostings.organization,
+      title: jobPostings.title,
+      deadlineOn: jobPostings.deadlineOn,
+      sourceUrl: jobPostings.sourceUrl,
+    })
+    .from(jobPostings)
+    .where(gte(jobPostings.createdAt, now - RECENT_JOBS_MS))
+    .orderBy(desc(jobPostings.createdAt), desc(jobPostings.id));
+  const rows: MatchRow[] = [
+    ...items.map((item) => {
+      const candidate = readCandidate(item.candidate);
+      return {
+        id: item.id,
+        kind: "backlog" as const,
+        organization: candidate.organization ?? null,
+        title: candidate.title ?? null,
+        deadlineOn: candidate.deadline_on ?? null,
+        sourceUrl: item.sourceUrl,
+      };
+    }),
+    ...jobs.map((job) => ({ ...job, kind: "posting" as const })),
+  ];
+  const found = findDuplicatePairs(rows);
+  if (found.length === 0) return [];
+  const keyed = await keyPairs(
+    db,
+    found,
+    new Map(rows.map((row) => [row.id, row])),
+    new Map(items.map((item) => [item.id, item.contentHash])),
+  );
+  const kept = await db
+    .select({ subject: reminderDismissals.subject, triggerKey: reminderDismissals.triggerKey })
+    .from(reminderDismissals)
+    .where(eq(reminderDismissals.type, KEPT_BOTH));
+  const hidden = new Set(kept.map((k) => `${k.subject}:${k.triggerKey}`));
+  return group(
+    rows,
+    keyed.filter((pair) => !hidden.has(`${pair.subject}:${pair.triggerKey}`)),
+  );
+}
+
+/**
+ * "Keep both" for one pair or a whole group: all or none. The keys are the ones the user was shown,
+ * so a pair that has changed since comes back.
+ */
+export async function keepBoth(db: Executor, pairs: KeptPair[]): Promise<void> {
+  if (pairs.length === 0) return;
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(reminderDismissals)
+      .values(pairs.map(({ subject, triggerKey }) => ({ type: KEPT_BOTH, subject, triggerKey })))
+      .onConflictDoNothing();
+  });
 }
