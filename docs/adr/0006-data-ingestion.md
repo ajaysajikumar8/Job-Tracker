@@ -8,6 +8,8 @@ Accepted. Replaces the original ADR 0002 (Three-Tier Model with community-reques
 
 Amended (2026-12-01): the Backlog is a table, not a stage (amendment at the end).
 
+Amended (2026-12-04): how addresses are matched and corrigenda applied (last amendment).
+
 ## Context
 
 Jobs reach the tracker in three ways. Under ADR 0002 there is no shared platform, so "community-requested sources shared across all users" no longer applies: each installation scrapes only for its own user.
@@ -65,3 +67,13 @@ Scraped and clipped jobs enter the `BACKLOG` stage first and are triaged by the 
 - **A corrigendum overlays every field the source gave.** That can undo a user's own correction. Decided 2026-12-02 (`docs/PHASE-2-PLAN.md`, D2; to be built in slice 1e): apply only `deadline_on`, `deadline_time` and `vacancies` and show other changes as "the source says X now". Until built, treat the current behaviour as a known gap.
 - **Python scrapers cannot call `ingestToBacklog`** (a TypeScript function). Decided 2026-12-02 (D1): the Node worker runs Python as a child process and calls `ingestToBacklog` with the validated output, so there is one normaliser, one hasher and one writer.
 - **Duplicate matching** is the non-AI matcher of P2-M2; no embedding matcher is planned (decision D6).
+
+## Amendment (2026-12-04): matching addresses and applying corrigenda
+
+Found by a code review of Phase 2. This refines the 2026-12-01 and 2026-12-02 amendments.
+
+- **Route fragments are kept.** A fragment starting `#/` or `#!` names a page on a single-page site, so it stays in the address (without a trailing slash). Any other fragment is still dropped. A site that routes on another fragment form (`#job=12`) is still read as one page.
+- **The query is not re-encoded.** Tracking parameters are removed and the rest sorted as written, because the stored address is also the link the app opens. The 2000-character limit applies to the encoded result too.
+- **Only what the source changed is applied.** The content hash is now `v2:<everything>:<date>:<time>:<vacancies>`, so a corrigendum applies `deadline_on`, `deadline_time` or `vacancies` only when the source gives a value it had not given before. The user's corrections to the others survive. A field the source leaves out is remembered. No schema change; a `v1` hash has no short digests, so its first changed clip applies all three, as before.
+- **A new last date does not keep the old closing time.** It takes the source's time, or none.
+- **A posting is found by its normalised link**, both on ingest and on Accept, so a job typed by hand with another form of the address counts as already tracked. This reads every posting's link, which is fine for one user; frequent scraper runs over a large tracker would need a stored normalised address.
