@@ -6,7 +6,8 @@
   "exports": {
     "./clip": "./src/clip.ts",
     "./tokens.css": "./src/tokens.css",
-    "./extension": "./src/extension.ts"
+    "./extension": "./src/extension.ts",
+    "./limits": "./src/limits.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
