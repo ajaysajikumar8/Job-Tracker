@@ -24,10 +24,11 @@ const outbox = createOutbox({
   },
 });
 
-const started = outbox.start().catch(console.error);
+// Not awaited by the handlers: the outbox recovers before any change of theirs, and a new clip must be
+// stored without waiting for the ones already due to be sent.
+outbox.start().catch(console.error);
 
 async function handle(request: Request): Promise<Reply> {
-  await started;
   if (request.type === "clip") return { ok: true, sent: await outbox.submit(request.payload) };
   if (request.type === "retry") return { ok: true, sent: await outbox.retry(request.id) };
   await outbox.discard(request.id);
