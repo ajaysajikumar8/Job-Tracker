@@ -23,7 +23,7 @@ import { changeStage, recordFollowUp, setRecruiter } from "../src/db/repositorie
 import { createJob, repostJob } from "../src/db/repositories/jobs";
 import { saveProfile } from "../src/db/repositories/profile";
 import { setFollowUpThresholds } from "../src/db/repositories/settings";
-import { files, profile, refCategories, reminderDismissals } from "../src/db/schema";
+import { backlogItems, files, profile, refCategories, reminderDismissals } from "../src/db/schema";
 import { seedLookups } from "../src/db/seed/seed";
 import { createTestDb } from "../src/db/testing";
 import {
@@ -127,6 +127,21 @@ async function sample() {
     kind: "reservation",
     isCustom: true,
   });
+  await db.insert(backlogItems).values([
+    {
+      sourceType: "CLIPPER",
+      sourceUrl: "https://fixture.example/jobs/pending",
+      contentHash: "fixture-pending",
+      candidate: { organization: "Fixture Clipped Org", title: "Fixture Analyst" },
+    },
+    {
+      sourceType: "SCRAPER",
+      sourceUrl: "https://fixture.example/jobs/rejected",
+      contentHash: "fixture-rejected",
+      status: "rejected",
+      candidate: null,
+    },
+  ]);
   await setFollowUpThresholds(db, { applied_days: 9, assessment_days: 4, cold_days: 50 });
 
   const { bytes } = await createBackup({

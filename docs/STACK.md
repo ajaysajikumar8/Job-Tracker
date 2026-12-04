@@ -1,7 +1,7 @@
 # Tech Stack Reference
 
 > Current tools only, each with a one-line reason. The reasoning behind each decision is in the linked ADR.
-> Last updated: 2026-11-30
+> Last updated: 2026-12-02
 
 ---
 
@@ -20,9 +20,10 @@
                 │       tables · JSON columns · vectors · `tasks` queue    │
                 │            ▲                     ▲                       │
                 │            │                     │                       │
-                │     worker.ts (Node)       services/ingest (Python)      │
-                │     AI tasks · cron        scrapers · PDF tables         │
-                │            │               [Phase 2]                     │
+                │     worker.ts (Node) ── runs ──▶ services/ingest (Python) │
+                │     AI tasks · cron        scrapers (Phase 2) · PDF      │
+                │            │               tables (Phase 3); a child     │
+                │            │               process, never opens the DB   │
                 │            ▼                                             │
                 │     Ollama (optional) ── or ── BYOK cloud endpoint       │
                 └──────────────────────────────────────────────────────────┘
@@ -41,7 +42,7 @@
 | **Zod** | One schema validates forms, Server Action input, extension payloads and LLM output. |
 | **pnpm workspaces + catalogs** | `apps/*` and `packages/*` in one repo, with one lockfile and aligned versions. |
 | **tsx** | Runs the `worker.ts` background process. |
-| **node-cron** | Recurring schedules (deadline reminders, daily scrapes) inside the worker. |
+| **node-cron** | Recurring schedules inside the worker (today only an empty daily hook; reminders are derived when a page loads; scrapes will be caught up at start and hourly, see `docs/PHASE-2-PLAN.md`). |
 
 ## 2. UI: Phase 1
 
@@ -91,12 +92,12 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | Tool | Why |
 |:---|:---|
 | **Python + uv** (`services/ingest`) | Python's PDF-table and scraping tools are the strongest available. |
-| **FastAPI or a plain worker** | Decided in Phase 2: FastAPI only if Next.js needs synchronous calls. |
+| **Python as a child process of the Node worker** | Decided for Phase 2 (D1, 2026-12-02): no FastAPI, no second HTTP server, and Python never opens the database. |
 | **pdfplumber** (camelot fallback) | Vacancy, eligibility and date tables from government PDFs. |
 | **httpx + BeautifulSoup4** | Static HTML scraping for curated adapters. |
 | **Playwright (Python)** | Only for sources that render with JavaScript. |
 | **Pydantic v2** | Python-side schemas; OpenAPI generates TS types if FastAPI is used. |
-| **Plasmo** (`apps/extension`) | MV3 Web Clipper + LinkedIn referral bridge, Chrome and Firefox. |
+| **Plasmo** (`apps/extension`) | MV3 universal Web Clipper, Chrome and Firefox (the LinkedIn referral bridge was dropped, ADR 0007 amendment 2026-12-01). |
 | **`packages/shared`** | Clip payload schema and enums shared by the web app and the extension. |
 
 ## 6. Quality, CI and Distribution
@@ -119,7 +120,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 ```
 apps/web/            Next.js app + worker.ts, scripts/ (launcher, bootstrap, demo data), e2e/   Phase 1
 apps/extension/      Plasmo extension                 Phase 2
-packages/shared/     Zod schemas, enums, types        Phase 2 (created when a 2nd consumer exists)
+packages/shared/     Zod schemas, enums, types        Phase 2 (clip contract, extension identity)
 services/ingest/     Python ingestion (uv)            Phase 2, outside the pnpm workspace
 docs/                PRD support, ADRs, STACK, DESIGN
 data/                Local DB, backups, restore staging (git-ignored)
@@ -155,10 +156,11 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | [0001](adr/0001-record-architecture-decisions.md) | Use ADRs for architectural decisions |
 | [0002](adr/0002-product-direction.md) | Local-first personal tool; read-only demo on invented sample data with no live AI; distributed via GitHub |
 | [0003](adr/0003-application-architecture.md) | Single Next.js app + worker in a pnpm workspace; Python deferred to Phase 2 |
-| [0004](adr/0004-data-storage.md) | SQLite (libSQL) + Drizzle; files as BLOBs in the encrypted DB; auto-migration at start-up; single-user schema |
+| [0004](adr/0004-data-storage.md) | SQLite (libSQL) + Drizzle; files as BLOBs in the encrypted DB; auto-migration at start-up; single-user schema; the Backlog is the `backlog_items` table |
 | [0005](adr/0005-ai-strategy.md) | Optional AI: `none` / `ollama` / `byok`, fallback chains, PII guard, pinned embeddings; configured in Settings only |
-| [0006](adr/0006-data-ingestion.md) | Manual entry → curated scrapers → Web Clipper, all via the Backlog |
-| [0007](adr/0007-browser-extension.md) | Plasmo extension with pairing token and LinkedIn rate limits |
+| [0006](adr/0006-data-ingestion.md) | Manual entry → curated scrapers → Web Clipper; scraped and clipped jobs go through one function, `ingestToBacklog`, into the `backlog_items` table |
+| [0007](adr/0007-browser-extension.md) | Plasmo universal clipper with pairing token and offline outbox (referral bridge dropped) |
 | [0008](adr/0008-backup-and-restore.md) | Encrypted, versioned ZIP backup keyed by the recovery key; stage the restore, swap the database in bootstrap |
 | [0009](adr/0009-recovery-key-storage.md) | Recovery key lives in the `RECOVERY_KEY` env var (root `.env.local`); app never writes env files; `pnpm keygen`; rotation via backup + restore |
 | [0010](adr/0010-eligibility-rule-model.md) | Age limits typed per job (highest matching row wins); seeded lookup lists keyed by stable text keys; pure eligibility engine with its own plain-date helpers |
+| [0011](adr/0011-phone-access-and-crash-recovery.md) | Scheduled encrypted backups to a synced folder; phone reaches the laptop over Tailscale (passcode mandatory, never public); VPS deferred |

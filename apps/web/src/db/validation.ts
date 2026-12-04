@@ -1,9 +1,16 @@
+import {
+  type BacklogCandidate,
+  backlogCandidateSchema,
+  dateOnly,
+  timeOfDay,
+} from "@jat/shared/clip";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import { STAGE_LINE } from "../jobs/lifecycle";
 import { REMINDER_TYPES } from "../jobs/reminders";
 import {
   applications,
+  backlogItems,
   ELIGIBILITY_OVERRIDES,
   ELIGIBILITY_STATUSES,
   files,
@@ -27,10 +34,6 @@ import {
 // validation (ADR 0008) import from here. Entity schemas come from the Drizzle tables, so a column
 // cannot drift from its schema. Only the JSON columns and a few formats are written by hand.
 
-/** A calendar date, `YYYY-MM-DD` (ADR 0004 amendment, 2026-11-16). */
-export const dateOnly = z.iso.date();
-/** `HH:mm`, local time. */
-export const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 /** A lookup key such as `cat:obc` or `custom:<uuid>` (ADR 0010). */
 const lookupKey = z.string().min(1);
 const years = z.number().int().nonnegative();
@@ -286,6 +289,12 @@ export const followUpInputSchema = z.strictObject({
 export type FollowUpInput = z.input<typeof followUpInputSchema>;
 export type FollowUpData = z.output<typeof followUpInputSchema>;
 
+/** `settings` key `clip_token_hash`: the browser clipper's pairing token, hashed (ADR 0007). */
+export const clipTokenSchema = z.strictObject({
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+  createdAt: z.number(),
+});
+
 /** `settings` key `last_restore`: set by a restore, so the dashboard can say it happened. Install-specific, never backed up. */
 export const lastRestoreSchema = z.strictObject({
   at: z.number().int(),
@@ -329,6 +338,8 @@ export type ReminderDismissalInput = z.infer<typeof reminderDismissalInputSchema
 
 /** `job_postings.other_dates`, for example an exam date. */
 export const otherDatesSchema = z.array(z.strictObject({ label: z.string().min(1), on: dateOnly }));
+
+export { type BacklogCandidate, backlogCandidateSchema, dateOnly, timeOfDay };
 
 /** `job_postings.extracted_skills`. */
 export const skillsSchema = z.array(z.string().min(1));
@@ -382,6 +393,7 @@ const jobPostingColumns = nullableColumns({
   extractedSkills: skillsSchema,
   embedding: embeddingSchema,
 });
+const backlogItemColumns = nullableColumns({ candidate: backlogCandidateSchema });
 const applicationColumns = nullableColumns({
   nextActionDue: dateOnly,
   eligibilityResult: eligibilityResultSchema,
@@ -396,6 +408,10 @@ export const schemas = {
   jobPostings: {
     select: createSelectSchema(jobPostings, jobPostingColumns.select),
     insert: createInsertSchema(jobPostings, jobPostingColumns.insert),
+  },
+  backlogItems: {
+    select: createSelectSchema(backlogItems, backlogItemColumns.select),
+    insert: createInsertSchema(backlogItems, backlogItemColumns.insert),
   },
   jobPostingHistory: {
     select: createSelectSchema(jobPostingHistory),

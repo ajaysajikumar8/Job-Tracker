@@ -1,8 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { zipSync } from "fflate";
 import { deriveBackupKey, encryptPayload } from "./crypto";
 import type { Manifest } from "./manifest";
 import { openBackup } from "./read";
+import { readSchemaVersion } from "./schema-version";
+
+/** The schema version of this build, so a test never hardcodes one that the next migration makes stale. */
+export const CURRENT_SCHEMA_VERSION = readSchemaVersion(
+  fileURLToPath(new URL("../../drizzle", import.meta.url)),
+);
 
 export type BackupDraft = {
   tables: Record<string, Record<string, unknown>[]>;

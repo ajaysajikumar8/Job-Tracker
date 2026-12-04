@@ -158,7 +158,7 @@ export function restoreReminder(
     jobId: null,
     href: "/settings",
     actionLabel: "Open Settings",
-    message: `Your data was restored from a backup made on ${made}.${saved}${key}`,
+    message: `Your data was restored from a backup made on ${made}.${saved}${key} If you use the browser clipper, pair it again in Settings.`,
     severity: "warn",
   };
 }

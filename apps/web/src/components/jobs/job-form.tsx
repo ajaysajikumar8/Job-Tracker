@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, type FieldPath, useForm } from "react-hook-form";
+import { acceptItemAction } from "../../app/(app)/backlog/actions";
 import { saveJobAction } from "../../app/(app)/jobs/actions";
 import type { Lookups } from "../../db/repositories/lookups";
 import { type JobData, type JobInput, jobInputSchema } from "../../db/validation";
@@ -21,6 +22,8 @@ type Props = {
   sector: "GOVERNMENT" | "PRIVATE";
   /** Set when editing. */
   jobId?: string;
+  /** Set when the form turns a Backlog item into a job: saving accepts that item. */
+  backlogItemId?: string;
   initial?: {
     values: JobInput;
     criteria: EligibilityCriteria | null;
@@ -41,7 +44,15 @@ const WORK_MODELS = [
 
 const optionalNumber = (value: string) => (value === "" ? undefined : Number(value));
 
-export function JobForm({ sector, jobId, initial, lookups, organizations, profile }: Props) {
+export function JobForm({
+  sector,
+  jobId,
+  backlogItemId,
+  initial,
+  lookups,
+  organizations,
+  profile,
+}: Props) {
   const router = useRouter();
   const toast = useToast();
   const government = sector === "GOVERNMENT";
@@ -77,7 +88,14 @@ export function JobForm({ sector, jobId, initial, lookups, organizations, profil
         if (hasCriteria(result.criteria)) criteria = { eligibility_criteria: result.criteria };
       }
     }
-    const saved = await saveJobAction(jobId ?? null, { ...values, ...criteria });
+    const input = { ...values, ...criteria };
+    let saved: { ok: true; id: string } | { ok: false; errors: Record<string, string> };
+    if (backlogItemId) {
+      const accepted = await acceptItemAction(backlogItemId, input);
+      saved = accepted.ok ? { ok: true, id: accepted.jobId } : accepted;
+    } else {
+      saved = await saveJobAction(jobId ?? null, input);
+    }
     if (!saved.ok) {
       for (const [path, message] of Object.entries(saved.errors)) {
         if (path === "root") setFormError(message);
@@ -85,7 +103,7 @@ export function JobForm({ sector, jobId, initial, lookups, organizations, profil
       }
       return;
     }
-    toast({ title: "Job saved" });
+    toast({ title: backlogItemId ? "Job added to your tracker" : "Job saved" });
     router.push(`/jobs/${saved.id}`);
   });
 
@@ -227,7 +245,7 @@ export function JobForm({ sector, jobId, initial, lookups, organizations, profil
       )}
       <div className="flex items-center gap-3 border-t border-ink pt-6">
         <Button type="submit" variant="accent" loading={isSubmitting}>
-          {jobId ? "Save changes" : "Add job"}
+          {jobId ? "Save changes" : backlogItemId ? "Accept into tracker" : "Add job"}
         </Button>
         <Button onClick={() => router.back()} disabled={isSubmitting}>
           Cancel

@@ -5,7 +5,7 @@
 - **What it is:** A local-first, single-user tool for tracking government and private job applications, checking eligibility, and planning preparation. It runs on the user's own machine, and personal data never leaves it by default.
 - **Who it's for:** The author first. Anyone else can self-host it from the public GitHub repository.
 - **AI:** Optional. It runs on the user's local model (Ollama) or the user's own API key. Every feature works without AI through manual entry.
-- **Public demo:** Read-only, with fake data and precomputed AI results. It exists for showcase purposes only.
+- **Public demo:** Read-only, with fake data and hand-written sample skills and fit scores (no AI is run). It exists for showcase purposes only.
 - **Out of scope:** Hosted multi-user accounts, payments, and storing anyone else's data.
 
 See ADR `0002-product-direction.md`.
@@ -26,10 +26,10 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
   - New sites are added through GitHub issues and pull requests.
 
 - **Web Clipper (Phase 2, client-side):**
-  - For any other site (LinkedIn, Naukri, company career pages), the browser extension clips the current page into the local app.
+  - For any other site (Naukri, LinkedIn job pages, company career pages), the browser extension clips the current page into the local app.
 
-- **The "Backlog / Triage" Pipeline Stage:**
-  - All scraped and clipped jobs land in a "Backlog" queue before entering the main tracker.
+- **The "Backlog / Triage" Queue:**
+  - All scraped and clipped jobs land in a "Backlog" queue before entering the main tracker. The queue is its own list, not a stage of the tracker: an item has no application, reminders or AI work until the user accepts it. Rejected items are remembered so a source does not suggest them again.
 
 - **Duplicate Resolution:**
   - Scraping multiple aggregators causes duplicates. A "Duplicate Check" action groups likely duplicates for manual review (Merge/Delete). It uses embedding similarity when AI is enabled and title + organisation matching otherwise.
@@ -56,7 +56,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
   - **Government/Public Tab:** Dedicated interface for hard-filters, Vacancies, Preparedness Scores, Category quotas, and exam dates.
   - **Private/IT Tab:** Dedicated interface for semantic fit scores, required tech stacks, and recruiter links.
 - **Proactive Notification Engine:**
-  - A low-friction alert system that pings the user when an application deadline is 24 hours away or a Spaced Repetition revision is due.
+  - A low-friction alert system that shows on the dashboard when an application deadline is 24 hours away or a Spaced Repetition revision is due (reminders are derived when the page loads; push notifications come later, see `docs/PHASE-3-PLAN.md`).
   - Phase 1: in-app reminders on the dashboard. Later: browser/extension notifications, plus an optional email digest through the user's own SMTP settings.
 - **Follow-up Reminders (private jobs):**
   - Follow-up only makes sense once a person has engaged. An application in `ASSESSMENT` or `INTERVIEW`, or in `APPLIED` with a recruiter contact on it, with no activity for a set number of days shows "No reply from <organisation> in N days. Follow up?" on the dashboard. Defaults: 7 days after applying, 5 days after an assessment or interview, editable in settings. Activity is the latest of the last stage change and `last_contact_at`.
@@ -77,7 +77,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 - **Deep Customization (Build-from-Scratch):**
   - Users have full micro-level CRUD capabilities to generate, edit, and inject their own granular syllabus nodes.
 - **Interactive Progress Tracking & Checklists:**
-  - Gamified checklist interfaces mapping visual progress metrics.
+  - Checklist interfaces mapping visual progress, always with the numbers shown (no decorative gamification).
 - **Spaced Repetition & Revision Tracking ("Rewatch" System):**
   - Concept-based revision tracking counters prioritizing mastery.
   - Users can increment the revision counter for a single sub-topic or cascade the count across entire subjects.
@@ -91,10 +91,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 ### Epic 8: Browser Extension Ecosystem
 - **Universal Job Web Clipper (On-the-fly Ingestion):**
   - Manually trigger the extension to parse the DOM of any career page and send the job to the Backlog.
-- **Connection Mapping (Referral Engine):**
-  - When the user explicitly clicks "Find Referrals" in the dashboard, the extension runs a single, secure background query to LinkedIn using the active local session.
-- **Client-Side Guardrails & Rate Limiting:**
-  - To prevent LinkedIn bans, the extension enforces a hard local rate limit (e.g., Maximum of 10 referral checks per 24-hour rolling window).
+- **Not built: LinkedIn referral engine (dropped 2026-12-01).** It needed requests to LinkedIn's internal endpoints with the user's session, which risks a ban of the user's personal account. The extension is a clipper only. See the ADR 0007 amendment of 2026-12-01.
 
 ---
 
@@ -102,7 +99,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 - **Data Security & Privacy:** The application ingests highly sensitive Personal Identifiable Information (PII), including exact DOB, caste/category, current salary (CTC), and full resumes.
   - All personal data is stored locally. The database is encrypted at rest.
   - PII is never sent to a cloud AI provider unless the user explicitly allows it in settings.
-  - LinkedIn session tokens never leave the browser extension.
+  - The extension never reads or stores LinkedIn session data. It reads only the page the user is viewing, when the user clicks it.
   - The local API used by the extension requires a pairing token.
   - A local install listens on localhost only and rejects unknown `Host` headers (the public demo is exempt, since it holds only fake data). Using it from another device on a network is an explicit opt-in that requires the passcode (ADR `0003-application-architecture.md`).
   - Uploaded files (resumes) are stored inside the encrypted database (ADR `0004-data-storage.md`).
@@ -112,7 +109,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
   - Restore validates the file first, backs up the current data, and never leaves a half-restored database.
 - **Local-First & Single-User:** One profile per installation. No accounts, no hosted backend. The full system runs with one command (`pnpm dev`, or optionally one Docker image).
 - **AI Is Optional:** Every feature remains usable with AI disabled. AI work runs in the background and never blocks the UI.
-- **Public Demo:** Read-only, fake seeded data, precomputed AI output, zero live AI calls. Real data entry and uploads are disabled.
+- **Public Demo:** Read-only, fake seeded data with hand-written sample skills and scores, zero live AI calls. Real data entry and uploads are disabled.
 - **Desktop-First Form Factor:** Given the complexity of high-density data tables, dual-sector views, syllabus trees, and the mandatory browser extension, Phase 1 & 2 of this MVP are explicitly constrained to a **Desktop-First** experience. Mobile responsiveness is de-prioritized to prevent development bloat.
 
 ---
@@ -136,8 +133,8 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 - Moving a job to `REJECTED` asks for a reason (`rejected`, `no_response`, `withdrawn`). Only `rejected` triggers the mandatory or optional "Post-Mortem" input field; a company that never replied has no failure to learn from.
 - Extracted keywords from the post-mortem (e.g., "Dynamic Programming") are confirmed by the user and then reprioritise their focus skills (Phase 2). Once the LMS exists (Phase 3), the same skills highlight matching nodes in the roadmap, or propose a new node that the user confirms. Nothing is added silently.
 
-### Feature 3: Browser Extension (Job Clipping & Safe Referrals)
-**User Story:** As a job seeker, I want an extension that acts as a manual job clipper while browsing, and acts as a secure bridge to LinkedIn only when I explicitly request a referral search, strictly bound by rate limits to ensure zero risk to my account.
+### Feature 3: Browser Extension (Universal Job Clipper)
+**User Story:** As a job seeker, I want an extension that clips a job from any page I am viewing, shows me the extracted fields to correct, and sends it to my local Backlog, even if the app is off at that moment.
 
 ### Feature 4: Encrypted Backup & Restore
 **User Story:** As a user whose data lives only on my machine, I want to export everything to one file and restore it on a new machine, so a lost disk or a bad upgrade does not erase my job search.
@@ -168,19 +165,23 @@ Single-user installation: there is exactly one profile, so entities do not carry
 - `vacancies` (Integer), `preparedness_score` (Float)
 - `eligibility_criteria` (Object, versioned: age limits per category or flag, cutoff date, accepted qualifications, domicile, manual checks), `extracted_skills` (List of Strings)
 - `embedding` (Vector), `embedding_model` (String)
+- `content_hash` (optional, set for jobs that came from a source: detects a changed notification)
 - Edits to a posting (for example a corrigendum extending the deadline) keep the previous values in `JobPostingHistory`.
+
+### Entity: `BacklogItem`
+- `source_type` (Enum: `SCRAPER`, `CLIPPER`), `source_url` (unique, normalised), `content_hash`, `status` (Enum: `pending`, `rejected`), `candidate` (Object: the job fields the source found, any of them optional; dropped when rejected)
+- Accept creates the posting and its application and removes the item. Reject keeps the item as a tombstone.
 
 ### Entity: `ApplicationTracker`
 - `application_id`, `job_id` (unique: one application per posting; re-applying creates a new posting linked by `reposted_from_job_id`)
 - `eligibility_status`, `ineligibility_reason`, the full eligibility result with `engine_version` and evaluation time, an optional user override with a note, `fit_score`
 - Every stage change writes a `StageHistory` row.
-- `lifecycle_stage` (Enum): `BACKLOG`, `DISCOVERED`, `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER`, `REJECTED`
+- `lifecycle_stage` (Enum): `DISCOVERED`, `APPLIED`, `ASSESSMENT`, `INTERVIEW`, `OFFER`, `REJECTED`. (`BACKLOG` exists in the stored list but is not used: waiting items live in `BacklogItem`.)
 - `rejection_reason` (Enum, set on `REJECTED`): `rejected`, `no_response`, `withdrawn`
 - `post_mortem_notes` (Text): Logged failure reasons.
 - `last_contact_at` (DateTime): last time the user followed up. Starts the follow-up clock together with the last stage change.
 - `next_action_due` (Date, `YYYY-MM-DD`, optional): user-chosen snooze or "remind me on" date. When set, it replaces the default follow-up threshold for this application.
 - `recruiter_name`, `recruiter_contact` (Text, optional)
-- `network_matches` (List of Objects)
 
 ### Entity: `UserLearningRoadmap`
 - `roadmap_id` (UUID)
@@ -217,8 +218,8 @@ Single-user installation: there is exactly one profile, so entities do not carry
   - Preparedness Scores depend on the LMS and arrive in Phase 3.
 - **Phase 2 (The Discovery Pipeline & Backlog):** Epics 1, 3, & 8.
   - Curated scraper adapters (Python ingestion service).
-  - The Web Clipper extension, with pairing token and rate limits.
-  - The Backlog triage stage and duplicate check.
+  - The Web Clipper extension, with a pairing token and an offline outbox.
+  - The Backlog triage queue and duplicate check.
   - Foundation-based upskilling with Post-Mortems.
 - **Phase 3 (The LMS Ecosystem & Preparedness):** Epics 5 & 6.
   - Vacancy extraction from notification PDFs.

@@ -396,6 +396,8 @@ describe("a complete restore", () => {
     await fill(source.db, "source");
     const older = rewriteBackup(await sourceBackup(), BACKUP_KEY, ({ tables, manifest }) => {
       manifest.schema_version = 2;
+      delete tables.backlog_items;
+      for (const row of tables.job_postings ?? []) delete row.contentHash;
       for (const row of tables.applications ?? []) {
         delete row.previousEligibilityStatus;
         delete row.eligibilityChangedAt;

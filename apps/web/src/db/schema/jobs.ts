@@ -54,6 +54,8 @@ export const jobPostings = sqliteTable(
     skillsModel: text("skills_model"),
     skillsPromptVersion: text("skills_prompt_version"),
     skillsGeneratedAt: integer("skills_generated_at"),
+    /** Hash of what an ingested source said, to spot a changed notification. Null for manual jobs. */
+    contentHash: text("content_hash"),
     preparednessScore: real("preparedness_score"),
     embedding: f32Vector768("embedding"),
     embeddingModel: text("embedding_model"),
@@ -62,6 +64,7 @@ export const jobPostings = sqliteTable(
   },
   (t) => [
     index("job_postings_deadline_on_idx").on(t.deadlineOn),
+    index("job_postings_source_url_idx").on(t.sourceUrl),
     uniqueIndex("job_postings_reposted_from_uq").on(t.repostedFromJobId),
     check("job_postings_no_self_repost", sql`${t.repostedFromJobId} <> ${t.id}`),
   ],

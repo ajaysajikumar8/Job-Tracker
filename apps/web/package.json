@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
+    "@jat/shared": "workspace:*",
     "@libsql/client": "0.18.0",
     "@next/env": "^16.4.6",
     "@tailwindcss/postcss": "^4.3.5",

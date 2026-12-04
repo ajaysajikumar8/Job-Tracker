@@ -23,7 +23,7 @@ AI speeds up several tasks but is not required for any of them:
 | Skill extraction from job descriptions | 1–2 | Manual tags |
 | Duplicate detection in the Backlog | 2 | Exact/fuzzy title + organisation match |
 | Post-mortem keyword extraction | 2 | Manual tags |
-| Government PDF table parsing | 2–3 | Rule-based parsing, then manual correction |
+| Government PDF table parsing | 3 | Rule-based parsing, then manual correction |
 
 Government eligibility (age, category, degree, domicile) is **rule-based and never uses an LLM**.
 
@@ -289,3 +289,8 @@ This supersedes "Configuration: environment defaults, database overrides". The A
 - **Docker, when the image exists:** inside a container `localhost` is the container, so set the Ollama address in Settings to the host (for example `http://host.docker.internal:11434/v1`). A pre-seeded default can be reconsidered then, with its own amendment.
 - Consent, the pinned embedding model, routing and every other rule in this ADR are unchanged. `.env.example` now holds only the recovery key, the data folder and port, and the demo settings.
 
+## Amendment (2026-12-02): stale statements
+
+- **The demo's AI results are hand-written.** The text above says a seed/export script runs the pipeline over sample data. That was replaced by the ADR 0002 amendment of 2026-11-30: skills and fit scores in the demo are hand-written sample values, with no AI pass.
+- **No embedding duplicate matcher is planned.** Embeddings exist only for private jobs, and Backlog items are not embedded before Accept (ADR 0004 amendment, 2026-12-01). The Phase 2 duplicate check is a non-AI matcher; an embedding matcher is dropped unless real misses are recorded (`docs/PHASE-2-PLAN.md`, decision D6).
+- **PDF table parsing is Phase 3**, not Phase 2.

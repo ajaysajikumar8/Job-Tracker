@@ -6,6 +6,8 @@ Date: 2026-10-30
 
 Accepted. Replaces the original ADR 0002 (Three-Tier Model with community-requested sources) from commit `3de4acf`.
 
+Amended (2026-12-01): the Backlog is a table, not a stage (amendment at the end).
+
 ## Context
 
 Jobs reach the tracker in three ways. Under ADR 0002 there is no shared platform, so "community-requested sources shared across all users" no longer applies: each installation scrapes only for its own user.
@@ -44,3 +46,22 @@ Scraped and clipped jobs enter the `BACKLOG` stage first and are triaged by the 
 - **Positive:** Adapters are isolated and additive. A broken site breaks one adapter, not the pipeline.
 - **Negative:** Scrapers break whenever a site changes its HTML. This is the main ongoing maintenance cost of the project.
 - **Negative:** Every self-hosted copy scrapes independently. That is acceptable at personal scale. A shared, published dataset of parsed notifications is a possible future option, but out of scope.
+
+## Amendment (2026-12-01): the Backlog is a table; one ingest function
+
+"Everything lands in the Backlog" still holds, but the Backlog is the `backlog_items` table (ADR 0004 amendment of the same date), not the `BACKLOG` lifecycle stage. The original wording above is history.
+
+- **One entry point.** Scrapers and the clipper both call `ingestToBacklog` (`db/repositories/backlog.ts`), with a source type, an address and a loose candidate. Nothing else writes to the Backlog.
+- **Same page, same item.** The address is normalised first (http(s) only; no credentials, fragment or tracking parameters; sorted query; no trailing slash). The candidate is hashed over sector, organisation, title, work model, vacancies, deadline date and time, and the whitespace-collapsed description.
+- **Outcomes.** A new address creates a pending item. The same address with the same hash does nothing. A pending item with a changed hash is updated in place. A rejected item stays rejected, even when the notification changes. An address that is already a posting with a hash is a corrigendum: the posting is updated through `updateJob`, which writes the history row, and keeps its stage, sector, eligibility criteria and notes. A job entered by hand (no hash) is never overwritten by a source.
+- **Changed 2026-12-02:** "stays rejected" now holds for scrapers only; a clip brings a rejected item back (ADR 0007, fourth amendment).
+- **No AI before Accept.** Ingesting queues no embedding or skill extraction. Those start when the user accepts the item, as for a manual job.
+- **Triage is Accept and Reject.** Merging duplicates is the duplicate check of P2-M2, not part of the Backlog screen.
+- **Deferred.** Retention (old tombstones and `raw_payload`) belongs to the scraper milestone. The Backlog screen filters in memory, which fits while it is cleared regularly.
+
+## Amendment (2026-12-02): corrections to the 2026-12-01 amendment
+
+- **"Ingesting queues no embedding or skill extraction" has one exception:** a corrigendum to an already accepted posting goes through `updateJob`, which re-queues embedding and skill extraction when the description changed and AI is on, exactly as a manual edit does.
+- **A corrigendum overlays every field the source gave.** That can undo a user's own correction. Decided 2026-12-02 (`docs/PHASE-2-PLAN.md`, D2; to be built in slice 1e): apply only `deadline_on`, `deadline_time` and `vacancies` and show other changes as "the source says X now". Until built, treat the current behaviour as a known gap.
+- **Python scrapers cannot call `ingestToBacklog`** (a TypeScript function). Decided 2026-12-02 (D1): the Node worker runs Python as a child process and calls `ingestToBacklog` with the validated output, so there is one normaliser, one hasher and one writer.
+- **Duplicate matching** is the non-AI matcher of P2-M2; no embedding matcher is planned (decision D6).

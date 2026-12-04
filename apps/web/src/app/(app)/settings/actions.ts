@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { UPLOAD_NAME } from "../../../backup/restore";
-import { startBackup, startRestore } from "../../../db/repositories/bound";
+import {
+  removeClipToken,
+  startBackup,
+  startRestore,
+  storeClipToken,
+} from "../../../db/repositories/bound";
 import { assertWritable } from "../../../write-guard";
 
 export type StartBackupResult = { ok: true; alreadyQueued: boolean };
@@ -41,4 +46,18 @@ export async function startRestoreAction(input: unknown): Promise<StartRestoreRe
   }
   revalidatePath("/settings");
   return { ok: true };
+}
+
+/** Makes a new pairing token for the browser clipper. This response is the only time it is shown. */
+export async function createClipTokenAction(): Promise<{ token: string }> {
+  assertWritable();
+  const token = await storeClipToken();
+  revalidatePath("/settings");
+  return { token };
+}
+
+export async function revokeClipTokenAction(): Promise<void> {
+  assertWritable();
+  await removeClipToken();
+  revalidatePath("/settings");
 }

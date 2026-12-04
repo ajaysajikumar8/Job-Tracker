@@ -6,6 +6,8 @@ Date: 2026-11-02
 
 Accepted (2026-11-02). The open questions are answered at the end, using ADR 0009 for where the recovery key lives.
 
+Amended (2026-12-02): the row "Cloud or scheduled remote backup" in Alternatives is superseded by ADR 0011 stage 1 (scheduled encrypted backups into a folder the user syncs). The dashboard's last-backup date reads only `data/backups`, so that stage must change it or the reminder goes stale.
+
 Amended 2026-11-04: the restore flow now validates after migrating and swaps the database during bootstrap instead of inside the running app; restore runs as a worker task; the manifest is authenticated; files are database rows (ADR 0004 amendment).
 
 ## Context
