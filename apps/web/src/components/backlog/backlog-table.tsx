@@ -201,38 +201,51 @@ export function BacklogTable({ rows, readOnly }: Props) {
   async function accept() {
     setBusy("accept");
     setError(undefined);
-    const result = await acceptItemsAction(selectedIds);
-    setBusy(null);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    try {
+      const result = await acceptItemsAction(selectedIds);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      const done = result.results.filter((r) => r.status === "accepted").length;
+      const rest = result.results.filter((r) => r.status !== "accepted");
+      setLeft(rest);
+      setSelection({});
+      toast({
+        title:
+          done > 0 ? `${plural(done, "job", "jobs")} added to your tracker` : "Nothing was added",
+        ...(rest.length > 0 && {
+          description: `${rest.length} could not be accepted as they are.`,
+        }),
+      });
+      router.refresh();
+    } catch {
+      setError("Not every item may have been added. Check the list and try again.");
+      router.refresh();
+    } finally {
+      setBusy(null);
     }
-    const done = result.results.filter((r) => r.status === "accepted").length;
-    const rest = result.results.filter((r) => r.status !== "accepted");
-    setLeft(rest);
-    setSelection({});
-    toast({
-      title:
-        done > 0 ? `${plural(done, "job", "jobs")} added to your tracker` : "Nothing was added",
-      ...(rest.length > 0 && { description: `${rest.length} could not be accepted as they are.` }),
-    });
-    router.refresh();
   }
 
   async function reject() {
     setBusy("reject");
     setError(undefined);
-    const result = await rejectItemsAction(selectedIds);
-    setBusy(null);
-    setConfirmReject(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    try {
+      const result = await rejectItemsAction(selectedIds);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setSelection({});
+      setLeft([]);
+      toast({ title: `${plural(result.rejected, "item", "items")} rejected` });
+      router.refresh();
+    } catch {
+      setError("The items could not be rejected. Try again.");
+    } finally {
+      setBusy(null);
+      setConfirmReject(false);
     }
-    setSelection({});
-    setLeft([]);
-    toast({ title: `${plural(result.rejected, "item", "items")} rejected` });
-    router.refresh();
   }
 
   const first = filtered.length === 0 ? 0 : page * PAGE_SIZE + 1;
