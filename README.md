@@ -4,7 +4,7 @@ A local-first tracker for government and private job applications. It runs on yo
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** Phase 1 (the core tracker) is built. Phase 2 is in progress: the Backlog, where found jobs wait for your review, and a first version of the browser clipper that feeds it are built, but the clipper has not been tried on real job sites and has no install guide yet. Scrapers and learning tools are planned (see `docs/PHASE-2-PLAN.md` and `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
+> **Status:** Phase 1 (the core tracker) is built. Phase 2 is in progress: the Backlog, where found jobs wait for your review, and a first version of the [browser clipper](#browser-clipper) that feeds it are built, but the clipper has not been tried on real job sites yet. Scrapers and learning tools are planned (see `docs/PHASE-2-PLAN.md` and `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
 
 ## What it does
 
@@ -12,6 +12,7 @@ It is built for one person. There are no accounts and no hosting: you run your o
 - **Checks government eligibility by rules, never by AI.** You enter each notification's age, qualification, domicile and category criteria once. The app compares them with your profile and explains each verdict. Missing data shows as "needs info", never as a pass. You can override a verdict with a written reason.
 - **Scores private jobs for fit (optional).** With AI on, it reads skills from a job description and ranks jobs against your profile. With AI off, none of this appears.
 - **Shows a dashboard**: what needs attention, what closes next, where things stand, and the best match.
+- **Clips jobs from web pages (optional, Chrome).** The [browser clipper](#browser-clipper) reads the page you are on and sends it to a Backlog, where you accept or reject it.
 - **Backs up and restores** everything as one encrypted file.
 
 ## Requirements
@@ -34,6 +35,45 @@ pnpm start         # then open http://127.0.0.1:4817
 The first screen asks you to confirm you have saved the recovery key. After that you can fill in your profile and add jobs. `pnpm dev` runs the same thing in development mode (use it if you are changing the code).
 
 `pnpm start` runs three things together: a start-up step (migrations and lookup data), the web app, and a background worker. Stop them all with Ctrl-C.
+
+## Browser clipper
+
+A first version, for Chrome only. **It has not been tried on real job sites yet**, so check every field it fills in. It has no icon yet: Chrome shows a letter.
+
+### Install
+
+1. Build it. `pnpm build` in the quick start already does; to build only the extension, run `pnpm --filter extension build`.
+2. Open `chrome://extensions`, switch on **Developer mode**, choose **Load unpacked** and pick `apps/extension/dist`.
+3. Pin **Job Tracker Clipper** from the puzzle-piece menu.
+
+After you update the code, build again and press the reload button on the extension's card.
+
+### Pair it with the app
+
+1. In the app, open **Settings → Browser clipper**, press **Create pairing code** and **Copy**. The code is shown only once.
+2. Click the extension, then **Settings**. Enter the app address (`http://127.0.0.1:4817`; change the port if you set `WEB_PORT`) and paste the code.
+3. Press **Save and test**. It should say "Connected. The pairing code works."
+
+### Clip a job
+
+1. Open a job posting and click the extension.
+2. Check and correct the fields. Closing the popup keeps your edits; **Read page again** starts over.
+3. Press **Send to Backlog**, then accept or reject the item on the app's Backlog page.
+
+If the app is off, the clip waits under **Not sent yet**. While Chrome is running it is retried after 30 seconds, then less and less often, down to every 30 minutes; **Retry now** sends it at once. A clip marked **Needs attention** is not retried by itself: fix the cause and press **Try again**, or **Edit** or **Discard** it.
+
+Clipping a page again updates a pending item. A job you accepted gets only a new last date, time or vacancy count that the page itself changed. A job you typed by hand is never changed, and an item you rejected comes back.
+
+### What it reads
+
+- Structured job data when the page has it; otherwise the title, the visible text and an English application deadline that is stated once.
+- Without structured data the organisation, reference and vacancy count stay empty. The sector is always left for you.
+- Numeric dates are read day first: `03/05/2027` becomes 3 May. Check dates on sites that write the month first.
+- Where Chrome does not let it read a page (for example the PDF viewer or the web store), it takes only the address and title. Browser pages and local files cannot be clipped.
+
+### What it can access
+
+It reads a page only when you click it. The pairing code can only add to the Backlog, not read your data, and stays in the extension's local storage on this computer. **Settings → Browser clipper** replaces or revokes it. Use it with an app on this computer (`127.0.0.1` or `localhost`); Firefox is not supported yet.
 
 ## Your data and the recovery key
 
@@ -59,7 +99,7 @@ To use another folder or port, set `DATA_DIR` and `WEB_PORT` in `.env.local`. Se
 
 Open **Settings → Data and privacy**.
 
-- **Back up now** writes an encrypted `.zip` to `data/backups/` that you can download. It is encrypted with your recovery key (AES-256-GCM). Your API key (if any) and the AI vectors are left out. After a restore the vectors are rebuilt: automatically with Ollama, and only after you confirm with a cloud provider (it can cost money).
+- **Back up now** writes an encrypted `.zip` to `data/backups/` that you can download. It is encrypted with your recovery key (AES-256-GCM). Your API key (if any), the clipper's pairing code and the AI vectors are left out, so pair the extension again after a restore. After a restore the vectors are rebuilt: automatically with Ollama, and only after you confirm with a cloud provider (it can cost money).
 - **Restore** takes a backup file and asks for the recovery key that made it. Your current data is backed up first (`pre-restore-*.zip`, the latest three are kept), then the app restarts to swap the data in. You can also restore from the first-run screen on a fresh install.
 - Backups in `data/backups/` sit next to your key, so they are no safer than the live database. **Copy a backup somewhere else regularly.** The dashboard reminds you when it has been a while.
 
@@ -114,6 +154,10 @@ then start with `DEMO_MODE=1 TURSO_DATABASE_URL=file:/full/path/to/demo.db pnpm 
 
 | You see | What to do |
 |:---|:---|
+| Clipper: "Can't reach the app" | Start it with `pnpm dev` or `pnpm start`, and check the address in the extension's settings. A waiting clip is sent later. |
+| Clipper: "The pairing code is wrong or revoked" | Make a new code in **Settings → Browser clipper**, save it in the extension, then press **Try again**. |
+| Clipper: "The app refused this extension" | Load the extension from this repository's `apps/extension/dist`. |
+| Clipper: "That is the read-only demo" | Point the extension at your own app; the demo accepts no clips. |
 | `RECOVERY_KEY: missing` | Run `pnpm keygen`, or set the key in `.env.local`. |
 | `RECOVERY_KEY does not match this database` | The key in `.env.local` is not the one that made `data/app.db`. Use the original key; do not delete the database. |
 | Port 4817 is already in use | Set `WEB_PORT` in `.env.local`. |

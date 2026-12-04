@@ -97,7 +97,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | **httpx + BeautifulSoup4** | Static HTML scraping for curated adapters. |
 | **Playwright (Python)** | Only for sources that render with JavaScript. |
 | **Pydantic v2** | Python-side schemas; OpenAPI generates TS types if FastAPI is used. |
-| **Plain Manifest V3 + Vite** (`apps/extension`) | Universal Web Clipper, Chrome first. No extension framework (Plasmo is no longer maintained; WXT is the fallback), ADR 0007 amendment 2026-12-03. |
+| **Plain Manifest V3 + Vite** (`apps/extension`) | Universal Web Clipper, Chrome first. No extension framework (Plasmo is no longer maintained; WXT is the fallback), ADR 0007 amendment 2026-12-03. Fonts are bundled from `@fontsource`; `happy-dom` gives the page-reader tests a DOM. |
 | **`packages/shared`** | Clip schema, field limits, extension identity and design tokens, shared by the web app and the extension. |
 
 ## 6. Quality, CI and Distribution
@@ -120,7 +120,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 ```
 apps/web/            Next.js app + worker.ts, scripts/ (launcher, bootstrap, demo data), e2e/   Phase 1
 apps/extension/      Browser clipper (MV3, Vite)      Phase 2
-packages/shared/     Zod schemas, enums, types        Phase 2 (clip contract, extension identity)
+packages/shared/     Clip contract and design tokens   Phase 2 (schema, limits, extension identity)
 services/ingest/     Python ingestion (uv)            Phase 2, outside the pnpm workspace
 docs/                PRD support, ADRs, STACK, DESIGN
 data/                Local DB, backups, restore staging (git-ignored)
