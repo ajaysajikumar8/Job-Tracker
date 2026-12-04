@@ -32,7 +32,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
   - All scraped and clipped jobs land in a "Backlog" queue before entering the main tracker. The queue is its own list, not a stage of the tracker: an item has no application, reminders or AI work until the user accepts it. Rejected items are remembered so a source does not suggest them again.
 
 - **Duplicate Resolution:**
-  - Scraping multiple aggregators causes duplicates. A "Duplicate Check" action groups likely duplicates for manual review (Merge/Delete). It uses embedding similarity when AI is enabled and title + organisation matching otherwise.
+  - Scraping multiple aggregators causes duplicates. A "Duplicate Check" action groups likely duplicates for manual review (Merge/Delete). It matches on title and organisation, without AI (embedding matching was dropped on 2026-12-02).
 
 ### Epic 2: Eligibility, Fit, and Preparedness Engine
 - **Government Job Eligibility Validator:**
@@ -123,7 +123,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 
 ## 4. High-Priority User Stories & Acceptance Criteria
 
-### Feature 1: The Triage Backlog & AI Duplicate Check
+### Feature 1: The Triage Backlog & Duplicate Check
 **User Story:** As a job seeker, I want automated scraped jobs and my manually clipped jobs to go into a review queue first, so I can merge duplicates and verify the data before it clutters my main tracker.
 
 ### Feature 2: Interview Post-Mortem & Adaptive Learning

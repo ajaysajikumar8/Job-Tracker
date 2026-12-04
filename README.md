@@ -4,7 +4,7 @@ A local-first tracker for government and private job applications. It runs on yo
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** Phase 1 (the core tracker) is built. Scrapers, the browser extension and learning tools are planned for later phases (see `docs/PHASE-2-PLAN.md` and `docs/PHASE-3-PLAN.md`). The Backlog, where jobs found by the clipper or a scraper will wait for your review, is built; nothing feeds it yet. A Docker image and a public demo are not available yet.
+> **Status:** Phase 1 (the core tracker) is built. Phase 2 is in progress: the Backlog, where found jobs wait for your review, and a first version of the browser clipper that feeds it are built, but the clipper has not been tried on real job sites and has no install guide yet. Scrapers and learning tools are planned (see `docs/PHASE-2-PLAN.md` and `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
 
 ## What it does
 
@@ -131,7 +131,7 @@ pnpm test         # Vitest
 pnpm build && pnpm e2e   # browser smoke tests of the demo (needs Google Chrome)
 ```
 
-The code is a pnpm workspace with one app, `apps/web` (Next.js 16, React, TypeScript, Tailwind, Drizzle on libSQL). Where to look:
+The code is a pnpm workspace: `apps/web` (Next.js 16, React, TypeScript, Tailwind, Drizzle on libSQL), `apps/extension` (the browser clipper, Manifest V3 and Vite) and `packages/shared` (what the two agree on). Where to look:
 
 | Document | What it covers |
 |:---|:---|
