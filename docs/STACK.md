@@ -98,7 +98,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | **Playwright (Python)** | Only for sources that render with JavaScript. |
 | **Pydantic v2** | Python-side schemas; OpenAPI generates TS types if FastAPI is used. |
 | **Plain Manifest V3 + Vite** (`apps/extension`) | Universal Web Clipper, Chrome first. No extension framework (Plasmo is no longer maintained; WXT is the fallback), ADR 0007 amendment 2026-12-03. |
-| **`packages/shared`** | Clip payload schema and enums shared by the web app and the extension. |
+| **`packages/shared`** | Clip schema, field limits, extension identity and design tokens, shared by the web app and the extension. |
 
 ## 6. Quality, CI and Distribution
 
