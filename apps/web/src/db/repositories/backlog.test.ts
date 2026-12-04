@@ -270,6 +270,53 @@ describe("a notification already in the tracker (corrigendum)", () => {
     expect(job).toMatchObject({ vacancies: 25, deadlineTime: "17:00", title: "Clerk" });
   });
 
+  it("keeps a corrected date and count when the source did not change them", async () => {
+    const { jobId } = await accepted();
+    await ingest({ vacancies: 25 });
+    await t.db
+      .update(jobPostings)
+      .set({ deadlineOn: "2027-03-05", vacancies: 30 })
+      .where(eq(jobPostings.id, jobId));
+    expect(await ingest({ vacancies: 25, description_text: "new" })).toMatchObject({
+      changed: [],
+    });
+    const [job] = await t.db.select().from(jobPostings);
+    expect(job).toMatchObject({ deadlineOn: "2027-03-05", vacancies: 30 });
+    expect(await ingest({ vacancies: 25, deadline_on: "2027-04-30" })).toMatchObject({
+      changed: ["deadline_on"],
+    });
+  });
+
+  it("does not keep the old closing time on a new last date", async () => {
+    await accepted();
+    await ingest({ deadline_time: "17:00" });
+    await ingest({ deadline_on: "2027-04-30" });
+    expect(await t.db.select().from(jobPostings)).toMatchObject([
+      { deadlineOn: "2027-04-30", deadlineTime: null },
+    ]);
+    // The source then states a time for the new date: it counts as new, though it was said before.
+    await ingest({ deadline_on: "2027-04-30", deadline_time: "17:00" });
+    expect(await t.db.select().from(jobPostings)).toMatchObject([{ deadlineTime: "17:00" }]);
+  });
+
+  it("does not apply a new time to a job whose date the user removed", async () => {
+    const { jobId } = await accepted();
+    await t.db.update(jobPostings).set({ deadlineOn: null }).where(eq(jobPostings.id, jobId));
+    expect(await ingest({ deadline_time: "17:00" })).toMatchObject({ status: "updated" });
+    expect(await t.db.select().from(jobPostings)).toMatchObject([
+      { deadlineOn: null, deadlineTime: null },
+    ]);
+  });
+
+  it("finds a job entered by hand however its link was typed", async () => {
+    const manual = await createJob(
+      t.db,
+      jobInputSchema.parse({ ...candidate, source_url: `${URL_A}/?utm_source=mail` }),
+    );
+    expect(await ingest()).toMatchObject({ status: "ignored", id: manual.jobId });
+    expect(await rows()).toHaveLength(0);
+  });
+
   it("never changes the sector", async () => {
     const { jobId } = await accepted();
     await ingest({ sector_type: "PRIVATE", deadline_on: "2027-04-30" });
@@ -361,6 +408,18 @@ describe("accepting an item", () => {
       reason: "not_found",
     });
     expect(await t.db.select().from(jobPostings)).toHaveLength(1);
+  });
+
+  it("sees a job typed with another form of the address after the item arrived", async () => {
+    const item = await pending();
+    const mine = await createJob(
+      t.db,
+      jobInputSchema.parse({ ...candidate, source_url: `${URL_A}/#apply` }),
+    );
+    expect(await acceptBacklogItem(t.db, item.id, jobInputSchema.parse(candidate))).toMatchObject({
+      reason: "already_tracked",
+      jobId: mine.jobId,
+    });
   });
 
   it("does not make a second job for an address already in the tracker", async () => {

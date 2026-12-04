@@ -12,7 +12,7 @@
 
 ## Phase 1 leftovers that touch Phase 2
 
-- [x] **Commit, back up, then apply migration `0004`.** Done 2026-12-02: M1 committed, then `0004` applied to the real `data/app.db` (pre-migrate copy `data/backups/pre-migrate-20261202T065638368Z.db`).
+- [x] **Commit, back up, then apply migration `0004`.** Done 2026-12-02, but not in that order: `0004` was applied to the real `data/app.db` at 12:26 (pre-migrate copy `data/backups/pre-migrate-20261202T065638368Z.db`), and the commits and the full backup followed at about 21:08.
 - [ ] **Bootstrap failure notices never reach the UI.** `db/bootstrap.ts` produces `restore_failed` and `seed_failed` notices; only `scripts/bootstrap.ts` prints them (`console.warn`). ADR 0008 and ADR 0010 and Phase 1's plan promise a banner. Decided (D12): persist the notice (a file in `data/`, read like the worker heartbeat) and show a banner, since the restore path is the highest-risk path; or amend the ADRs to say "console only" (D12).
 
 ## Milestone order
