@@ -66,6 +66,12 @@ test.describe("the demo", () => {
     await expect(page.getByText("Sample skills, written by hand for this demo.")).toBeVisible();
   });
 
+  test("the dashboard says which skill to learn next", async ({ page }) => {
+    await page.goto("/");
+    const panel = page.locator("section[aria-labelledby=next-skill]");
+    await expect(panel.getByRole("listitem").first()).toContainText("Needed by");
+  });
+
   test("a government job shows its eligibility checks", async ({ page }) => {
     await firstJobUrl(page, "/government");
     await expect(page.getByRole("heading", { name: "Eligibility" })).toBeVisible();

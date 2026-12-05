@@ -1,9 +1,11 @@
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { skillSourceText } from "../../ai/skills";
-import { jobPostings, profile, tasks } from "../schema";
-import { type SuggestedSkills, suggestedSkillsSchema } from "../validation";
-import { getAiConfig } from "./ai-config";
+import { type SkillGap, skillGap } from "../../jobs/skill-gap";
+import { applications, jobPostings, profile, tasks } from "../schema";
+import { type SuggestedSkills, skillsSchema, suggestedSkillsSchema } from "../validation";
+import { aiResultsVisible, getAiConfig } from "./ai-config";
 import type { Executor } from "./executor";
+import { getProfile } from "./profile";
 import { enqueue } from "./tasks";
 
 // Skills the AI found in a private job's description (ADR 0005). Government jobs are matched by
@@ -110,6 +112,36 @@ export async function getJobSkillStatus(
     task: waiting ? "waiting" : failed ? "failed" : null,
     reason: waiting || failed ? (latest?.error ?? null) : null,
   };
+}
+
+// ── The gap ────────────────────────────────────────────────────────────────
+
+export type SkillGapView = SkillGap & {
+  /** Stored skills are not used while AI is off. */
+  aiOff: boolean;
+  /** Private jobs that are not rejected, read or not. */
+  tracked: number;
+};
+
+export async function getSkillGap(db: Executor): Promise<SkillGapView> {
+  const [visible, person, rows] = await Promise.all([
+    aiResultsVisible(db),
+    getProfile(db),
+    db
+      .select({ skills: jobPostings.extractedSkills })
+      .from(jobPostings)
+      .innerJoin(applications, eq(applications.jobId, jobPostings.id))
+      .where(
+        and(eq(jobPostings.sectorType, "PRIVATE"), ne(applications.lifecycleStage, "REJECTED")),
+      ),
+  ]);
+  const jobs = visible ? rows.map((row) => skillsSchema.safeParse(row.skills).data ?? []) : [];
+  const gap = skillGap({
+    jobs,
+    own: person?.professional?.skills ?? [],
+    focus: person?.focusSkills ?? [],
+  });
+  return { ...gap, aiOff: !visible, tracked: rows.length };
 }
 
 // ── The resume ─────────────────────────────────────────────────────────────

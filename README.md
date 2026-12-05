@@ -12,6 +12,7 @@ It is built for one person. There are no accounts and no hosting: you run your o
 - **Checks government eligibility by rules, never by AI.** You enter each notification's age, qualification, domicile and category criteria once. The app compares them with your profile and explains each verdict. Missing data shows as "needs info", never as a pass. You can override a verdict with a written reason.
 - **Scores private jobs for fit (optional).** With AI on, it reads skills from a job description and ranks jobs against your profile. With AI off, none of this appears.
 - **Shows a dashboard**: what needs attention, what closes next, where things stand, and the best match.
+- **Suggests the next skill to learn**: the focus skills you pick after a rejection, then what your open private jobs ask for that your profile lacks (the second list needs AI on).
 - **Clips jobs from web pages (optional, Chrome).** The [browser clipper](#browser-clipper) reads the page you are on and sends it to a Backlog, where you accept or reject it.
 - **Flags likely duplicates** in the Backlog, without AI: compare them side by side, reject one, keep both, or copy a later last date to a job you already track. An item with no organisation is not checked.
 - **Backs up and restores** everything as one encrypted file.

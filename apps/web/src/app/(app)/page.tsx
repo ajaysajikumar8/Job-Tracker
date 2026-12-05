@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { listBackups } from "../../backup/files";
 import { PageHeader } from "../../components/page-header";
+import { NextSkillPanel } from "../../components/skills/next-skill-panel";
 import { Button } from "../../components/ui/button";
 import { Empty, ErrorState, Loading } from "../../components/ui/data-states";
 import { EligibilityChip } from "../../components/ui/status-chip";
@@ -150,6 +151,8 @@ async function Content() {
             </p>
           )}
         </section>
+
+        <NextSkillPanel />
       </div>
     </div>
   );

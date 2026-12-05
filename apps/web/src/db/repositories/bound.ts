@@ -75,6 +75,7 @@ import {
   dismissResumeSuggestions,
   getJobSkillStatus,
   getResumeSkillStatus,
+  getSkillGap,
   requestResumeParse,
   requestSkillExtraction,
 } from "./skills";
@@ -84,6 +85,7 @@ export const storeProfile = async (data: Parameters<typeof saveProfileAndRequest
   saveProfileAndRequestRecompute((await getDb()).db, data);
 export const storeFocusSkillRemoval = async (skill: string) =>
   removeFocusSkill((await getDb()).db, skill);
+export const loadSkillGap = async () => getSkillGap((await getDb()).db);
 export const loadSkillSuggestions = async () => listSkillSuggestions((await getDb()).db);
 export const loadLookups = async () => listLookups((await getDb()).db);
 export const loadKeyConfirmed = async () => isRecoveryKeyConfirmed((await getDb()).db);

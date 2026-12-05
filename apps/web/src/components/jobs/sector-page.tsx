@@ -5,6 +5,7 @@ import { loadJobs, loadThinProfile } from "../../db/repositories/bound";
 import { isDemo } from "../../demo";
 import { localDate } from "../../jobs/table";
 import { PageHeader } from "../page-header";
+import { NextSkillPanel } from "../skills/next-skill-panel";
 import { Button } from "../ui/button";
 import { Empty, ErrorState, Loading } from "../ui/data-states";
 import { JobsTable } from "./jobs-table";
@@ -46,6 +47,11 @@ export async function SectorPage({
       <Suspense fallback={<Loading label="Loading jobs" />}>
         <Rows sector={sector} emptyTitle={emptyTitle} emptyText={emptyText} addHref={addHref} />
       </Suspense>
+      {sector === "PRIVATE" && (
+        <div className="mt-10 max-w-2xl">
+          <NextSkillPanel />
+        </div>
+      )}
     </>
   );
 }
