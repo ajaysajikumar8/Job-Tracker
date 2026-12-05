@@ -10,7 +10,9 @@ import {
   startBackup,
   startRestore,
   storeClipToken,
+  storeScraper,
 } from "../../../db/repositories/bound";
+import { scraperSettingsSchema } from "../../../db/validation";
 import { assertWritable } from "../../../write-guard";
 
 export type StartBackupResult = { ok: true; alreadyQueued: boolean };
@@ -69,4 +71,20 @@ export async function revokeClipTokenAction(): Promise<void> {
   assertWritable();
   await removeClipToken();
   revalidatePath("/settings");
+}
+
+export type SaveScraperResult = { ok: true; queued: boolean } | { ok: false; error: string };
+
+export async function saveScraperAction(input: unknown): Promise<SaveScraperResult> {
+  assertWritable();
+  const parsed = scraperSettingsSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: "Use at most 50 keywords, each of up to 60 characters." };
+  }
+  if (parsed.data.enabled && parsed.data.keywords.length === 0) {
+    return { ok: false, error: "Add at least one keyword before switching it on." };
+  }
+  const queued = await storeScraper(parsed.data);
+  revalidatePath("/", "layout");
+  return { ok: true, queued };
 }

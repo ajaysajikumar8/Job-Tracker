@@ -8,6 +8,7 @@ import {
   type Reminder,
   restoreReminder,
   scheduledBackupReminder,
+  scraperReminder,
   verdictReminder,
 } from "../../jobs/reminders";
 import { applications, jobPostings, reminderDismissals } from "../schema";
@@ -15,7 +16,14 @@ import type { ReminderDismissalInput } from "../validation";
 import { aiResultsVisible, getAiConfig } from "./ai-config";
 import { listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
-import { getFollowUpThresholds, getLastRestore, getScheduledBackup } from "./settings";
+import { isScraperOn } from "./scraper";
+import {
+  getFollowUpThresholds,
+  getLastRestore,
+  getScheduledBackup,
+  getScraperRun,
+  getScraperSettings,
+} from "./settings";
 
 export type DashboardJob = {
   jobId: string;
@@ -147,6 +155,7 @@ export async function getDashboard(
   const notices = [
     lastBackupAt === undefined ? undefined : backupReminder(newest, nowMs),
     scheduledBackupReminder(scheduled, backupFolder),
+    scraperReminder(await getScraperRun(db), isScraperOn(await getScraperSettings(db))),
     restoreReminder(lastRestore, nowMs, needsApiKey),
   ].flatMap((reminder) => reminder ?? []);
   const reminders = [...deadlines, ...followUps, ...verdicts, ...notices].filter(

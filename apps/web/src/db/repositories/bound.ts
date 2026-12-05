@@ -1,6 +1,7 @@
 import { receiveClip } from "../../clips/receive";
 import { backupFolder } from "../../data-dir";
 import { getDb } from "../client";
+import type { ScraperSettings } from "../validation";
 import {
   aiResultsVisible,
   describeAiConfig,
@@ -60,13 +61,17 @@ import {
   saveProfileAndRequestRecompute,
 } from "./profile";
 import { getResumeInfo, removeResume, saveResume } from "./resume";
+import { getScrapeTask, requestScrape } from "./scraper";
 import {
   confirmRecoveryKey,
   createClipToken,
   getClipTokenCreatedAt,
   getScheduledBackup,
+  getScraperRun,
+  getScraperSettings,
   isRecoveryKeyConfirmed,
   revokeClipToken,
+  setScraperSettings,
 } from "./settings";
 
 /**
@@ -203,3 +208,18 @@ export const removeClipToken = async () => revokeClipToken((await getDb()).db);
 
 export const handleClipRequest = async (request: Request) =>
   receiveClip((await getDb()).db, request);
+export const loadScraper = async () => {
+  const { db } = await getDb();
+  const [settings, last, task] = await Promise.all([
+    getScraperSettings(db),
+    getScraperRun(db),
+    getScrapeTask(db),
+  ]);
+  return { settings, last, task };
+};
+/** Saves the switch and keywords, and queues a run at once if one is due. */
+export const storeScraper = async (settings: ScraperSettings) => {
+  const { db } = await getDb();
+  await setScraperSettings(db, settings);
+  return requestScrape(db);
+};

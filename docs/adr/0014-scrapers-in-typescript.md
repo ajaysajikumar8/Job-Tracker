@@ -50,3 +50,9 @@ Nothing here needs Python. Its advantage is reading PDF tables, which is Phase 3
 - **Private addresses:** every request goes to one fixed https host, redirects included. A name pointed at a private address would fail the certificate check, so addresses are not inspected.
 - **Closed openings** are skipped on every run, not only the first. A page opened and not taken (closed, or without a `JobPosting`) is not remembered, so it can be opened again while the sitemap still lists it.
 - robots.txt is read at the start of each run and not kept longer.
+
+## Amendment (2026-12-06): settings, schedule and breakage
+
+- The worker queues a due run when it starts and then hourly; saving the settings does so at once. There is no "run now" button: under the once-a-day rule it would mostly refuse.
+- A run that goes through still fails when the sitemap lists no article, when 20 or more posts include no opening, or when most of at least 3 opened articles cannot be read. What matched or was added is never the test.
+- The dashboard warns after any failed run while the scraper is on. Warnings from retries while unreachable share one dismissal until a run succeeds.

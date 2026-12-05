@@ -8,6 +8,7 @@ import {
   followUpThresholdsSchema,
   lastRestoreSchema,
   type ScheduledBackup,
+  type ScraperSettings,
   scheduledBackupSchema,
   scraperRunSchema,
   scraperSettingsSchema,
@@ -72,6 +73,14 @@ export const SCRAPER = "scraper";
 /** The scraper's switch and keywords; undefined until they are saved, which means off. */
 export async function getScraperSettings(db: Executor) {
   return scraperSettingsSchema.safeParse(await getSetting(db, SCRAPER)).data;
+}
+
+export async function setScraperSettings(
+  db: Executor,
+  value: ScraperSettings,
+  now = Date.now(),
+): Promise<void> {
+  await setSetting(db, SCRAPER, scraperSettingsSchema.parse(value), now);
 }
 
 export const SCRAPER_RUN = "scraper_run";

@@ -59,3 +59,7 @@ For SarkariResult, use the feed only: its robots.txt shows no intent to welcome 
 ## Amendment (2026-12-05): FreeJobAlert's sitemap and articles
 
 Read before the adapter: the news sitemap listed in robots.txt, and three articles under `/articles/`, which robots.txt allows. The adapter uses the sitemap and the articles that match (ADR 0014), and keeps a page's short summary, never the article text.
+
+## Amendment (2026-12-06): a site that could not be reached
+
+When nothing answered at all in a run (no response, not an error status), which usually means this computer is offline, the next run may start after 3 hours instead of the next day, and the back-off is not lengthened. The fourth such run in a row is treated as a failing source again, because a site that drops our connections looks the same: from then on the usual daily rule and back-off apply. Such a run makes at most three requests.
