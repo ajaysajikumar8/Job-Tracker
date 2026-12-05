@@ -17,6 +17,7 @@ import { bootstrapDatabase } from "../db/bootstrap";
 import { type Database, openDatabase } from "../db/client";
 import { getAiConfig, saveAiOverrides, setAllowCloudPii } from "../db/repositories/ai-config";
 import { changeStage } from "../db/repositories/applications";
+import { ingestToBacklog } from "../db/repositories/backlog";
 import {
   getEmbeddingStatus,
   getPin,
@@ -39,6 +40,7 @@ import {
   refCategories,
   refRegions,
   reminderDismissals,
+  settings,
   tasks,
 } from "../db/schema";
 import { seedLookups } from "../db/seed/seed";
@@ -233,6 +235,48 @@ describe("a complete restore", () => {
     expect(await listPreRestore(dataDir)).toEqual([]);
     await restart();
     expect((await target.db.select().from(profile)).length).toBe(1);
+  });
+
+  it.each([
+    [
+      "a Backlog item",
+      (db: Database["db"]) =>
+        ingestToBacklog(db, {
+          sourceType: "CLIPPER",
+          sourceUrl: "https://careers.example/1",
+          candidate: { title: "Only in the Backlog" },
+        }),
+    ],
+    [
+      "a setting",
+      (db: Database["db"]) =>
+        setFollowUpThresholds(db, { applied_days: 9, assessment_days: 4, cold_days: 50 }),
+    ],
+  ])("writes a pre-restore file when %s is all there is", async (_label, add) => {
+    await add(target.db);
+    const before = await snapshotOf(target.db);
+    const result = await stage(upload(await sourceBackup()));
+
+    const saved = openBackup(
+      readFileSync(join(backupsDir(dataDir), result.preRestore as string)),
+      RUNNING_KEY,
+    );
+    expect(saved.tables).toEqual(before.tables);
+  });
+
+  it("leaves out settings that a backup never holds, even when the file has them", async () => {
+    const forged = rewriteBackup(await sourceBackup(), BACKUP_KEY, ({ tables }) => {
+      for (const key of ["ai_byok_api_key", "clip_token_hash", "passcode_hash"]) {
+        tables.settings?.push({ key, value: "planted", createdAt: 1, updatedAt: 1 });
+      }
+    });
+    await stage(upload(forged));
+    await restart();
+    const keys = (await target.db.select().from(settings)).map((row) => row.key);
+    for (const key of ["ai_byok_api_key", "clip_token_hash", "passcode_hash"]) {
+      expect(keys).not.toContain(key);
+    }
+    expect(keys).toContain("last_restore");
   });
 
   it("keeps only the newest three pre-restore files", async () => {

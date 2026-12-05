@@ -8,7 +8,7 @@ import { migrateTo } from "../db/migrate-to";
 import type { Executor } from "../db/repositories/executor";
 import { LAST_RESTORE, setSetting } from "../db/repositories/settings";
 import { enqueue } from "../db/repositories/tasks";
-import { files, jobPostings, profile, settings } from "../db/schema";
+import { profile, settings } from "../db/schema";
 import { schemas } from "../db/validation";
 import { BackupFormatError, BackupKeyError } from "./errors";
 import { createBackup } from "./export";
@@ -79,6 +79,8 @@ async function insertRows(
     if (entries.some(([property]) => !COLUMN_PROPERTY.test(property))) {
       throw new RestoreError(`The ${spec.name} data has a column this app does not recognise.`);
     }
+    // What an export leaves out, such as a credential, is not taken back in from a file.
+    if (spec.keep && !spec.keep(row as Row)) continue;
     const columns = entries.map(([property]) => sql.identifier(toColumn(property)));
     const values = entries.map(
       ([property, value]) => sql`${toDatabaseValue(value, jsonProperties.has(property))}`,
@@ -185,9 +187,11 @@ async function recordRestore(
   }
 }
 
+/** Whether there is anything a backup would carry, and so something to copy before a restore. */
 async function hasUserData(db: Executor): Promise<boolean> {
-  for (const table of [profile, jobPostings, files]) {
-    if ((await db.select().from(table).limit(1)).length > 0) return true;
+  for (const spec of EXPORTED) {
+    const rows: Row[] = await db.select().from(spec.table);
+    if (rows.some((row) => spec.keep?.(row) ?? true)) return true;
   }
   return false;
 }
