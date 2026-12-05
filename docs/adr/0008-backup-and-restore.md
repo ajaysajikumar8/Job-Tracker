@@ -163,3 +163,12 @@ From the security review of restore.
 - **Restore applies the export's row filter on the way in.** A setting or lookup row that an export would leave out (a secret, an install-specific setting, a seeded lookup) is skipped, even when the file holds it. Before, a file made by someone holding its key could plant an API key or a clipper pairing code. Left-out columns (the vectors) are not filtered.
 - **The pre-restore copy is made whenever any exported table has a row after that filter.** Before, only a profile, a job or a file counted, so an install holding only Backlog items or settings was replaced with no copy.
 
+## Amendment (2026-12-06): what the ZIP reader refuses
+
+From the security review of restore. The limits could be got around, and a small crafted file could keep the worker busy before any key was checked.
+
+- **The reader stops at the first bad entry**, a repeated name included.
+- **The two outer entries must be stored uncompressed**, as every release has written them, so nothing is inflated before the key is checked. A backup that was unpacked and zipped again with compression is refused.
+- **A stored entry must state its true size**, the entries together cannot be larger than the file, and the payload may not hold more files than its manifest declares.
+- **Known limit:** inside the payload, so only from someone holding the key, a compressed entry can state a tiny size and expand far beyond it. Memory stays bounded, but the time to decode it does not. A streaming inflate with an output cap would close this; not built.
+

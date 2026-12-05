@@ -41,11 +41,20 @@ const BACKOFF_MS = 500;
 const BREAKER_FAILURES = 3;
 const BREAKER_COOLDOWN_MS = 60_000;
 
-/** Pulls the JSON out of a reply, tolerating the code fence small models like to add. */
+/**
+ * The reply without the code fence small models like to add. Plain string checks: a pattern for
+ * this can be made to backtrack for minutes.
+ */
+function unfenced(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("```") || !trimmed.endsWith("```")) return text;
+  return trimmed.slice(3, -3).replace(/^json/i, "").trim();
+}
+
+/** Pulls the JSON out of a reply. */
 function parseJson(text: string): unknown {
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text.trim());
   try {
-    return JSON.parse(fenced?.[1] ?? text);
+    return JSON.parse(unfenced(text));
   } catch {
     return undefined;
   }

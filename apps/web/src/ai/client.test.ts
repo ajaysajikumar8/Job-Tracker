@@ -123,6 +123,43 @@ describe("mode and configuration", () => {
   });
 });
 
+describe("a reply wrapped in a code fence", () => {
+  const read = (reply: string) =>
+    setup({ mode: "ollama" }, scripted(reply)).client.generate("skillExtraction", {
+      system: "s",
+      user: "u",
+      schema,
+      promptVersion: "v1",
+    });
+
+  it.each([
+    `\`\`\`json\n${GOOD}\n\`\`\``,
+    `\`\`\`\n${GOOD}\n\`\`\``,
+    `\`\`\`JSON${GOOD}\`\`\``,
+    `  \n\`\`\`json \n\u00a0${GOOD}\n\n\`\`\`  \n`,
+  ])("is read: %j", async (reply) => {
+    expect((await read(reply)).value).toEqual({ skills: ["TypeScript"] });
+  });
+
+  it.each([
+    `\`\`\`javascript\n${GOOD}\n\`\`\``,
+    `Here you are: \`\`\`json\n${GOOD}\n\`\`\``,
+    `\`\`\`json\n${GOOD}`,
+    "```",
+    "``````",
+  ])("is refused: %j", async (reply) => {
+    await expect(read(reply)).rejects.toMatchObject({ kind: "invalid_output" });
+  });
+
+  it("is read in no time even when made to be slow", async () => {
+    const from = Date.now();
+    await expect(read(`\`\`\`${" ".repeat(4000)}x`)).rejects.toMatchObject({
+      kind: "invalid_output",
+    });
+    expect(Date.now() - from).toBeLessThan(1500);
+  });
+});
+
 describe("the personal-data guard", () => {
   const ELSEWHERE = { mode: "ollama", ollamaBaseUrl: "https://models.example/v1" } as const;
   const parse = (client: AIClient) =>
