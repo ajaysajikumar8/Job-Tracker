@@ -56,3 +56,9 @@ Nothing here needs Python. Its advantage is reading PDF tables, which is Phase 3
 - The worker queues a due run when it starts and then hourly; saving the settings does so at once. There is no "run now" button: under the once-a-day rule it would mostly refuse.
 - A run that goes through still fails when the sitemap lists no article, when 20 or more posts include no opening, or when most of at least 3 opened articles cannot be read. What matched or was added is never the test.
 - The dashboard warns after any failed run while the scraper is on. Warnings from retries while unreachable share one dismissal until a run succeeds.
+
+## Amendment (2026-12-06): Backlog cleanup
+
+- The worker cleans the Backlog when it starts and then hourly, not on the 03:00 hook, which a sleeping laptop misses.
+- A waiting item the scraper found is rejected once its last date has passed, or 60 days after it arrived when it has none. Rejected records untouched for 180 days are deleted, whichever way they arrived.
+- Clipped items are never rejected automatically, and clipping an item the scraper found makes it a clipped one.

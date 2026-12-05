@@ -85,6 +85,7 @@ Off until you turn it on in **Settings → Job scraper** and give it keywords. O
 - **Titles only, whole words.** `Nurse` does not match `Nurses`, and a place named only inside an article is not seen.
 - **Run the app about every two days.** The list reaches back roughly that far; older posts are missed.
 - **Later changes are not followed**, such as an extended last date.
+- **Waiting items clear themselves.** One the scraper found is rejected once its last date passes, or after 60 days if it has none; its details are dropped and only the address is kept, so it is not suggested again. Items you clipped, or clip afterwards, are left alone. Rejected records are deleted after 180 days.
 - A run can take ten minutes, and other background work (backups, restores, AI) waits for it.
 - It identifies itself as `JobTrackerBot/1.0`, follows robots.txt, waits between requests and runs at most once a day, or a few times three hours apart if the site could not be reached at all ([ADR 0013](docs/adr/0013-scraper-politeness.md)). Your keywords are matched on your computer and never sent.
 
