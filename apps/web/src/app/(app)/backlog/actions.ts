@@ -7,12 +7,21 @@ import {
   storeBacklogAccept,
   storeBacklogAccepts,
   storeBacklogRejects,
+  storeKeepBoth,
+  storeTrackedUpdate,
 } from "../../../db/repositories/bound";
 import { jobInputSchema } from "../../../db/validation";
 import { assertWritable } from "../../../write-guard";
 
 const idSchema = z.string().min(1).max(64);
 const idsSchema = z.array(idSchema).min(1).max(200);
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+/** 2,000 pairs is every pair of a group of sixty. */
+const keptSchema = z
+  .array(z.strictObject({ subject: digest, triggerKey: digest }))
+  .min(1)
+  .max(2000);
+const shownSchema = z.strictObject({ itemId: idSchema, jobId: idSchema, triggerKey: digest });
 
 const refresh = () => {
   revalidatePath("/", "layout");
@@ -73,4 +82,31 @@ export async function acceptItemAction(id: unknown, input: unknown): Promise<Acc
   }
   refresh();
   return { ok: true, jobId: result.jobId };
+}
+
+export type DuplicateActionResult = { ok: true } | { ok: false; error: string };
+
+export async function keepBothAction(pairs: unknown): Promise<DuplicateActionResult> {
+  assertWritable();
+  const parsed = keptSchema.safeParse(pairs);
+  if (!parsed.success) return { ok: false, error: "This group could not be kept." };
+  await storeKeepBoth(parsed.data);
+  refresh();
+  return { ok: true };
+}
+
+export async function updateTrackedJobAction(shown: unknown): Promise<DuplicateActionResult> {
+  assertWritable();
+  const parsed = shownSchema.safeParse(shown);
+  if (!parsed.success) return { ok: false, error: "This pair could not be found." };
+  const result = await storeTrackedUpdate(parsed.data);
+  refresh();
+  if (result.ok) return { ok: true };
+  return {
+    ok: false,
+    error:
+      result.reason === "changed"
+        ? "One of the two has changed since this page was loaded. Check it again."
+        : "The job could not be updated. Edit it by hand.",
+  };
 }

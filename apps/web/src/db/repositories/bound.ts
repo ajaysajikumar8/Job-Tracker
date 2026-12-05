@@ -20,9 +20,12 @@ import {
   acceptBacklogItem,
   acceptBacklogItems,
   countBacklog,
+  findDuplicateGroups,
   getBacklogItem,
+  keepBoth,
   listBacklog,
   rejectBacklogItems,
+  updateTrackedFromItem,
 } from "./backlog";
 import { getBackupTask, getRestoreTask, requestBackup, requestRestore } from "./backups";
 import { dismissReminder, getDashboard } from "./dashboard";
@@ -176,6 +179,11 @@ export const storeBacklogAccept = async (
 ) => acceptBacklogItem((await getDb()).db, id, data);
 export const storeBacklogRejects = async (ids: string[]) =>
   rejectBacklogItems((await getDb()).db, ids);
+export const loadDuplicateGroups = async () => findDuplicateGroups((await getDb()).db);
+export const storeKeepBoth = async (pairs: Parameters<typeof keepBoth>[1]) =>
+  keepBoth((await getDb()).db, pairs);
+export const storeTrackedUpdate = async (shown: Parameters<typeof updateTrackedFromItem>[1]) =>
+  updateTrackedFromItem((await getDb()).db, shown);
 
 export const loadClipTokenCreatedAt = async () => getClipTokenCreatedAt((await getDb()).db);
 export const storeClipToken = async () => createClipToken((await getDb()).db);

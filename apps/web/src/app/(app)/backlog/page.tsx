@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { BacklogTable } from "../../../components/backlog/backlog-table";
 import { PageHeader } from "../../../components/page-header";
 import { Empty, ErrorState, Loading } from "../../../components/ui/data-states";
-import { loadBacklog } from "../../../db/repositories/bound";
+import { loadBacklog, loadDuplicateGroups } from "../../../db/repositories/bound";
 import { isDemo } from "../../../demo";
 
 export const metadata = { title: "Backlog · Job Application Tracker" };
@@ -38,5 +38,16 @@ async function Items() {
       </Empty>
     );
   }
-  return <BacklogTable rows={rows} readOnly={isDemo()} />;
+  return <BacklogTable rows={rows} readOnly={isDemo()} flagged={await flaggedItems()} />;
+}
+
+/** The duplicate check is a hint: if it fails, the Backlog is still listed, without it. */
+async function flaggedItems() {
+  try {
+    const groups = await loadDuplicateGroups();
+    return groups.flatMap((g) => g.members.filter((m) => m.kind === "backlog").map((m) => m.id));
+  } catch (error) {
+    console.error("The duplicate check failed", error);
+    return [];
+  }
 }
