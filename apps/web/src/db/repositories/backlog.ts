@@ -103,6 +103,15 @@ async function findPosting(db: Executor, sourceUrl: string) {
   return posting;
 }
 
+/** Every address already waiting, rejected or tracked, in its compared form. */
+export async function knownSourceUrls(db: Executor): Promise<Set<string>> {
+  const waiting = await db.select({ url: backlogItems.sourceUrl }).from(backlogItems);
+  const tracked = await db.select({ url: jobPostings.sourceUrl }).from(jobPostings);
+  return new Set(
+    [...waiting, ...tracked].flatMap(({ url }) => (url ? (normalizeSourceUrl(url) ?? []) : [])),
+  );
+}
+
 export async function ingestToBacklog(
   db: Executor,
   input: IngestInput,

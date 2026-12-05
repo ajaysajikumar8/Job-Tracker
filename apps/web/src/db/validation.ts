@@ -317,6 +317,42 @@ export const scheduledBackupSchema = z.strictObject({
 });
 export type ScheduledBackup = z.infer<typeof scheduledBackupSchema>;
 
+/** `settings` key `scraper`: the switch and the words a title must contain (ADR 0014). */
+export const scraperSettingsSchema = z.strictObject({
+  enabled: z.boolean(),
+  keywords: z.array(z.string().trim().min(1).max(60)).max(50).transform(dedupeIgnoringCase),
+});
+export type ScraperSettings = z.infer<typeof scraperSettingsSchema>;
+
+const count = z.number().int().min(0);
+
+/** `settings` key `scraper_run`: how the last finished run went. Install-specific. */
+export const scraperRunSchema = z.strictObject({
+  finishedAt: z.number().int(),
+  lastOkAt: z.number().int().nullable(),
+  error: z.string().nullable(),
+  failures: count,
+  holdUntil: z.number().int().nullable(),
+  stoppedBy: z.enum(["done", "time", "requests", "site", "error"]),
+  counts: z.strictObject({
+    listed: count,
+    openings: count,
+    matched: count,
+    opened: count,
+    left: count,
+    failed: count,
+    noPosting: count,
+    expired: count,
+    created: count,
+    restored: count,
+    updated: count,
+    unchanged: count,
+    ignored: count,
+    invalid: count,
+  }),
+});
+export type ScraperRun = z.infer<typeof scraperRunSchema>;
+
 /** `settings` key `ai_overrides`: only the AI fields the user has overridden (ADR 0005). The API key is kept apart, under a secret-named key, so backups leave it out. */
 export const aiOverridesSchema = z.strictObject({
   mode: z.enum(["none", "ollama", "byok"]).optional(),

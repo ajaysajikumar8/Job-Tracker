@@ -57,6 +57,7 @@ export const INSTALL_SPECIFIC_SETTINGS = new Set([
   "ai_allow_cloud_pii",
   "embedding_paused",
   "scheduled_backup",
+  "scraper_run",
 ]);
 
 export const isExportableSetting = (key: string) =>
