@@ -28,11 +28,38 @@ export function classify(error: unknown): ProviderError | undefined {
   return new ProviderError("bad_request");
 }
 
+const notAnApi = () => new ProviderError("transient", "not_an_api");
+
+/** Runs one SDK call. A reply the SDK cannot read comes out of it as a plain parsing error. */
 async function guard<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    throw classify(error) ?? error;
+    const unreadable =
+      error instanceof SyntaxError || error instanceof TypeError || error instanceof RangeError;
+    throw classify(error) ?? (unreadable ? notAnApi() : error);
+  }
+}
+
+/**
+ * An SDK client that takes nothing from the shell: it would otherwise send OpenAI's organisation,
+ * project and custom headers to whatever address is configured.
+ */
+function createSdk(baseURL: string, apiKey: string) {
+  // No option turns the custom headers off, and they are read while the client is built.
+  const headers = process.env.OPENAI_CUSTOM_HEADERS;
+  delete process.env.OPENAI_CUSTOM_HEADERS;
+  try {
+    return new OpenAI({
+      baseURL,
+      apiKey,
+      maxRetries: 0,
+      organization: null,
+      project: null,
+      adminAPIKey: null,
+    });
+  } finally {
+    if (headers !== undefined) process.env.OPENAI_CUSTOM_HEADERS = headers;
   }
 }
 
@@ -44,11 +71,11 @@ function openAiProvider(
   /** Asks the provider for vectors of this size. Only for providers whose models can be shortened. */
   dimensions?: number,
 ): Provider {
-  const sdk = new OpenAI({ baseURL, apiKey, maxRetries: 0 });
+  const sdk = createSdk(baseURL, apiKey);
   return {
-    chat: ({ model, system, user }) =>
-      guard(async () => {
-        const reply = await sdk.chat.completions.create(
+    chat: async ({ model, system, user }) => {
+      const reply = await guard(() =>
+        sdk.chat.completions.create(
           {
             model,
             temperature: 0,
@@ -60,17 +87,24 @@ function openAiProvider(
             ],
           },
           { timeout: timeouts.chatMs },
-        );
-        return reply.choices[0]?.message?.content ?? "";
-      }),
-    embed: ({ model, input }) =>
-      guard(async () => {
-        const reply = await sdk.embeddings.create(
+        ),
+      );
+      if (!Array.isArray(reply?.choices)) throw notAnApi();
+      const content: unknown = reply.choices[0]?.message?.content;
+      return typeof content === "string" ? content : "";
+    },
+    embed: async ({ model, input }) => {
+      const reply = await guard(() =>
+        sdk.embeddings.create(
           { model, input, ...(dimensions === undefined ? {} : { dimensions }) },
           { timeout: timeouts.embedMs },
-        );
-        return [...reply.data].sort((a, b) => a.index - b.index).map((item) => item.embedding);
-      }),
+        ),
+      );
+      const items = reply?.data;
+      if (!Array.isArray(items) || !items.every((item) => Array.isArray(item?.embedding)))
+        throw notAnApi();
+      return [...items].sort((a, b) => a.index - b.index).map((item) => item.embedding);
+    },
   };
 }
 

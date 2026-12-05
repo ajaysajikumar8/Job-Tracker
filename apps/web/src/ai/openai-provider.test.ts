@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import OpenAI from "openai";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AiConfig } from "../db/repositories/ai-config";
 import { AIClient } from "./client";
 import { ProviderError } from "./errors";
@@ -10,14 +10,19 @@ import { classify, createProviders } from "./openai-provider";
 // The adapter is tested against a real HTTP server that speaks the OpenAI wire format, so the SDK,
 // the error mapping and the request shape are all exercised, not mocked.
 
-type Seen = { path: string; auth: string | undefined; body: Record<string, unknown> };
+type Seen = {
+  path: string;
+  auth: string | undefined;
+  headers: IncomingMessage["headers"];
+  body: Record<string, unknown>;
+};
 let server: Server;
 let base: string;
 let seen: Seen[] = [];
 let respond: (
   req: IncomingMessage,
   body: Record<string, unknown>,
-) => { status: number; json: unknown };
+) => { status: number; json?: unknown; text?: string; type?: string };
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -27,10 +32,15 @@ beforeAll(async () => {
     });
     req.on("end", () => {
       const body = raw ? JSON.parse(raw) : {};
-      seen.push({ path: req.url ?? "", auth: req.headers.authorization, body });
-      const { status, json } = respond(req, body);
-      res.writeHead(status, { "content-type": "application/json" });
-      res.end(JSON.stringify(json));
+      seen.push({
+        path: req.url ?? "",
+        auth: req.headers.authorization,
+        headers: req.headers,
+        body,
+      });
+      const { status, json, text, type } = respond(req, body);
+      res.writeHead(status, { "content-type": type ?? "application/json" });
+      res.end(text ?? JSON.stringify(json));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -204,6 +214,62 @@ describe("the OpenAI-compatible provider", () => {
   });
 });
 
+describe("an address that does not answer as an API", () => {
+  const PAGE = "<html>Sign in to the Wi-Fi</html>";
+  it.each([
+    ["a web page", PAGE, "text/html"],
+    ["a web page labelled JSON", PAGE, "application/json"],
+    ["other JSON", '{"ok":true}', "application/json"],
+    ["null", "null", "application/json"],
+    ["an empty body", "", "application/json"],
+    ["a list that is not one", '{"data":"x","choices":"x"}', "application/json"],
+    ["a list with a hole", '{"data":[null]}', "application/json"],
+    ["an item with no vector", '{"data":[{}]}', "application/json"],
+    ["a vector cut short", '{"data":[{"embedding":"abc"}]}', "application/json"],
+  ])("treats %s as a provider that is not there, for both calls", async (_label, text, type) => {
+    respond = () => ({ status: 200, text, type });
+    const provider = createProviders(config()).ollama;
+    const expected = { name: "ProviderError", kind: "transient", cause: "not_an_api" };
+    await expect(provider.chat({ model: "m", system: "s", user: "u" })).rejects.toMatchObject(
+      expected,
+    );
+    await expect(provider.embed({ model: "m", input: ["x"] })).rejects.toMatchObject(expected);
+  });
+
+  it("returns a reply with no text as empty, for the schema check to refuse", async () => {
+    respond = () => ({ status: 200, json: { choices: [{ message: { content: { a: 1 } } }] } });
+    const provider = createProviders(config()).ollama;
+    expect(await provider.chat({ model: "m", system: "s", user: "u" })).toBe("");
+  });
+
+  it("still reads vectors sent in the compact (base64) form", async () => {
+    const embedding = Buffer.from(new Float32Array([0.5, -2]).buffer).toString("base64");
+    respond = () => ({ status: 200, json: { data: [{ index: 0, embedding }] } });
+    const provider = createProviders(config()).byok;
+    expect(await provider.embed({ model: "m", input: ["x"] })).toEqual([[0.5, -2]]);
+  });
+});
+
+describe("variables in the shell", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("are not sent to any provider, and are left as they were", async () => {
+    vi.stubEnv("OPENAI_ORG_ID", "org-from-shell");
+    vi.stubEnv("OPENAI_PROJECT_ID", "project-from-shell");
+    vi.stubEnv("OPENAI_ADMIN_KEY", "admin-from-shell");
+    vi.stubEnv("OPENAI_CUSTOM_HEADERS", "x-from-shell: secret");
+    respond = () => chatReply("{}");
+    seen = [];
+    const providers = createProviders(config());
+    await providers.ollama.chat({ model: "m", system: "s", user: "u" });
+    await providers.byok.chat({ model: "m", system: "s", user: "u" });
+    expect(seen.map((s) => s.auth)).toEqual(["Bearer ollama", "Bearer sk-TEST-KEY"]);
+    expect(JSON.stringify(seen.map((s) => s.headers))).not.toContain("from-shell");
+    expect(seen.flatMap((s) => Object.keys(s.headers))).not.toContain("x-from-shell");
+    expect(process.env.OPENAI_CUSTOM_HEADERS).toBe("x-from-shell: secret");
+  });
+});
+
 describe("classify", () => {
   it("leaves things that are not provider failures alone", () => {
     expect(classify(new TypeError("bug"))).toBeUndefined();
@@ -233,6 +299,36 @@ describe("classify", () => {
 });
 
 describe("end to end through the client", () => {
+  it("uses the other provider when one answers with a web page", async () => {
+    const cloud = createServer((_, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(chatReply('{"skills":["Rust"]}').json));
+    });
+    await new Promise<void>((resolve) => cloud.listen(0, "127.0.0.1", resolve));
+    try {
+      respond = () => ({ status: 200, text: "<html></html>", type: "text/html" });
+      const cfg = config({
+        textProvider: "ollama",
+        byokBaseUrl: `http://127.0.0.1:${(cloud.address() as AddressInfo).port}/v1`,
+      });
+      const client = new AIClient({
+        config: cfg,
+        providers: createProviders(cfg),
+        sleep: async () => {},
+      });
+      const { z } = await import("zod");
+      const result = await client.generate("skillExtraction", {
+        system: "s",
+        user: "u",
+        schema: z.object({ skills: z.array(z.string()) }),
+        promptVersion: "v1",
+      });
+      expect(result).toMatchObject({ provider: "byok", value: { skills: ["Rust"] } });
+    } finally {
+      await new Promise<void>((resolve) => cloud.close(() => resolve()));
+    }
+  });
+
   it("runs a task against the server and falls back when the first provider is rejected", async () => {
     const cloud = createServer((_, res) => {
       res.writeHead(200, { "content-type": "application/json" });

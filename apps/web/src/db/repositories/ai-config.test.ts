@@ -78,6 +78,18 @@ describe("getAiConfig", () => {
   });
 });
 
+describe("an address saved before Settings was stricter", () => {
+  it("is read as it was, so the other settings are not lost with it", async () => {
+    await setSetting(t.db, AI_OVERRIDES, { mode: "ollama", ollama_base_url: "ftp://old.example" });
+    await saveAiOverrides(t.db, { extraction_model: "tiny" });
+    expect(await getAiConfig(t.db)).toMatchObject({
+      mode: "ollama",
+      ollamaBaseUrl: "ftp://old.example",
+      extractionModel: "tiny",
+    });
+  });
+});
+
 describe("a changed address", () => {
   const consent = async () => (await getAiConfig(t.db)).allowCloudPii;
   const savedKey = async () => (await getAiConfig(t.db)).byokApiKey;
