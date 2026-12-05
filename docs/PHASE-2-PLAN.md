@@ -166,7 +166,7 @@ Already built in Phase 1: `applications.post_mortem_notes`, `rejection_reason`, 
 - ~~**CI: Ruff and pytest.**~~ Lapsed with ADR 0014.
 - [ ] **Extension distribution:** include the three font licence texts (OFL) in any zip or signed build; unpacked-load instructions for Chrome; Firefox signing (see P2-M6); store submission is a separate decision.
 - [ ] **Tests:** a vitest integration test from an adapter fixture into `ingestToBacklog` (covered by `src/scraper/run.test.ts`); a Playwright test on a **temporary install** (temp `DATA_DIR`, test `RECOVERY_KEY`, test token) goes POST `/api/clips` → Backlog → Accept (the existing Playwright suite runs only on the read-only demo). Add `/backlog` to the demo e2e screens now.
-- [ ] **Security review** of the clip endpoint, the scraper's reading of outside pages and the extension permissions.
+- [x] **Security review** of the clip endpoint, the scraper's reading of outside pages and the extension permissions. **Done 2026-12-06:** framing forbidden, and four ways a hostile page or site could stall the app or end a run closed. Large request bodies held in memory stay a known limit (ADR 0003). Restore from backup files and the AI provider calls were not covered.
 - [ ] **Demo:** sample Backlog rows and one duplicate group in `make-demo-db`/`demo-data.ts` (the demo's `/backlog` is empty today); clip endpoint and scraper controls stay disabled.
 - [ ] **Update `MEMORY.md`, `docs/STACK.md`, the ADR index and backup fixtures.**
 
