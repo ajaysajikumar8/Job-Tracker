@@ -23,7 +23,13 @@ const SQLITE_HEADER = "SQLite format 3\0";
 
 export type DemoDbSummary = { path: string; bytes: number; rows: Record<string, number> };
 
-const TABLES = ["profile", "job_postings", "applications", "stage_history"] as const;
+const TABLES = [
+  "profile",
+  "job_postings",
+  "applications",
+  "stage_history",
+  "backlog_items",
+] as const;
 
 /** First bytes of the file: a plain SQLite database starts with this text, an encrypted one does not. */
 function looksPlain(path: string): boolean {

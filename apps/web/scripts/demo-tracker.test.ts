@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applications, jobPostings, profile } from "../src/db/schema";
+import { findDuplicateGroups } from "../src/db/repositories/backlog";
+import { applications, backlogItems, jobPostings, profile } from "../src/db/schema";
 import { seedLookups } from "../src/db/seed/seed";
 import { createTestDb } from "../src/db/testing";
-import { DEMO_JOBS } from "./demo-data";
+import { DEMO_BACKLOG, DEMO_JOBS } from "./demo-data";
 import { buildDemoTracker } from "./demo-tracker";
 
 const TODAY = new Date("2026-11-30T09:00:00.000Z");
@@ -98,6 +99,28 @@ describe("the demo tracker", () => {
       for (const skill of job.skills ?? [])
         expect(text, `${job.ref}: ${skill}`).toContain(skill.toLowerCase());
     }
+  });
+
+  it("leaves invented items from both sources waiting in the Backlog", async () => {
+    const rows = await t.db.select().from(backlogItems);
+    expect(rows).toHaveLength(DEMO_BACKLOG.length);
+    expect(new Set(rows.map((r) => r.status))).toEqual(new Set(["pending"]));
+    expect(new Set(rows.map((r) => r.sourceType))).toEqual(new Set(["SCRAPER", "CLIPPER"]));
+    expect(DEMO_BACKLOG.some((item) => item.deadlineInDays === undefined)).toBe(true);
+    for (const row of rows) expect(new URL(row.sourceUrl).hostname).toMatch(/\.example$/);
+  });
+
+  it("holds one duplicate pair: a later notice for a tracked job", async () => {
+    const groups = await findDuplicateGroups(t.db, TODAY.getTime());
+    expect(groups).toHaveLength(1);
+    const [item, job] = groups[0]?.members ?? [];
+    expect(item).toMatchObject({ kind: "backlog", sourceUrl: DEMO_BACKLOG[0]?.url });
+    expect(job).toMatchObject({ kind: "posting", id: ids.get("g-je-cs")?.jobId });
+    expect(groups[0]?.pairs).toHaveLength(1);
+    expect(groups[0]?.pairs[0]?.update.map((change) => change.field)).toEqual([
+      "deadline_on",
+      "vacancies",
+    ]);
   });
 
   it("holds no real-looking contact details or links", () => {

@@ -4,6 +4,7 @@
 import { eq } from "drizzle-orm";
 import { FIT_VERSION } from "../src/ai/fit";
 import { changeStage, recordFollowUp, setRecruiter } from "../src/db/repositories/applications";
+import { ingestToBacklog } from "../src/db/repositories/backlog";
 import { setEligibilityOverride } from "../src/db/repositories/eligibility";
 import type { Executor } from "../src/db/repositories/executor";
 import { createJob, repostJob } from "../src/db/repositories/jobs";
@@ -17,11 +18,14 @@ import {
   recruiterInputSchema,
   stageChangeInputSchema,
 } from "../src/db/validation";
-import { DEMO_JOBS, DEMO_PROFILE, DEMO_SOURCE, type DemoJob } from "./demo-data";
+import { DEMO_BACKLOG, DEMO_JOBS, DEMO_PROFILE, DEMO_SOURCE, type DemoJob } from "./demo-data";
 
 const DAY_MS = 86_400_000;
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+
+const dayFrom = (today: Date, days: number | undefined) =>
+  days === undefined ? undefined : isoDate(new Date(today.getTime() + days * DAY_MS));
 
 function dateOfBirth(today: Date): string {
   const months = DEMO_PROFILE.ageYears * 12 + DEMO_PROFILE.ageExtraMonths;
@@ -58,7 +62,7 @@ function criteriaFor(job: DemoJob, deadlineOn: string | undefined) {
   };
 }
 
-/** Writes the demo profile and every demo job. Needs a migrated database with the lookups seeded. */
+/** Writes the demo profile, every demo job and the waiting Backlog items. Needs a migrated database with the lookups seeded. */
 export async function buildDemoTracker(
   db: Executor,
   today: Date,
@@ -95,10 +99,7 @@ export async function buildDemoTracker(
       if (!result.ok) throw new Error(`${job.ref}: repost failed (${result.reason})`);
       ids = result;
     } else {
-      const deadlineOn =
-        job.deadlineInDays === undefined
-          ? undefined
-          : isoDate(new Date(today.getTime() + job.deadlineInDays * DAY_MS));
+      const deadlineOn = dayFrom(today, job.deadlineInDays);
       ids = await createJob(
         db,
         jobInputSchema.parse({
@@ -169,6 +170,27 @@ export async function buildDemoTracker(
         note: job.override.note,
       });
     }
+  }
+
+  for (const item of DEMO_BACKLOG) {
+    const result = await ingestToBacklog(
+      db,
+      {
+        sourceType: item.source,
+        sourceUrl: item.url,
+        candidate: {
+          sector_type: item.sector,
+          organization: item.organization,
+          title: item.title,
+          work_model: item.workModel,
+          vacancies: item.vacancies,
+          deadline_on: dayFrom(today, item.deadlineInDays),
+          description_text: item.description,
+        },
+      },
+      today.getTime(),
+    );
+    if (result.status !== "created") throw new Error(`${item.url}: ${result.status}`);
   }
   return made;
 }

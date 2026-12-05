@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DEMO_JOBS } from "./demo-data";
+import { DEMO_BACKLOG, DEMO_JOBS } from "./demo-data";
 import { makeDemoDb } from "./make-demo-db";
 
 let dir: string;
@@ -24,6 +24,7 @@ describe("makeDemoDb", () => {
       job_postings: DEMO_JOBS.length,
       applications: DEMO_JOBS.length,
       stage_history: expect.any(Number),
+      backlog_items: DEMO_BACKLOG.length,
     });
     expect(readdirSync(join(dir, "nested"))).toEqual(["demo.db"]);
   });
