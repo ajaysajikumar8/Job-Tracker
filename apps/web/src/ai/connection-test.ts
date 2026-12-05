@@ -96,12 +96,16 @@ export type MatchingNotice = { tone: "warn" | "bad"; name: string; text: string 
  * What to tell the user when their own provider lacks the embedding model, given what Ollama said
  * about serving it. Embeddings are tried on Ollama first, so Ollama having it is not a failure.
  */
-export function missingModelNotice(model: string, ollama: CheckResult): MatchingNotice {
+export function missingModelNotice(
+  model: string,
+  ollama: CheckResult,
+  where = "on this computer",
+): MatchingNotice {
   if (ollama.ok) {
     return {
       tone: "warn",
       name: "Matching: done by Ollama",
-      text: `Your provider does not have "${model}". Ollama on this computer has it and does the matching instead.`,
+      text: `Your provider does not have "${model}". Ollama ${where} has it and does the matching instead.`,
     };
   }
   const advice =
@@ -111,12 +115,12 @@ export function missingModelNotice(model: string, ollama: CheckResult): Matching
     ? {
         tone: "bad",
         name: "Matching: problem",
-        text: `Neither your provider nor Ollama on this computer has "${model}". ${advice} add the model to Ollama.`,
+        text: `Neither your provider nor Ollama ${where} has "${model}". ${advice} add the model to Ollama.`,
       }
     : {
         tone: "bad",
         name: "Matching: problem",
-        text: `Your provider does not have "${model}", and Ollama on this computer could not be used instead (${ollama.problem}) ${advice} ${fix}`,
+        text: `Your provider does not have "${model}", and Ollama ${where} could not be used instead (${ollama.problem}) ${advice} ${fix}`,
       };
 }
 

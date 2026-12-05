@@ -368,6 +368,13 @@ export const aiOverridesSchema = z.strictObject({
 });
 export type AiOverrides = z.infer<typeof aiOverridesSchema>;
 
+/** `settings` key `ai_allow_cloud_pii`: the servers outside this computer that consent was given for. */
+export const aiConsentSchema = z.strictObject({
+  byok: z.string().nullable(),
+  ollama: z.string().nullable(),
+});
+export type AiConsent = z.infer<typeof aiConsentSchema>;
+
 /** `settings` key `follow_up_thresholds`: days of silence before a reminder (PHASE-1-PLAN M7). */
 const thresholdDays = z.number().int().min(1).max(365);
 export const followUpThresholdsSchema = z.strictObject({

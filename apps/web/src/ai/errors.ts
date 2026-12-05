@@ -23,6 +23,7 @@ export class ProviderError extends Error {
 
 export type AiErrorKind =
   | "disabled" // mode is none
+  | "consent_needed" // personal data, and no provider it may go to: waits for the user
   | "unavailable" // providers are down or rate limited: try again later
   | "model_unavailable" // no provider serves the model
   | "rejected" // the request itself was refused
@@ -43,6 +44,6 @@ export class AiError extends Error {
 
   /** True when the same task may succeed later, so it should stay queued rather than fail. */
   get retryable() {
-    return this.kind === "unavailable";
+    return this.kind === "unavailable" || this.kind === "consent_needed";
   }
 }

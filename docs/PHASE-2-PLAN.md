@@ -171,7 +171,7 @@ Already built in Phase 1: `applications.post_mortem_notes`, `rejection_reason`, 
   - [x] Restore: copies first whenever there is anything a backup would carry, and skips what an export leaves out (ADR 0008 amendment).
   - [ ] AI: small hardening (replies that are not JSON, shell variables passed to providers, which address schemes are accepted) and the job page's link.
   - [ ] Limits on reading an AI reply and a backup ZIP.
-  - [ ] Cloud consent: require it for an Ollama address that is not this computer (decided 2026-12-06; ADR 0005 amendment), and settle what a changed provider address does to consent and the saved key (proposed: turn consent off and ask for the key again).
+  - [x] Consent: needed for anything off this computer, Ollama included, and tied to the server; moving the provider drops consent and the saved key (ADR 0005 amendment, 2026-12-06).
 - [x] **Demo:** sample Backlog rows and one duplicate group in `make-demo-db`/`demo-data.ts` (the demo's `/backlog` is empty today); clip endpoint and scraper controls stay disabled. **Built 2026-12-06:** six invented items, one of them a later notice for a tracked job; `/backlog/duplicates` is shown read-only (actions disabled, no Review link). A demo database built once loses the group when that job passes 120 days, and its last dates pass, so a hosted demo has to be rebuilt now and then.
 - [ ] **Update `MEMORY.md`, `docs/STACK.md`, the ADR index and backup fixtures.**
 

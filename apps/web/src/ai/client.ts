@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { AiConfig } from "../db/repositories/ai-config";
+import { isThisComputer } from "./address";
 import { EMBEDDING_DIMENSIONS } from "./embedding-text";
 import { AiError, type AiErrorKind, type FailureKind, ProviderError } from "./errors";
 import { AI_TASKS, type EmbedTaskName, type GenerateTaskName, type TaskSpec } from "./tasks";
@@ -126,7 +127,7 @@ export class AIClient {
 
   private isConfigured(provider: ProviderName, kind: TaskSpec["kind"]): boolean {
     const { config } = this.options;
-    if (provider === "ollama") return true; // always has a URL: the built-in default is local
+    if (provider === "ollama") return true; // always has a URL: there is a built-in default
     return Boolean(config.byokBaseUrl && config.byokApiKey && this.modelFor(provider, kind));
   }
 
@@ -144,9 +145,10 @@ export class AIClient {
 
   /**
    * The providers a task may use right now, plus warnings for any that were left out on purpose.
-   * Mode `ollama` never uses a cloud provider. A task that handles personal data skips a cloud
-   * provider unless the user allowed it. A cloud provider that is not set up is skipped quietly.
-   * Ollama is always in the list: it has a built-in local address.
+   * Mode `ollama` never uses a cloud provider. A task that handles personal data skips every
+   * provider that is not on this computer unless the user allowed it: the user's own provider
+   * always counts as elsewhere, Ollama when its address does. A cloud provider that is not set up
+   * is skipped quietly.
    */
   private candidates(task: TaskSpec): { providers: ProviderName[]; warnings: string[] } {
     const { config } = this.options;
@@ -157,12 +159,21 @@ export class AIClient {
       .filter((p) => config.mode === "byok" || p === "ollama")
       .filter((p) => this.isConfigured(p, task.kind))
       .filter((p) => {
-        if (!(task.containsPii && p === "byok" && !config.allowCloudPii)) return true;
+        const elsewhere = p === "byok" || !isThisComputer(config.ollamaBaseUrl);
+        if (!(task.containsPii && elsewhere && !config.allowCloudPii)) return true;
+        const name = p === "byok" ? "the byok provider" : "Ollama on another computer";
         warnings.push(
-          "Personal data was not sent to the byok provider: cloud processing is not allowed in Settings.",
+          `Personal data was not sent to ${name}: sending it off this computer is not allowed in Settings.`,
         );
         return false;
       });
+    if (providers.length === 0) {
+      throw new AiError(
+        "consent_needed",
+        "Waiting for your consent to send personal data off this computer (Settings → AI).",
+        warnings,
+      );
+    }
     const open = providers.filter((p) => !this.isOpen(p));
     if (open.length === 0) {
       throw new AiError(
@@ -247,8 +258,9 @@ export class AIClient {
 
   /** Every provider failed: say why in one error. A provider that is merely down wins, since a retry may work. */
   private exhausted(failures: FailureKind[], warnings: string[]): AiError {
-    const pick = (kind: FailureKind): AiErrorKind => {
-      const map: Record<FailureKind, AiErrorKind> = {
+    type Kind = Exclude<AiErrorKind, "consent_needed">; // decided before any provider is called
+    const pick = (kind: FailureKind): Kind => {
+      const map: Record<FailureKind, Kind> = {
         transient: "unavailable",
         auth: "auth",
         bad_request: "rejected",
@@ -258,7 +270,7 @@ export class AIClient {
       };
       return map[kind];
     };
-    const messages: Record<AiErrorKind, string> = {
+    const messages: Record<Kind, string> = {
       disabled: "AI is turned off.",
       unavailable: "No AI provider could be reached. The task will be tried again later.",
       model_unavailable: "No AI provider serves the configured model.",

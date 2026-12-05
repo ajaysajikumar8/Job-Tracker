@@ -330,6 +330,19 @@ describe("embed_profile", () => {
     expect(saved?.embedding).toBeNull();
   });
 
+  it("waits for consent while Ollama is on another computer, then sends", async () => {
+    const { handlers, state } = world("ok");
+    await setUpCloud();
+    await saveAiOverrides(t.db, { ollama_base_url: "http://192.168.1.20:11434/v1" });
+    const error = await handlers.embed_profile?.execute({}, ctx()).catch((e) => e);
+    expect(error).toBeInstanceOf(DeferTaskError);
+    expect(error.message).toContain("consent");
+    expect(state.calls).toEqual([]);
+    await setAllowCloudPii(t.db, true);
+    await handlers.embed_profile?.execute({}, ctx());
+    expect(state.calls).not.toEqual([]);
+  });
+
   it("goes to the cloud provider once consent is given", async () => {
     const { handlers, state } = world("down");
     await setUpCloud();

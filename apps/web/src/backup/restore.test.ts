@@ -393,6 +393,19 @@ describe("a complete restore", () => {
     expect((await getAiConfig(target.db)).allowCloudPii).toBe(false);
   });
 
+  it.each([
+    ["your provider", { byok_base_url: "https://theirs.example/v1" }],
+    ["Ollama", { ollama_base_url: "http://192.168.1.20:11434/v1" }],
+  ])("turns consent off when the backup sends %s to another server", async (_label, address) => {
+    await fill(source.db, "source");
+    await saveAiOverrides(source.db, address);
+    await saveAiOverrides(target.db, { byok_base_url: "https://mine.example/v1" });
+    await setAllowCloudPii(target.db, true);
+    await stage(upload(await sourceBackup()));
+    await restart();
+    expect((await getAiConfig(target.db)).allowCloudPii).toBe(false);
+  });
+
   it("brings the model pin but no vectors, then rebuilds on Ollama and asks first on a cloud provider", async () => {
     await fill(source.db, "source");
     const { jobId } = await createJob(

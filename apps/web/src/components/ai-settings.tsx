@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { isThisComputer, serverOf } from "../ai/address";
 import { type CheckResult, missingModelNotice, type ProviderReport } from "../ai/connection-test";
 import {
   resetAiFieldAction,
@@ -21,18 +22,9 @@ import { Switch } from "./ui/switch";
 
 type TextField = Exclude<AiField, "mode" | "byok_api_key" | "text_provider">;
 
-const MODES = [
-  { value: "none", label: "Off: no AI, nothing is sent anywhere" },
-  { value: "ollama", label: "Ollama: runs on this computer" },
-  { value: "byok", label: "Your own provider: a key you supply" },
-];
 const SOURCE: Record<AiSource, string> = {
   overridden: "Overridden here",
   default: "Default",
-};
-const PROVIDER: Record<ProviderReport["provider"], string> = {
-  ollama: "Ollama, on this computer",
-  byok: "Your own provider",
 };
 const label = "font-mono text-label tracking-widest text-ink-3 uppercase";
 
@@ -71,6 +63,33 @@ export function AiSettings({
   const modeChanged = mode !== view.fields.mode.value;
   const readerChanged = textProvider !== view.fields.text_provider.value;
   const dirty = changed.length > 0 || modeChanged || readerChanged;
+
+  const ollamaHere = isThisComputer(initial("ollama_base_url"));
+  const where = ollamaHere ? "on this computer" : "on another computer";
+  const modes = [
+    { value: "none", label: "Off: no AI, nothing is sent anywhere" },
+    { value: "ollama", label: `Ollama: runs ${where}` },
+    { value: "byok", label: "Your own provider: a key you supply" },
+  ];
+  const providers: Record<ProviderReport["provider"], string> = {
+    ollama: `Ollama, ${where}`,
+    byok: "Your own provider",
+  };
+
+  // What saving a changed address will drop, mirroring `changeOverrides` in the repository.
+  const moved = (field: "byok_base_url" | "ollama_base_url") =>
+    changed.includes(field) &&
+    (initial(field) === "" || serverOf(draft[field]) !== serverOf(initial(field)));
+  const addressDirty = changed.includes("byok_base_url") || changed.includes("ollama_base_url");
+  const losesKey = moved("byok_base_url") && initial("byok_base_url") !== "" && view.byokApiKey.set;
+  const losesConsent =
+    view.allowCloudPii &&
+    (moved("byok_base_url") ||
+      (moved("ollama_base_url") && !isThisComputer(draft.ollama_base_url)));
+  const losses = [
+    losesConsent && "turns off consent for personal data",
+    losesKey && "deletes the saved API key",
+  ].filter(Boolean);
 
   async function run(
     name: string,
@@ -149,6 +168,26 @@ export function AiSettings({
     view.fields.byok_base_url.value && view.fields.byok_model.value && view.byokApiKey.set,
   );
   const own = mode === "byok";
+  const outside = [
+    (own || view.fields.byok_base_url.value) && "your provider",
+    !ollamaHere && "the computer running Ollama",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const consentSwitch = (
+    <Switch
+      checked={consent}
+      onCheckedChange={toggleConsent}
+      disabled={busy !== null || addressDirty}
+    >
+      <strong>Allow sending personal data off this computer</strong>
+      <span className="block text-small text-ink-2">
+        Off by default. Your profile and resume text go to {outside} only when this is on. Job
+        descriptions are not personal data and are sent either way.
+        {addressDirty && " Save the address change first."}
+      </span>
+    </Switch>
+  );
   // One field serves both modes, so it is shown in whichever block is open.
   const matching = text(
     "embedding_model",
@@ -158,7 +197,7 @@ export function AiSettings({
   return (
     <div className="flex flex-col gap-6">
       <Field label="AI mode" error={errors.mode}>
-        <Select options={MODES} value={mode} onValueChange={setMode} />
+        <Select options={modes} value={mode} onValueChange={setMode} />
         {source("mode", view.fields.mode.source)}
       </Field>
 
@@ -171,10 +210,11 @@ export function AiSettings({
 
       {mode === "ollama" && (
         <div className="flex flex-col gap-4">
-          <h3 className={label}>Ollama, on this computer</h3>
+          <h3 className={label}>Ollama, {where}</h3>
           <p className="text-small text-ink-2">
-            Runs the models on this computer. Nothing is sent anywhere. Ollama must be installed,
-            with the two models below pulled.
+            {ollamaHere
+              ? "Runs the models on this computer. Nothing is sent anywhere. Ollama must be installed, with the two models below pulled."
+              : "The address below is another computer. Job descriptions are sent to it; your profile and resume only if you allow it below. Ollama must be running there, with the two models below pulled."}
           </p>
           {text(
             "ollama_base_url",
@@ -183,6 +223,7 @@ export function AiSettings({
           )}
           {text("extraction_model", "Model for reading text")}
           {matching}
+          {!ollamaHere && consentSwitch}
         </div>
       )}
 
@@ -196,7 +237,7 @@ export function AiSettings({
           {text(
             "byok_base_url",
             "Address",
-            "Any OpenAI-compatible endpoint. For Google AI Studio: https://generativelanguage.googleapis.com/v1beta/openai/",
+            "Any OpenAI-compatible endpoint. For Google AI Studio: https://generativelanguage.googleapis.com/v1beta/openai/. Moving to another server, or resetting, deletes the saved key.",
             "https://api.openai.com/v1",
           )}
           {text("byok_model", "Model for reading text")}
@@ -215,7 +256,7 @@ export function AiSettings({
               />
               <Button
                 loading={busy === "key"}
-                disabled={busy !== null || key.trim() === ""}
+                disabled={busy !== null || key.trim() === "" || changed.includes("byok_base_url")}
                 onClick={async () => {
                   if (await run("key", () => saveByokKeyAction(key))) setKey("");
                 }}
@@ -226,19 +267,14 @@ export function AiSettings({
             <p className="text-caption text-ink-3">
               <strong>{view.byokApiKey.set ? "Key is set" : "No key yet"}</strong>. It is stored
               encrypted here, left out of backups, and never shown again.
+              {changed.includes("byok_base_url") && " Save the new address first, then paste it."}
             </p>
             {source("byok_api_key", view.byokApiKey.source)}
           </Field>
-          <Switch checked={consent} onCheckedChange={toggleConsent} disabled={busy !== null}>
-            <strong>Allow cloud processing of personal data</strong>
-            <span className="block text-small text-ink-2">
-              Off by default. Your profile and resume text are sent to this provider only when this
-              is on. Job descriptions are not personal data and are sent either way.
-            </span>
-          </Switch>
+          {consentSwitch}
           {providerReady && (
             <div className="flex flex-col gap-4 border-t border-line pt-4">
-              <h3 className={label}>If you also use Ollama on this computer</h3>
+              <h3 className={label}>If you also use Ollama {where}</h3>
               <Field label="Read text first with" error={errors.text_provider}>
                 <Select
                   options={[
@@ -248,13 +284,15 @@ export function AiSettings({
                     },
                     {
                       value: "ollama",
-                      label: `Ollama on this computer: ${draft.extraction_model}`,
+                      label: `Ollama ${where}: ${draft.extraction_model}`,
                     },
                   ]}
                   value={textProvider}
                   onValueChange={setTextProvider}
                 />
-                <p className="text-caption text-ink-3">{readerHint(textProvider, consent)}</p>
+                <p className="text-caption text-ink-3">
+                  {readerHint(textProvider, consent, ollamaHere)}
+                </p>
                 {source("text_provider", view.fields.text_provider.source)}
               </Field>
               {textProvider === "ollama" &&
@@ -266,6 +304,13 @@ export function AiSettings({
             </div>
           )}
         </div>
+      )}
+
+      {losses.length > 0 && (
+        <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
+          <Chip tone="warn">Before you save</Chip>
+          <span>Saving this address {losses.join(" and ")}.</span>
+        </p>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -302,14 +347,18 @@ export function AiSettings({
         </p>
       )}
       {embeddings.state !== "off" && (
-        <EmbeddingsPanel status={embeddings} cloud={view.fields.mode.value === "byok"} />
+        <EmbeddingsPanel
+          status={embeddings}
+          cloud={view.fields.mode.value === "byok"}
+          ollamaWhere={where}
+        />
       )}
 
       {reports && !dirty && (
         <div className="flex flex-col gap-4" role="status">
           {reports.map((report) => (
             <div key={report.provider} className="flex flex-col gap-2">
-              <h3 className={label}>{PROVIDER[report.provider]}</h3>
+              <h3 className={label}>{providers[report.provider]}</h3>
               {"setup" in report ? (
                 <Result tone="warn" name="Not set up" text={report.setup} />
               ) : (
@@ -319,7 +368,11 @@ export function AiSettings({
                     <Check name="Ollama, reading text" result={report.ollamaReading} />
                   )}
                   {!report.embeddings.ok && report.ollamaMatching ? (
-                    <MissingModel model={draft.embedding_model} ollama={report.ollamaMatching} />
+                    <MissingModel
+                      model={draft.embedding_model}
+                      ollama={report.ollamaMatching}
+                      where={where}
+                    />
                   ) : (
                     <Check name="Matching" result={report.embeddings} />
                   )}
@@ -334,13 +387,18 @@ export function AiSettings({
 }
 
 /** What the choice means right now, said from the saved settings and the consent switch. */
-function readerHint(textProvider: string, consent: boolean) {
+function readerHint(textProvider: string, consent: boolean, ollamaHere: boolean) {
+  const ollama = ollamaHere ? "Ollama on this computer" : "Ollama on another computer";
+  const first = textProvider === "ollama" ? ollama : "your provider";
+  if (!consent && !ollamaHere) {
+    return `Job descriptions are read by ${first}. Your resume waits: neither is on this computer, and sending personal data off it is not allowed.`;
+  }
   if (textProvider === "ollama") {
-    return "Job descriptions and your resume are read on this computer. Your provider is tried only if Ollama is not running or lacks the model.";
+    return `Job descriptions and your resume are read by ${ollama}. Your provider is tried only if Ollama is not running or lacks the model.`;
   }
   return consent
-    ? "Job descriptions and your resume are read by your provider. If it fails, Ollama on this computer is tried."
-    : "Job descriptions are read by your provider. Your resume is read by Ollama on this computer, because cloud processing of personal data is off: it waits if Ollama is not running.";
+    ? `Job descriptions and your resume are read by your provider. If it fails, ${ollama} is tried.`
+    : "Job descriptions are read by your provider. Your resume is read by Ollama on this computer, because sending personal data off it is not allowed: it waits if Ollama is not running.";
 }
 
 function Check({ name, result }: { name: string; result: CheckResult }) {
@@ -351,9 +409,9 @@ function Check({ name, result }: { name: string; result: CheckResult }) {
   );
 }
 
-/** Your own provider lacks the embedding model: say whether Ollama on this computer can serve it. */
-function MissingModel({ model, ollama }: { model: string; ollama: CheckResult }) {
-  const notice = missingModelNotice(model, ollama);
+/** Your own provider lacks the embedding model: say whether Ollama can serve it. */
+function MissingModel(props: { model: string; ollama: CheckResult; where: string }) {
+  const notice = missingModelNotice(props.model, props.ollama, props.where);
   return <Result tone={notice.tone} name={notice.name} text={notice.text} />;
 }
 
