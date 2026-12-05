@@ -201,7 +201,7 @@ pnpm dev          # web + worker with hot reload for the web app
 pnpm lint         # Biome
 pnpm typecheck
 pnpm test         # Vitest
-pnpm build && pnpm e2e   # browser smoke tests of the demo (needs Google Chrome)
+pnpm build && pnpm e2e   # browser tests of the demo and a throwaway install (needs Google Chrome)
 ```
 
 The code is a pnpm workspace: `apps/web` (Next.js 16, React, TypeScript, Tailwind, Drizzle on libSQL), `apps/extension` (the browser clipper, Manifest V3 and Vite) and `packages/shared` (what the two agree on). Where to look:
