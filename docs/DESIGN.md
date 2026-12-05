@@ -153,7 +153,7 @@ Short and meaningful, CSS only: hover and state transitions at 150ms (`backgroun
 
 - **Age limits** (`AddJob`, `Government`): the mockups pre-fill "standard central rules" and shows "18–32 +3". ADR 0010 stores final limits per category on each job and has no pre-filled rules. The form needs a General limit, rows for other categories or flags, and a line for the user's own category. The table should show the limit that applies to the user.
 - **Settings → Data & privacy:** use "encrypted backup", not "a ZIP (JSON + PDFs)", and state that the recovery key is not inside the backup (ADR 0008).
-- **Loading, empty and error states** are drawn for six screens (Dashboard, Government, Private, Backlog, Revisions, Skill gaps). The other data views (Sources, Learning, Templates, Duplicates, Job detail, Preparedness) still need them.
+- **Loading, empty and error states** are drawn for six screens (Dashboard, Government, Private, Backlog, Revisions, Skill gaps). The other data views (Sources, Learning, Templates, Job detail, Preparedness) still need them.
 - **Onboarding:** domicile, degree and skills should be searchable comboboxes (no combobox found).
 - **In-flight progress** is drawn for Add job only. Onboarding, Settings, backup, restore and AI actions need it.
 - **The email digest screen** hard-codes its colours and has no dark variant. Acceptable for email, but note it.

@@ -13,6 +13,7 @@ It is built for one person. There are no accounts and no hosting: you run your o
 - **Scores private jobs for fit (optional).** With AI on, it reads skills from a job description and ranks jobs against your profile. With AI off, none of this appears.
 - **Shows a dashboard**: what needs attention, what closes next, where things stand, and the best match.
 - **Clips jobs from web pages (optional, Chrome).** The [browser clipper](#browser-clipper) reads the page you are on and sends it to a Backlog, where you accept or reject it.
+- **Flags likely duplicates** in the Backlog, without AI: compare them side by side, reject one, keep both, or copy a later last date to a job you already track. An item with no organisation is not checked.
 - **Backs up and restores** everything as one encrypted file.
 
 ## Requirements
