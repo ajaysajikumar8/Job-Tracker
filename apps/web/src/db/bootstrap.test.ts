@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 import { createClient } from "@libsql/client";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dismissRestoreFailure, readNotices } from "../bootstrap-notices";
 import { bootstrapDatabase, MigrationFailedError } from "./bootstrap";
 import { DbKeyMismatchError, openDatabase } from "./client";
 import { refCategories, settings } from "./schema";
@@ -344,5 +345,99 @@ describe("staged restore (ADR 0008, step 8)", () => {
     });
     expect(result.notices).toEqual([]);
     expect(await marker()).toBe("old");
+  });
+
+  describe("saved notices", () => {
+    const start = (seed: () => Promise<unknown> = noSeed) =>
+      bootstrapDatabase({ dataDir, key, migrationsFolder: realMigrations, seed });
+    const failingSeed = async () => {
+      throw new Error("seed exploded");
+    };
+    const kinds = () => readNotices(dataDir).map((n) => n.kind);
+    const failASwap = async () => {
+      await setUp();
+      await stage(randomBytes(32).toString("hex"), "restored");
+      await start();
+    };
+
+    it("saves nothing after a clean start", async () => {
+      await start();
+      expect(readdirSync(dataDir)).not.toContain("bootstrap-notices.json");
+    });
+
+    it("saves a seeding failure until seeding works", async () => {
+      await start(failingSeed);
+      expect(readNotices(dataDir)).toEqual([
+        { kind: "seed_failed", message: expect.stringContaining("seed exploded") },
+      ]);
+      await start();
+      expect(kinds()).toEqual([]);
+    });
+
+    it("keeps a failed restore through later starts, once", async () => {
+      await failASwap();
+      await start(failingSeed);
+      await start(failingSeed);
+      expect(kinds()).toEqual(["restore_failed", "seed_failed"]);
+      await start();
+      expect(kinds()).toEqual(["restore_failed"]);
+    });
+
+    it("drops a failed restore once a later one succeeds", async () => {
+      await failASwap();
+      mkdirSync(restoreDir(), { recursive: true });
+      await stage(key, "restored");
+      await start();
+      expect(await marker()).toBe("restored");
+      expect(kinds()).toEqual([]);
+    });
+
+    it("dismisses a failed restore and leaves the rest", async () => {
+      await failASwap();
+      await start(failingSeed);
+      dismissRestoreFailure(dataDir);
+      expect(kinds()).toEqual(["seed_failed"]);
+    });
+
+    it("saves a failed restore even when the app then cannot start", async () => {
+      await setUp();
+      await stage(randomBytes(32).toString("hex"), "restored");
+      await expect(
+        bootstrapDatabase({
+          dataDir,
+          key: randomBytes(32).toString("hex"),
+          migrationsFolder: realMigrations,
+          seed: noSeed,
+        }),
+      ).rejects.toThrow(DbKeyMismatchError);
+      expect(kinds()).toEqual(["restore_failed"]);
+    });
+
+    it("starts, and keeps the real error, when the file cannot be written", async () => {
+      // A directory in its place makes both writing and deleting it throw.
+      mkdirSync(join(dataDir, "bootstrap-notices.json", "in-the-way"), { recursive: true });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect((await start(failingSeed)).notices.map((n) => n.kind)).toEqual(["seed_failed"]);
+      const broken = join(root, "broken");
+      cpSync(realMigrations, broken, { recursive: true });
+      for (const name of readdirSync(broken).filter((n) => n.endsWith(".sql"))) {
+        writeFileSync(join(broken, name), "not sql at all;");
+      }
+      rmSync(dbPath(), { force: true });
+      await expect(
+        bootstrapDatabase({ dataDir, key, migrationsFolder: broken, seed: noSeed }),
+      ).rejects.toThrow(MigrationFailedError);
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+    });
+
+    it.each(["not json", '[{"kind":"other","message":"x"}]'])(
+      "reads an unreadable file as nothing to show: %s",
+      async (text) => {
+        await start();
+        writeFileSync(join(dataDir, "bootstrap-notices.json"), text);
+        expect(readNotices(dataDir)).toEqual([]);
+      },
+    );
   });
 });
