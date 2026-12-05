@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
-import { unzipSync, zipSync } from "fflate";
+import { deflateSync, unzipSync, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createJob } from "../db/repositories/jobs";
 import { saveProfile } from "../db/repositories/profile";
@@ -26,6 +26,58 @@ import { BACKUP_FORMAT_VERSION, type Manifest } from "./manifest";
 import { openBackup, readBackup } from "./read";
 import { readSchemaVersion } from "./schema-version";
 import { CURRENT_SCHEMA_VERSION, rewriteBackup } from "./testing";
+
+/** A ZIP written by hand: entries may share a block of data and state any size. */
+function handMadeZip(
+  blocks: { data: Uint8Array; method?: 0 | 8 }[],
+  entries: { name: string; block: number; stated?: number }[],
+) {
+  const parts: Buffer[] = [];
+  const offsets: number[] = [];
+  let at = 0;
+  for (const { data, method = 0 } of blocks) {
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(method, 8);
+    offsets.push(at);
+    parts.push(header, Buffer.from(data));
+    at += header.length + data.length;
+  }
+  const directory = at;
+  for (const { name, block, stated } of entries) {
+    const { data, method = 0 } = blocks[block] as { data: Uint8Array; method?: 0 | 8 };
+    const header = Buffer.alloc(46);
+    header.writeUInt32LE(0x02014b50, 0);
+    header.writeUInt16LE(method, 10);
+    header.writeUInt32LE(data.length, 20);
+    header.writeUInt32LE(stated ?? data.length, 24);
+    header.writeUInt16LE(name.length, 28);
+    header.writeUInt32LE(offsets[block] as number, 42);
+    parts.push(header, Buffer.from(name));
+    at += header.length + name.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(at - directory, 12);
+  end.writeUInt32LE(directory, 16);
+  return Buffer.concat([...parts, end]);
+}
+
+/** Adds the ZIP64 records that let a directory claim far more entries than it holds. */
+function claimingEntries(zip: Buffer, count: number) {
+  const body = zip.subarray(0, zip.length - 22);
+  const end = zip.subarray(zip.length - 22);
+  const record = Buffer.alloc(56);
+  record.writeUInt32LE(0x06064b50, 0);
+  record.writeUInt32LE(count, 32);
+  record.writeUInt32LE(end.readUInt32LE(16), 48);
+  const locator = Buffer.alloc(20);
+  locator.writeUInt32LE(0x07064b50, 0);
+  locator.writeUInt32LE(body.length, 8);
+  return Buffer.concat([body, record, locator, end]);
+}
 
 const KEY = "a".repeat(64);
 const OTHER_KEY = "b".repeat(64);
@@ -272,16 +324,19 @@ describe("a backup that cannot be trusted", () => {
 
   it("refuses a file that is not a backup", () => {
     expect(() => readBackup(new Uint8Array([1, 2, 3]))).toThrow(BackupFormatError);
-    expect(() => readBackup(zipSync({ "manifest.json": new Uint8Array([1]) }))).toThrow(
-      BackupFormatError,
-    );
+    expect(() =>
+      readBackup(zipSync({ "manifest.json": new Uint8Array([1]) }, { level: 0 })),
+    ).toThrow(BackupFormatError);
     expect(() =>
       readBackup(
-        zipSync({
-          "manifest.json": new Uint8Array(),
-          "payload.enc": new Uint8Array(),
-          "extra.txt": new Uint8Array(),
-        }),
+        zipSync(
+          {
+            "manifest.json": new Uint8Array(),
+            "payload.enc": new Uint8Array(),
+            "extra.txt": new Uint8Array(),
+          },
+          { level: 0 },
+        ),
       ),
     ).toThrow(/unexpected entry/);
     expect(() =>
@@ -318,6 +373,14 @@ describe("a correctly encrypted backup with a bad payload", () => {
     const payload = zipSync(
       Object.fromEntries(Object.entries(inner).map(([k, v]) => [k, [v, { level: 0 }]])),
     );
+    return seal(payload, patch, rowCounts);
+  }
+
+  function seal(
+    payload: Uint8Array,
+    patch: Partial<Manifest> = {},
+    rowCounts: Record<string, number> = {},
+  ) {
     const salt = randomBytes(16);
     const iv = randomBytes(12);
     const manifest: Manifest = {
@@ -407,6 +470,53 @@ describe("a correctly encrypted backup with a bad payload", () => {
     ).toThrow(/not readable/);
   });
 
+  /** The empty tables plus file entries, with the archive's directory written by hand. */
+  const withFiles = (blocks: Uint8Array[], listed: { block: number; stated?: number }[]) => {
+    const tables = Object.values(emptyTables()).map((data) => ({ data }));
+    const names = Object.keys(emptyTables());
+    return handMadeZip(
+      [...tables.map((t) => t.data), ...blocks].map((data) => ({ data })),
+      [
+        ...names.map((name, block) => ({ name, block })),
+        ...listed.map(({ block, stated }) => ({
+          name: `files/${randomUUID()}`,
+          block: names.length + block,
+          stated,
+        })),
+      ],
+    );
+  };
+
+  it("refuses entries that state less than they hold, which would slip past the size cap", () => {
+    const block = new Uint8Array(100_000);
+    const payload = withFiles(
+      [block, block],
+      [
+        { block: 0, stated: 0 },
+        { block: 1, stated: 0 },
+      ],
+    );
+    expect(() =>
+      openBackup(seal(payload, { file_count: 2 }, zeroCounts()), KEY, {
+        maxUncompressedBytes: 50_000,
+      }),
+    ).toThrow(/misstates its size/);
+  });
+
+  it("refuses many entries that point at the same data", () => {
+    const payload = withFiles([new Uint8Array(100_000)], [{ block: 0 }, { block: 0 }]);
+    expect(() => openBackup(seal(payload, { file_count: 2 }, zeroCounts()), KEY)).toThrow(
+      /share data/,
+    );
+  });
+
+  it("refuses more files than the manifest declares, without unpacking them all", () => {
+    const payload = withFiles([new Uint8Array(1), new Uint8Array(1)], [{ block: 0 }, { block: 1 }]);
+    expect(() => openBackup(seal(payload, { file_count: 1 }, zeroCounts()), KEY)).toThrow(
+      /more files than it declares/,
+    );
+  });
+
   it("refuses more data than a backup can hold (zip-bomb cap), before inflating it", () => {
     const big = forge(
       { ...emptyTables(), "tables/profile.json": new Uint8Array(4096).fill(32) },
@@ -416,6 +526,33 @@ describe("a correctly encrypted backup with a bad payload", () => {
     expect(() => openBackup(big, KEY, { maxUncompressedBytes: 1024 })).toThrow(
       /too large|more data/,
     );
+  });
+});
+
+describe("a file made to tie up the reader, before any key is asked for", () => {
+  const timed = (bytes: Uint8Array, message: RegExp) => {
+    const from = Date.now();
+    expect(() => readBackup(bytes)).toThrow(message);
+    expect(Date.now() - from).toBeLessThan(1500); // generous: each of these takes milliseconds
+  };
+
+  it("stops at a repeated entry, without reading what follows", () => {
+    const entries = ["payload.enc", "payload.enc", "x"].map((name, block) => ({ name, block }));
+    const blocks = entries.map(() => ({ data: new Uint8Array(1) }));
+    timed(handMadeZip(blocks, entries), /repeats an entry/);
+  });
+
+  it("decompresses nothing: a compressed outer entry is refused unread", () => {
+    const data = deflateSync(new Uint8Array(50_000_000));
+    timed(
+      handMadeZip([{ data, method: 8 }], [{ name: "payload.enc", block: 0, stated: 10 }]),
+      /zipped again/,
+    );
+  });
+
+  it("stops at the first bad entry of a directory that claims millions", () => {
+    const zip = handMadeZip([{ data: new Uint8Array(1) }], [{ name: "x", block: 0 }]);
+    timed(claimingEntries(zip, 8_000_000), /unexpected entry/);
   });
 });
 
