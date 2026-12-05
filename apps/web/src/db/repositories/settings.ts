@@ -9,6 +9,8 @@ import {
   lastRestoreSchema,
   type ScheduledBackup,
   scheduledBackupSchema,
+  scraperRunSchema,
+  scraperSettingsSchema,
 } from "../validation";
 import type { Executor } from "./executor";
 
@@ -63,6 +65,19 @@ export const SCHEDULED_BACKUP = "scheduled_backup";
 
 export async function getScheduledBackup(db: Executor): Promise<ScheduledBackup | undefined> {
   return scheduledBackupSchema.safeParse(await getSetting(db, SCHEDULED_BACKUP)).data;
+}
+
+export const SCRAPER = "scraper";
+
+/** The scraper's switch and keywords; undefined until they are saved, which means off. */
+export async function getScraperSettings(db: Executor) {
+  return scraperSettingsSchema.safeParse(await getSetting(db, SCRAPER)).data;
+}
+
+export const SCRAPER_RUN = "scraper_run";
+
+export async function getScraperRun(db: Executor) {
+  return scraperRunSchema.safeParse(await getSetting(db, SCRAPER_RUN)).data;
 }
 
 export const LAST_RESTORE = "last_restore";

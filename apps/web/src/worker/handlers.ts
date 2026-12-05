@@ -15,6 +15,7 @@ import { scrubPayload } from "../db/repositories/tasks";
 import { parseEnv } from "../env";
 import { findRepoRoot } from "../repo-root";
 import { extractResumeText } from "../resume/extract";
+import { runScraper, SCRAPE_SOURCE } from "../scraper/run";
 import { embedHandlers } from "./embed-handlers";
 import { defineHandler, type HandlerRegistry, PermanentTaskError } from "./registry";
 import { skillHandlers } from "./skill-handlers";
@@ -63,6 +64,26 @@ export const handlers: HandlerRegistry = {
       } catch (error) {
         throw new PermanentTaskError(error instanceof Error ? error.message : String(error));
       }
+    },
+  }),
+  // One run of the scraper (ADR 0014). The fetcher does the retrying, so a failed run ends the task:
+  // a task retried by the runner would visit the site again. Only a shutdown puts it back.
+  [SCRAPE_SOURCE]: defineHandler({
+    payload: z.object({}),
+    run: async (_payload, { db, signal }) => {
+      if (parseEnv(process.env).DEMO_MODE) {
+        throw new PermanentTaskError("Scraping is not available in the demo.");
+      }
+      const run = await runScraper({ db, signal }).catch((error: unknown) => {
+        if (signal.aborted) throw error;
+        throw new PermanentTaskError(error instanceof Error ? error.message : String(error));
+      });
+      if (!run) return;
+      if (run.error) throw new PermanentTaskError(run.error);
+      const { listed, matched, opened, created, left } = run.counts;
+      console.log(
+        `[worker] scrape_source: ${listed} listed, ${matched} matched, ${opened} opened, ${created} added, ${left} left`,
+      );
     },
   }),
   // Replaces all data from an uploaded backup (ADR 0008). It only stages the new database; the

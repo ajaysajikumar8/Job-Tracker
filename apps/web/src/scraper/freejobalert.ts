@@ -6,6 +6,8 @@ import { CLIP_LIMITS } from "@jat/shared/limits";
 // The text is the site's, so each pattern here stops at the next "<" and cannot stall on a bad page.
 
 const HOST = "www.freejobalert.com";
+export const ORIGIN = `https://${HOST}`;
+export const SITEMAP_URL = `${ORIGIN}/google-news-sitemap.xml`;
 const TIME_ZONE = "Asia/Kolkata";
 
 export type SitemapEntry = { url: string; title: string; publishedAt: number };

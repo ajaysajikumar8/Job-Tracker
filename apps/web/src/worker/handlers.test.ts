@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveProfile } from "../db/repositories/profile";
+import { getScraperRun, SCRAPER, setSetting } from "../db/repositories/settings";
 import { applications, jobPostings } from "../db/schema";
 import { seedLookups } from "../db/seed/seed";
 import { createTestDb } from "../db/testing";
@@ -149,5 +150,31 @@ describe("backup_restore handler", () => {
 
   it("is marked as holding a secret and as never retried", () => {
     expect(handlers.backup_restore).toMatchObject({ retry: false, secretFields: ["key"] });
+  });
+});
+
+describe("scrape_source", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("fails for good when a run fails, so the runner does not visit the site again", async () => {
+    vi.stubEnv("DEMO_MODE", "0");
+    vi.stubEnv("RECOVERY_KEY", "a".repeat(64));
+    // A wait longer than a run ends it at the first request, without any pause.
+    const answer = vi.fn(
+      async () => new Response(null, { status: 503, headers: { "retry-after": "3600" } }),
+    );
+    vi.stubGlobal("fetch", answer);
+    await setSetting(t.db, SCRAPER, { enabled: true, keywords: ["clerk"] });
+
+    const task = handlers.scrape_source?.execute(
+      {},
+      { db: t.db, signal: new AbortController().signal, taskId: "task", requestRestart: () => {} },
+    );
+    await expect(task).rejects.toBeInstanceOf(PermanentTaskError);
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(await getScraperRun(t.db)).toMatchObject({ stoppedBy: "site", failures: 1 });
   });
 });
