@@ -294,3 +294,13 @@ This supersedes "Configuration: environment defaults, database overrides". The A
 - **The demo's AI results are hand-written.** The text above says a seed/export script runs the pipeline over sample data. That was replaced by the ADR 0002 amendment of 2026-11-30: skills and fit scores in the demo are hand-written sample values, with no AI pass.
 - **No embedding duplicate matcher is planned.** Embeddings exist only for private jobs, and Backlog items are not embedded before Accept (ADR 0004 amendment, 2026-12-01). The Phase 2 duplicate check is a non-AI matcher; an embedding matcher is dropped unless real misses are recorded (`docs/PHASE-2-PLAN.md`, decision D6).
 - **PDF table parsing is Phase 3**, not Phase 2.
+
+## Amendment (2026-12-06): consent covers anything off this computer, and is tied to an address
+
+From the security review of the AI calls. Mode `ollama` was treated as local whatever its address, so a remote Ollama received resume text without consent; and consent and the saved key stayed when the provider address changed.
+
+- **Personal data leaves this computer only with consent.** The user's own provider always counts as elsewhere. Ollama does unless its address is `localhost`, `127.0.0.0/8`, `[::1]` or `host.docker.internal` over `http(s)`. Anything else, including an address that cannot be read, is elsewhere. The address is judged as written: neither DNS nor a server's redirect is followed.
+- **A task with nowhere to go waits** (`consent_needed`) and says so.
+- **One consent, tied to servers.** It records the scheme, host and port of each outside address saved when it was given, and counts only while every current one matches, so an address that arrives by a restore reads as not consented. A value stored before this amendment (`true`) reads as off, and is asked for once more.
+- **Moving drops.** Saving or resetting the provider address to another server removes consent and the saved API key (a key saved before any address existed is kept). Pointing Ollama at a new outside server removes consent. A change of path alone changes neither.
+

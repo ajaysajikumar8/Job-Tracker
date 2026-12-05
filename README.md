@@ -147,7 +147,7 @@ Before any database migration the app copies your database to `data/backups/pre-
 - The web app listens on `127.0.0.1` only, and rejects any request whose `Host` header is not `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS-rebinding attacks from web pages).
 - **There is no login or passcode yet.** Do not put the app behind a reverse proxy, a tunnel or a LAN address: anyone who can reach it can read and change your data. A passcode is designed but not built (ADR 0003).
 - **Disk encryption caveat.** The key sits in `.env.local` on the same machine. Database encryption protects copies of `data/` that leave the machine (a backup drive, a sync folder), not a machine someone else controls. Turn on full-disk encryption for that.
-- AI is off by default. With a local model, nothing leaves your machine. With your own API key, text goes to that provider, and personal data (your profile, resume text) goes only if you switch on the consent option in Settings.
+- AI is off by default. With Ollama on this computer, nothing leaves your machine. With your own API key, or Ollama on another computer, job text goes there, and personal data (your profile, resume text) goes only if you switch on the consent option in Settings. Moving to another provider turns that off again and deletes the saved key.
 
 ## Optional AI
 
