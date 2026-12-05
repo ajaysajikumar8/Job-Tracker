@@ -44,7 +44,13 @@ const ROWS: {
 
 const nameOf = (member: DuplicateMember) => member.title ?? member.organization ?? "this item";
 
-export function DuplicateGroups({ groups }: { groups: DuplicateGroup[] }) {
+type Props = {
+  groups: DuplicateGroup[];
+  /** The public demo: nothing can be changed. */
+  readOnly: boolean;
+};
+
+export function DuplicateGroups({ groups, readOnly }: Props) {
   const router = useRouter();
   const toast = useToast();
   /** The button whose request is in flight. */
@@ -118,14 +124,16 @@ export function DuplicateGroups({ groups }: { groups: DuplicateGroup[] }) {
               actions={(member, number) =>
                 member.kind === "backlog" ? (
                   <div className="flex flex-wrap gap-2">
-                    <Button asChild>
-                      <Link href={`/backlog/${member.id}`}>
-                        Review<span className="sr-only"> item {number}</span>
-                      </Link>
-                    </Button>
+                    {!readOnly && (
+                      <Button asChild>
+                        <Link href={`/backlog/${member.id}`}>
+                          Review<span className="sr-only"> item {number}</span>
+                        </Link>
+                      </Button>
+                    )}
                     <Button
                       variant="danger"
-                      disabled={busy !== null}
+                      disabled={readOnly || busy !== null}
                       onClick={(event) =>
                         ask({ kind: "reject", member, number }, event.currentTarget)
                       }
@@ -155,7 +163,7 @@ export function DuplicateGroups({ groups }: { groups: DuplicateGroup[] }) {
                     </span>
                     {pair.update.length > 0 && (
                       <Button
-                        disabled={busy !== null}
+                        disabled={readOnly || busy !== null}
                         onClick={(event) =>
                           ask({ kind: "update", pair, item, job: other }, event.currentTarget)
                         }
@@ -170,7 +178,7 @@ export function DuplicateGroups({ groups }: { groups: DuplicateGroup[] }) {
             <Button
               className="self-start"
               loading={busy === key}
-              disabled={busy !== null}
+              disabled={readOnly || busy !== null}
               onClick={() =>
                 run(key, "Kept. They will not be flagged again unless one changes.", () =>
                   keepBothAction(

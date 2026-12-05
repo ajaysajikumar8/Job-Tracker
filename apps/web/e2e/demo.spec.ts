@@ -4,6 +4,8 @@ const SCREENS = [
   { path: "/", heading: "Dashboard" },
   { path: "/government", heading: "Government" },
   { path: "/private", heading: "Private / IT" },
+  { path: "/backlog", heading: "Backlog" },
+  { path: "/backlog/duplicates", heading: "Possible duplicates" },
   { path: "/profile", heading: "Profile" },
   { path: "/settings", heading: "Settings" },
 ];
@@ -77,6 +79,20 @@ test.describe("the demo", () => {
     await expect(page.getByRole("heading", { name: "Eligibility" })).toBeVisible();
   });
 
+  test("the Backlog holds invented items and shows the duplicate check", async ({ page }) => {
+    await page.goto("/backlog");
+    await expect(page.getByText("6 items waiting")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Accept|Reject)/ })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: /^Select/ }).first()).toBeDisabled();
+
+    await page.getByRole("link", { name: "Compare them" }).click();
+    await expect(page.getByText("1 group to decide")).toBeVisible();
+    for (const name of [/^Reject/, /^Keep both/, /^Update job/]) {
+      await expect(page.getByRole("button", { name })).toBeDisabled();
+    }
+    await expect(page.getByRole("link", { name: /^Review/ })).toHaveCount(0);
+  });
+
   test("every control that changes data is disabled", async ({ page }) => {
     await page.goto("/private");
     await expect(page.getByRole("button", { name: "Add a job" })).toBeDisabled();
@@ -89,6 +105,9 @@ test.describe("the demo", () => {
     await page.goto("/profile");
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeDisabled();
 
+    await page.goto("/settings");
+    await expect(page.getByText("The demo fetches nothing.")).toBeVisible();
+
     await page.goto("/jobs/new?sector=PRIVATE");
     await expect(page.getByText("Not available in the demo")).toBeVisible();
   });
@@ -99,8 +118,9 @@ test.describe("the demo", () => {
       await request.post("/api/recovery-key"),
       await request.get("/api/restore/status"),
       await request.get("/api/backups/anything.zip"),
+      await request.post("/api/clips", { data: {} }),
     ];
-    expect(refused.map((response) => response.status())).toEqual([403, 403, 403, 403]);
+    expect(refused.map((response) => response.status())).toEqual([403, 403, 403, 403, 403]);
   });
 
   test("no page may be put in a frame", async ({ request }) => {

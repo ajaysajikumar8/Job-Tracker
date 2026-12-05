@@ -24,13 +24,9 @@ export default async function DuplicatesPage() {
           </Button>
         }
       />
-      {isDemo() ? (
-        <Empty title="Not available in the demo">The demo is read-only.</Empty>
-      ) : (
-        <Suspense fallback={<Loading label="Looking for duplicates" />}>
-          <Groups />
-        </Suspense>
-      )}
+      <Suspense fallback={<Loading label="Looking for duplicates" />}>
+        <Groups />
+      </Suspense>
     </>
   );
 }
@@ -50,5 +46,5 @@ async function Groups() {
       </Empty>
     );
   }
-  return <DuplicateGroups groups={groups} />;
+  return <DuplicateGroups groups={groups} readOnly={isDemo()} />;
 }

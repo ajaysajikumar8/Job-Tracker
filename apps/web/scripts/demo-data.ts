@@ -598,3 +598,75 @@ export const DEMO_JOBS: DemoJob[] = [
     ],
   },
 ];
+
+export type DemoBacklogItem = {
+  source: "SCRAPER" | "CLIPPER";
+  url: string;
+  sector?: DemoJob["sector"];
+  organization: string;
+  title: string;
+  workModel?: DemoJob["workModel"];
+  vacancies?: number;
+  /** Days from the build day. */
+  deadlineInDays?: number;
+  description?: string;
+};
+
+/** What waits in the demo's Backlog. The first is a later notice for the job `g-je-cs`. */
+export const DEMO_BACKLOG: DemoBacklogItem[] = [
+  {
+    source: "SCRAPER",
+    url: "https://notices.jobboard.example/coastal-psc-junior-engineer-computer-science",
+    sector: "GOVERNMENT",
+    organization: "Coastal State Public Service Commission",
+    title: "Junior Engineer (Computer Science) Recruitment",
+    vacancies: 48,
+    deadlineInDays: 31,
+  },
+  {
+    source: "SCRAPER",
+    url: "https://notices.jobboard.example/lakeshore-water-board-computer-operator",
+    sector: "GOVERNMENT",
+    organization: "Lakeshore Water Supply Board",
+    title: "Computer Operator",
+    vacancies: 15,
+    deadlineInDays: 19,
+  },
+  {
+    source: "SCRAPER",
+    url: "https://notices.jobboard.example/highland-forest-department-gis-technician",
+    sector: "GOVERNMENT",
+    organization: "Highland Forest Department",
+    title: "GIS Technician",
+    vacancies: 8,
+    deadlineInDays: 27,
+  },
+  {
+    source: "SCRAPER",
+    url: "https://notices.jobboard.example/central-archives-digitisation-officer",
+    sector: "GOVERNMENT",
+    organization: "Central Archives Authority",
+    title: "Digitisation Officer",
+    deadlineInDays: 40,
+  },
+  {
+    source: "CLIPPER",
+    url: "https://careers.copperleaf.example/jobs/backend-developer",
+    sector: "PRIVATE",
+    organization: "Copperleaf Software",
+    title: "Backend Developer",
+    workModel: "remote",
+    deadlineInDays: 15,
+    description:
+      "Copperleaf Software builds scheduling tools for clinics. You will write Python services, design REST APIs over PostgreSQL and keep the test suite fast.",
+  },
+  {
+    source: "CLIPPER",
+    url: "https://tinroof.example/careers/product-engineer",
+    organization: "Tinroof Collective",
+    title: "Product Engineer",
+    workModel: "hybrid",
+    description:
+      "Tinroof Collective is a small team making budgeting software. The product engineer works in TypeScript and React, from the database to the screen.",
+  },
+];
