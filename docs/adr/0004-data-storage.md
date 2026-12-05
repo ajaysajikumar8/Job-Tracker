@@ -176,3 +176,7 @@ Phase 2 needs somewhere for jobs found by scrapers and the clipper to wait for t
 - **UUID table list:** `backlog_items` also uses a text UUID primary key (see the 2026-12-01 amendment).
 - **Python access.** The Python access described in this ADR (spike check 7 passed) remains true, but the planned use is changed: Python does not open the database; see the Python ADR planned in `docs/PHASE-2-PLAN.md` (decision D1).
 - **LMS shape.** "Syllabus trees ... JSON" above is not decided; the shape is settled by the Phase 3 syllabus ADR (`docs/PHASE-3-PLAN.md`, P3-M0).
+
+## Amendment (2026-12-05): Python access
+
+The planned Python ADR of the 2026-12-02 amendment is ADR 0012. Python does not open the database.

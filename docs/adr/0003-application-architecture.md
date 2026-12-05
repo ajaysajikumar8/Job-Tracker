@@ -102,3 +102,7 @@ Tailwind CSS (theme tokens as CSS variables), Radix UI primitives, `cmdk` for se
 - **Environment variables not recorded in an ADR before:** `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (demo only), `DATA_DIR` (where `app.db`, backups and restore files live) and `WEB_PORT` (a second install on another port). `DATA_DIR` must never point at a synced folder (ADR 0011).
 - **Route Handlers.** The text above says they exist only for the extension and health checks. Four exist for the UI itself: the recovery key, the backup download, the restore upload and the restore status. Each refuses a cross-site request (`sec-fetch-site`), apart from the Host allow-list.
 - **Python.** The text above says `services/ingest` reads and writes the tables. That is superseded by the Python ADR planned in `docs/PHASE-2-PLAN.md` (Python as a child process of the Node worker that never opens the database; decision D1, accepted 2026-12-02, to be recorded as its own ADR before P2-M3). PDF table parsing is **Phase 3** (Epic 5), not Phase 2.
+
+## Amendment (2026-12-05): the Python ADR
+
+The Python decision announced in the 2026-12-02 amendment is ADR 0012: a child process of the Node worker that never opens the database. It supersedes "Python is deferred to Phase 2" where the two differ.
