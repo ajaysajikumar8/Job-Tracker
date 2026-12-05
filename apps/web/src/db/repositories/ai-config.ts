@@ -1,7 +1,13 @@
 import { eq } from "drizzle-orm";
+import { isThisComputer, serverOf } from "../../ai/address";
 import { isDemo } from "../../demo";
 import { settings } from "../schema";
-import { type AiOverrides, aiOverridesSchema } from "../validation";
+import {
+  type AiConsent,
+  type AiOverrides,
+  aiConsentSchema,
+  aiOverridesSchema,
+} from "../validation";
 import type { Executor } from "./executor";
 import { getSetting, setSetting } from "./settings";
 
@@ -38,7 +44,7 @@ export type AiConfig = {
   byokApiKey: string | undefined;
   /** In mode byok, which provider reads text (skills, resumes) first. The other is the fallback. */
   textProvider: TextProvider;
-  /** Consent to send personal data to a BYOK provider. Settings only. */
+  /** Consent to send personal data off this computer, to the addresses as they are now. Settings only. */
   allowCloudPii: boolean;
 };
 
@@ -73,7 +79,50 @@ async function resolve(db: Executor) {
   return { fields, apiKey };
 }
 
-const isConsentGiven = async (db: Executor) => (await getSetting(db, AI_ALLOW_CLOUD_PII)) === true;
+/** The servers outside this computer that personal data could go to, as the settings stand. */
+function outsideServers(overrides: AiOverrides): AiConsent {
+  const byok = overrides.byok_base_url;
+  const ollama = overrides.ollama_base_url ?? DEFAULTS.ollama_base_url;
+  return {
+    byok: byok ? serverOf(byok) : null,
+    ollama: isThisComputer(ollama) ? null : serverOf(ollama),
+  };
+}
+
+/** Consent counts only while every outside server is one it was given for, however it got there. */
+async function isConsentGiven(db: Executor) {
+  const given = aiConsentSchema.safeParse(await getSetting(db, AI_ALLOW_CLOUD_PII));
+  if (!given.success) return false;
+  const current = outsideServers(await readOverrides(db));
+  return (["byok", "ollama"] as const).every(
+    (name) => current[name] === null || current[name] === given.data[name],
+  );
+}
+
+const remove = (db: Executor, key: string) => db.delete(settings).where(eq(settings.key, key));
+
+/**
+ * Saves new overrides. Consent was given for particular servers and the key belongs to one
+ * provider, so moving to another drops them in the same transaction (ADR 0005).
+ */
+async function changeOverrides(
+  db: Executor,
+  change: (current: AiOverrides) => AiOverrides,
+  now: number,
+) {
+  await db.transaction(async (tx) => {
+    const current = await readOverrides(tx);
+    const next = aiOverridesSchema.parse(change(current));
+    const before = outsideServers(current);
+    const after = outsideServers(next);
+    const providerMoved = before.byok !== after.byok;
+    const ollamaMovedOut = after.ollama !== null && after.ollama !== before.ollama;
+    // A key saved before there was any address has not been anyone else's yet.
+    if (providerMoved && before.byok !== null) await remove(tx, AI_BYOK_API_KEY);
+    if (providerMoved || ollamaMovedOut) await remove(tx, AI_ALLOW_CLOUD_PII);
+    await setSetting(tx, AI_OVERRIDES, next, now);
+  });
+}
 
 /** For the worker, where all AI runs. */
 export async function getAiConfig(db: Executor): Promise<AiConfig> {
@@ -109,8 +158,7 @@ export async function describeAiConfig(db: Executor): Promise<AiConfigView> {
 
 /** Saves the given fields as overrides; the others keep what they had. */
 export async function saveAiOverrides(db: Executor, patch: AiOverrides, now = Date.now()) {
-  const next = aiOverridesSchema.parse({ ...(await readOverrides(db)), ...patch });
-  await setSetting(db, AI_OVERRIDES, next, now);
+  await changeOverrides(db, (current) => ({ ...current, ...patch }), now);
 }
 
 export async function saveByokApiKey(db: Executor, key: string, now = Date.now()) {
@@ -122,15 +170,15 @@ export async function saveByokApiKey(db: Executor, key: string, now = Date.now()
 /** Reset to default: deletes the override, so the built-in default applies again. */
 export async function resetAiField(db: Executor, field: AiField, now = Date.now()) {
   if (field === "byok_api_key") {
-    await db.delete(settings).where(eq(settings.key, AI_BYOK_API_KEY));
+    await remove(db, AI_BYOK_API_KEY);
     return;
   }
-  const { [field]: _removed, ...rest } = await readOverrides(db);
-  await setSetting(db, AI_OVERRIDES, rest, now);
+  await changeOverrides(db, ({ [field]: _removed, ...rest }) => rest, now);
 }
 
-export function setAllowCloudPii(db: Executor, allowed: boolean, now = Date.now()) {
-  return setSetting(db, AI_ALLOW_CLOUD_PII, allowed, now);
+export async function setAllowCloudPii(db: Executor, allowed: boolean, now = Date.now()) {
+  const value = allowed ? outsideServers(await readOverrides(db)) : false;
+  await setSetting(db, AI_ALLOW_CLOUD_PII, value, now);
 }
 
 /** Whether stored AI results (skills, fit scores) are shown: AI is on, or this is the demo, which shows results stored in advance. */

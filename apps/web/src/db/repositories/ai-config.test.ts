@@ -65,14 +65,77 @@ describe("getAiConfig", () => {
     expect((await getAiConfig(t.db)).byokApiKey).toBeUndefined();
   });
 
-  it("takes consent from Settings, and only a real true counts", async () => {
+  it("takes consent from Settings, and not a value that names no server", async () => {
     expect((await getAiConfig(t.db)).allowCloudPii).toBe(false);
     await setAllowCloudPii(t.db, true);
     expect((await getAiConfig(t.db)).allowCloudPii).toBe(true);
     await setAllowCloudPii(t.db, false);
     expect((await getAiConfig(t.db)).allowCloudPii).toBe(false);
-    await setSetting(t.db, AI_ALLOW_CLOUD_PII, "yes");
-    expect((await getAiConfig(t.db)).allowCloudPii).toBe(false);
+    for (const stored of ["yes", true]) {
+      await setSetting(t.db, AI_ALLOW_CLOUD_PII, stored);
+      expect((await getAiConfig(t.db)).allowCloudPii).toBe(false);
+    }
+  });
+});
+
+describe("a changed address", () => {
+  const consent = async () => (await getAiConfig(t.db)).allowCloudPii;
+  const savedKey = async () => (await getAiConfig(t.db)).byokApiKey;
+  const provider = async () => {
+    await saveAiOverrides(t.db, { mode: "byok", byok_base_url: "https://first.example/v1" });
+    await saveByokApiKey(t.db, "sk-FIRST");
+    await setAllowCloudPii(t.db, true);
+  };
+
+  it("drops consent and the key when the provider moves to another server", async () => {
+    await provider();
+    await saveAiOverrides(t.db, { byok_base_url: "https://second.example/v1" });
+    expect([await consent(), await savedKey()]).toEqual([false, undefined]);
+    // and going back does not bring consent back
+    await saveAiOverrides(t.db, { byok_base_url: "https://first.example/v1" });
+    expect(await consent()).toBe(false);
+  });
+
+  it("drops both when the provider address is reset", async () => {
+    await provider();
+    await resetAiField(t.db, "byok_base_url");
+    expect([await consent(), await savedKey()]).toEqual([false, undefined]);
+  });
+
+  it("keeps both for a change of path or of another field", async () => {
+    await provider();
+    await saveAiOverrides(t.db, { byok_base_url: "https://first.example/v1/", byok_model: "m" });
+    await resetAiField(t.db, "byok_model");
+    expect([await consent(), await savedKey()]).toEqual([true, "sk-FIRST"]);
+  });
+
+  it("keeps a key saved before there was any address, but asks for consent again", async () => {
+    await saveByokApiKey(t.db, "sk-EARLY");
+    await setAllowCloudPii(t.db, true);
+    await saveAiOverrides(t.db, { byok_base_url: "https://first.example/v1" });
+    expect([await consent(), await savedKey()]).toEqual([false, "sk-EARLY"]);
+  });
+
+  it("drops consent, not the key, when Ollama moves to another computer", async () => {
+    await provider();
+    await saveAiOverrides(t.db, { ollama_base_url: "http://192.168.1.20:11434/v1" });
+    expect([await consent(), await savedKey()]).toEqual([false, "sk-FIRST"]);
+    await setAllowCloudPii(t.db, true);
+    await saveAiOverrides(t.db, { ollama_base_url: "http://192.168.1.21:11434/v1" });
+    expect(await consent()).toBe(false);
+  });
+
+  it("keeps consent when Ollama moves back to this computer", async () => {
+    await saveAiOverrides(t.db, { ollama_base_url: "http://192.168.1.20:11434/v1" });
+    await setAllowCloudPii(t.db, true);
+    await resetAiField(t.db, "ollama_base_url");
+    expect(await consent()).toBe(true);
+  });
+
+  it("does not count consent for a server that arrived some other way", async () => {
+    await provider();
+    await setSetting(t.db, AI_OVERRIDES, { byok_base_url: "https://second.example/v1" });
+    expect(await consent()).toBe(false);
   });
 });
 

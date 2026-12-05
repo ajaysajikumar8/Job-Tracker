@@ -15,7 +15,15 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 type Which = "reembed" | "missing" | "retry";
 
 /** Embedding state: coverage, and the choices that need a person (ADR 0005). */
-export function EmbeddingsPanel({ status, cloud }: { status: EmbeddingStatus; cloud: boolean }) {
+export function EmbeddingsPanel({
+  status,
+  cloud,
+  ollamaWhere,
+}: {
+  status: EmbeddingStatus;
+  cloud: boolean;
+  ollamaWhere: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<Which | null>(null);
   const [asking, setAsking] = useState<"reembed" | "missing" | null>(null);
@@ -44,7 +52,7 @@ export function EmbeddingsPanel({ status, cloud }: { status: EmbeddingStatus; cl
   const everything = status.jobs.total + (status.profile.eligible ? 1 : 0);
   const done = status.jobs.embedded + (status.profile.embedded ? 1 : 0);
   const cost = cloud
-    ? " Each is made by Ollama on this computer if it has the model, otherwise by your provider (one API call each, which may cost money)."
+    ? ` Each is made by Ollama ${ollamaWhere} if it has the model, otherwise by your provider (one API call each, which may cost money).`
     : "";
 
   return (

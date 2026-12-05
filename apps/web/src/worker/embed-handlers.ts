@@ -53,7 +53,7 @@ export function embedHandlers(makeClient: (config: AiConfig) => AIClient): Handl
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
       if (error.kind === "disabled") return;
-      if (error.kind === "unavailable") {
+      if (error.retryable) {
         throw new DeferTaskError(error.message, PROVIDER_DOWN_RETRY_MS);
       }
       if (error.kind === "auth") throw new DeferTaskError(error.message, NEEDS_USER_RETRY_MS);

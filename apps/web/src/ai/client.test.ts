@@ -124,6 +124,43 @@ describe("mode and configuration", () => {
 });
 
 describe("the personal-data guard", () => {
+  const ELSEWHERE = { mode: "ollama", ollamaBaseUrl: "https://models.example/v1" } as const;
+  const parse = (client: AIClient) =>
+    client.generate("resumeParse", { system: "s", user: "u", schema, promptVersion: "v1" });
+
+  it("waits, and says why, when Ollama is on another computer and consent is off", async () => {
+    const ollama = scripted(GOOD);
+    const { client } = setup(ELSEWHERE, ollama);
+    const error = await parse(client).catch((e) => e);
+    expect(error).toMatchObject({ kind: "consent_needed", retryable: true });
+    expect(error.message).toContain("consent");
+    expect(error.warnings).toEqual([expect.stringContaining("another computer")]);
+    await expect(client.embed("embedProfile", ["resume"])).rejects.toMatchObject({
+      kind: "consent_needed",
+    });
+    expect(ollama.calls).toHaveLength(0);
+  });
+
+  it("sends there once allowed, and job text without being asked", async () => {
+    const ollama = scripted(GOOD);
+    await parse(setup({ ...ELSEWHERE, allowCloudPii: true }, ollama).client);
+    await setup(ELSEWHERE, ollama).client.generate("skillExtraction", {
+      system: "s",
+      user: "u",
+      schema,
+      promptVersion: "v1",
+    });
+    expect(ollama.calls).toHaveLength(2);
+  });
+
+  it("uses neither provider for a resume when both are elsewhere and consent is off", async () => {
+    const ollama = scripted(GOOD);
+    const byok = scripted(GOOD);
+    const { client } = setup({ ...ELSEWHERE, mode: "byok" }, ollama, byok);
+    await expect(parse(client)).rejects.toMatchObject({ kind: "consent_needed" });
+    expect([...ollama.calls, ...byok.calls]).toHaveLength(0);
+  });
+
   it("keeps a personal-data task off a cloud provider unless allowed, and says so", async () => {
     const ollama = scripted("transient");
     const byok = scripted([vector()]);
