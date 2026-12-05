@@ -4,7 +4,7 @@ Date: 2026-12-05
 
 ## Status
 
-Accepted. Records decision D1 of `docs/PHASE-2-PLAN.md` (accepted 2026-12-02). Supersedes what ADR 0003 said about the Python service ("FastAPI vs a plain worker", reading and writing the tables) and what ADR 0004 said about Python access.
+Superseded by ADR 0014 (2026-12-05), before anything was built on it. Was accepted: records decision D1 of `docs/PHASE-2-PLAN.md` (accepted 2026-12-02). Supersedes what ADR 0003 said about the Python service ("FastAPI vs a plain worker", reading and writing the tables) and what ADR 0004 said about Python access.
 
 ## Context
 

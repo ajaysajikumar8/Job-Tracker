@@ -106,3 +106,7 @@ Tailwind CSS (theme tokens as CSS variables), Radix UI primitives, `cmdk` for se
 ## Amendment (2026-12-05): the Python ADR
 
 The Python decision announced in the 2026-12-02 amendment is ADR 0012: a child process of the Node worker that never opens the database. It supersedes "Python is deferred to Phase 2" where the two differ.
+
+## Amendment (2026-12-05): no Python in Phase 2
+
+ADR 0014 supersedes ADR 0012: scrapers run in the TypeScript worker, and `services/ingest` is not added in Phase 2.

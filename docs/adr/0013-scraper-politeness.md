@@ -55,3 +55,7 @@ For SarkariResult, use the feed only: its robots.txt shows no intent to welcome 
 - A first run is slow by design: 50 requests take at least four minutes, inside the 10-minute limit of ADR 0012.
 - A daily run can miss entries on a busy day if a feed only holds the latest few.
 - A site can change its rules at any time; robots.txt is checked on every run, terms only when someone looks.
+
+## Amendment (2026-12-05): FreeJobAlert's sitemap and articles
+
+Read before the adapter: the news sitemap listed in robots.txt, and three articles under `/articles/`, which robots.txt allows. The adapter uses the sitemap and the articles that match (ADR 0014), and keeps a page's short summary, never the article text.
