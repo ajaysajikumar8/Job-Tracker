@@ -15,11 +15,15 @@ import {
   loadEmbeddingStatus,
   loadRestoreTask,
   loadScheduledBackup,
+  loadScraper,
 } from "../../../db/repositories/bound";
+import { isScraperOn } from "../../../db/repositories/scraper";
 import { isDemo } from "../../../demo";
 import { BackupButton } from "./backup-button";
 import { ClipperPairing } from "./clipper-pairing";
 import { ScheduledBackups } from "./scheduled-backups";
+import { ScraperForm } from "./scraper-form";
+import { ScraperStatus } from "./scraper-status";
 
 export const metadata = { title: "Settings · Job Application Tracker" };
 
@@ -38,7 +42,7 @@ export default async function SettingsPage() {
       <PageHeader
         label="You"
         title="Settings"
-        description="Recovery, AI, the clipper and privacy."
+        description="Recovery, AI, job sources, the clipper and privacy."
       />
       <div className="flex max-w-2xl flex-col gap-12">
         {!isDemo() && (
@@ -54,6 +58,7 @@ export default async function SettingsPage() {
           </section>
         )}
         <AiSection />
+        <ScraperSection />
         <ClipperSection />
         <DataAndPrivacy />
       </div>
@@ -92,6 +97,46 @@ async function AiSection() {
       {heading}
       <AiSettings key={JSON.stringify(view)} view={view} embeddings={embeddings} />
     </section>
+  );
+}
+
+async function ScraperSection() {
+  const frame = (children: ReactNode) => (
+    <section aria-labelledby="scraper-heading" className="flex flex-col gap-3">
+      <h2 id="scraper-heading" className="font-display text-title font-bold tracking-[-0.03em]">
+        Job scraper
+      </h2>
+      {children}
+    </section>
+  );
+  if (process.env.DEMO_MODE === "1") {
+    return frame(<Empty title="Not available in the demo">The demo fetches nothing.</Empty>);
+  }
+  let scraper: Awaited<ReturnType<typeof loadScraper>>;
+  try {
+    scraper = await loadScraper();
+  } catch {
+    return frame(<ErrorState>The scraper's settings could not be read.</ErrorState>);
+  }
+  const { settings = { enabled: false, keywords: [] }, last, task } = scraper;
+  const now = Date.now();
+  const running = task?.status === "queued" || task?.status === "running";
+  return frame(
+    <>
+      <p className="text-body text-ink-2">
+        Once a day this computer asks FreeJobAlert for its list of new posts, opens the openings
+        whose titles hold one of your keywords and puts them in the Backlog. It is off until you
+        switch it on.
+      </p>
+      <ScraperForm
+        key={JSON.stringify(settings)}
+        saved={settings}
+        running={running}
+        // Only a task nobody has taken up points to a missing worker: a run itself takes minutes.
+        stalled={task?.status === "queued" && now - task.createdAt > STALLED_AFTER_MS}
+      />
+      <ScraperStatus on={isScraperOn(scraper.settings)} last={last} running={running} now={now} />
+    </>,
   );
 }
 

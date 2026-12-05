@@ -1,5 +1,6 @@
 import { ingestToBacklog, knownSourceUrls } from "../db/repositories/backlog";
 import type { Executor } from "../db/repositories/executor";
+import { isDue, isScraperOn, retriesSoon } from "../db/repositories/scraper";
 import {
   getScraperRun,
   getScraperSettings,
@@ -13,24 +14,9 @@ import { localDate } from "../jobs/table";
 import { createFetcher, type FetcherOptions, FetchFailed, RunStopped } from "./fetcher";
 import { ORIGIN, openingTitle, readArticle, readSitemap, SITEMAP_URL } from "./freejobalert";
 
-export const SCRAPE_SOURCE = "scrape_source";
-
-const HOUR = 3_600_000;
 const MAX_ERROR_LENGTH = 300;
-
-/**
- * At most one run a day (ADR 0013): a new calendar day and at least 20 hours after the last
- * finished run. A source that keeps failing waits one more day each time, up to three.
- */
-export function isDue(last: ScraperRun | undefined, now: number) {
-  if (!last) return true;
-  const extraDays = Math.min(Math.max(last.failures, 1), 3) - 1;
-  return (
-    now - last.finishedAt >= (20 + 24 * extraDays) * HOUR &&
-    localDate(new Date(now)) !== localDate(new Date(last.finishedAt)) &&
-    now >= (last.holdUntil ?? 0)
-  );
-}
+/** A sitemap this long with no opening in it points to changed wording, not a quiet day. */
+const MANY_POSTS = 20;
 
 export type ScrapeOptions = Omit<FetcherOptions, "origin"> & {
   db: Executor;
@@ -55,9 +41,27 @@ const noCounts = (): ScraperRun["counts"] => ({
   invalid: 0,
 });
 
-async function collect(options: ScrapeOptions, keywords: string[], counts: ScraperRun["counts"]) {
+/** Why a run that went through still points to a broken scraper. Never judged by what matched. */
+function breakage(counts: ScraperRun["counts"]) {
+  const { listed, openings, opened, noPosting, invalid } = counts;
+  if (listed === 0) return "The sitemap listed no articles. The site may have changed.";
+  if (listed >= MANY_POSTS && openings === 0) {
+    return `None of the ${listed} posts listed looks like an opening. The site may have changed how it words titles.`;
+  }
+  const unreadable = noPosting + invalid;
+  if (opened >= 3 && unreadable * 2 > opened) {
+    return `${unreadable} of the ${opened} articles opened could not be read. The site may have changed its pages.`;
+  }
+  return null;
+}
+
+async function collect(
+  options: ScrapeOptions,
+  fetcher: ReturnType<typeof createFetcher>,
+  keywords: string[],
+  counts: ScraperRun["counts"],
+) {
   const { db, origin = ORIGIN, now = Date.now } = options;
-  const fetcher = createFetcher({ ...options, origin });
   const get = (address: string) => {
     const { pathname, search } = new URL(address);
     return fetcher.get(origin + pathname + search);
@@ -121,32 +125,42 @@ async function collect(options: ScrapeOptions, keywords: string[], counts: Scrap
 export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | null> {
   const { db, signal, now = Date.now } = options;
   const settings = await getScraperSettings(db);
-  if (!settings?.enabled || settings.keywords.length === 0) return null;
+  if (!isScraperOn(settings)) return null;
   const last = await getScraperRun(db);
   if (!isDue(last, now())) return null;
 
   const counts = noCounts();
+  const fetcher = createFetcher({ ...options, origin: options.origin ?? ORIGIN });
   let stoppedBy: ScraperRun["stoppedBy"] = "done";
   let error: string | null = null;
   let holdUntil: number | null = null;
   try {
-    const collected = await collect(options, settings.keywords, counts);
+    const collected = await collect(options, fetcher, settings.keywords, counts);
     stoppedBy = collected.stoppedBy;
-    if (counts.failed > 0 && counts.failed === counts.opened) {
-      error = `No article could be fetched. ${collected.failure}`;
-    }
+    error =
+      counts.failed > 0 && counts.failed === counts.opened
+        ? `No article could be fetched. ${collected.failure}`
+        : breakage(counts);
   } catch (thrown) {
     signal.throwIfAborted();
     stoppedBy = thrown instanceof RunStopped ? thrown.reason : "error";
     holdUntil = thrown instanceof RunStopped ? thrown.holdUntil : null;
     error = (thrown instanceof Error ? thrown.message : String(thrown)).slice(0, MAX_ERROR_LENGTH);
+    if (thrown instanceof RunStopped && !fetcher.answered()) {
+      stoppedBy = "unreachable";
+      error = "The site could not be reached.";
+    }
   }
+  const unreachable = stoppedBy === "unreachable" ? (last?.unreachable ?? 0) + 1 : 0;
   const finishedAt = now();
   const run: ScraperRun = {
     finishedAt,
     lastOkAt: error === null ? finishedAt : (last?.lastOkAt ?? null),
     error,
-    failures: error === null ? 0 : (last?.failures ?? 0) + 1,
+    // Being offline for a while says nothing about the source, so it adds to no back-off.
+    failures:
+      error === null ? 0 : (last?.failures ?? 0) + (retriesSoon(stoppedBy, unreachable) ? 0 : 1),
+    unreachable,
     holdUntil,
     stoppedBy,
     counts,

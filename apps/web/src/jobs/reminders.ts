@@ -1,4 +1,4 @@
-import type { ScheduledBackup } from "../db/validation";
+import type { ScheduledBackup, ScraperRun } from "../db/validation";
 import { parseDate } from "../eligibility/dates";
 
 // Reminders are derived from current data every time the dashboard loads, so a machine that was
@@ -13,6 +13,7 @@ export const REMINDER_TYPES = [
   "cold_applications",
   "backup_stale",
   "scheduled_backup_failed",
+  "scraper_failed",
   "restore_done",
 ] as const;
 export type ReminderType = (typeof REMINDER_TYPES)[number];
@@ -123,6 +124,23 @@ export function scheduledBackupReminder(
     actionLabel: "Open Settings",
     severity: "bad",
     message: `The scheduled backup failed: ${last.lastError}`,
+  };
+}
+
+/** Shown while the scraper is on and its last run failed (ADR 0014). */
+export function scraperReminder(last: ScraperRun | undefined, on: boolean): Reminder | undefined {
+  if (!on || !last?.error) return undefined;
+  const unreachable = last.stoppedBy === "unreachable";
+  return {
+    type: "scraper_failed",
+    subject: "scraper",
+    // Retries while offline are one situation: dismissed once, until a run succeeds again.
+    triggerKey: unreachable ? `unreachable-${last.lastOkAt}` : String(last.finishedAt),
+    jobId: null,
+    href: "/settings",
+    actionLabel: "Open Settings",
+    severity: unreachable ? "warn" : "bad",
+    message: `The job scraper's last run failed: ${last.error}`,
   };
 }
 

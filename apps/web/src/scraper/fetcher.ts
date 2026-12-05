@@ -64,6 +64,7 @@ export function createFetcher(options: FetcherOptions) {
   let refusals = 0;
   let readyAt = now();
   let rules: ((path: string) => boolean) | undefined;
+  let answered = false;
 
   async function readCapped(response: Response) {
     const chunks: Uint8Array[] = [];
@@ -100,6 +101,7 @@ export function createFetcher(options: FetcherOptions) {
         headers: { "user-agent": USER_AGENT },
         signal: AbortSignal.any([signal, AbortSignal.timeout(limits.timeoutMs)]),
       });
+      answered = true;
       const body = response.status === 200 ? await readCapped(response) : "";
       if (response.status !== 200) await response.body?.cancel();
       return { status: response.status, headers: response.headers, body };
@@ -175,6 +177,8 @@ export function createFetcher(options: FetcherOptions) {
   }
 
   return {
+    /** Whether the site has given any answer at all in this run. */
+    answered: () => answered,
     async get(address: string) {
       rules ??= await readRules();
       return follow(address, rules);

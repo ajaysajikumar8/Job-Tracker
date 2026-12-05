@@ -332,8 +332,11 @@ export const scraperRunSchema = z.strictObject({
   lastOkAt: z.number().int().nullable(),
   error: z.string().nullable(),
   failures: count,
+  /** Runs in a row that nothing answered. Absent from runs stored before it was counted. */
+  unreachable: count.default(0),
   holdUntil: z.number().int().nullable(),
-  stoppedBy: z.enum(["done", "time", "requests", "site", "error"]),
+  /** `unreachable`: nothing answered at all, so the source was not really visited. */
+  stoppedBy: z.enum(["done", "time", "requests", "site", "unreachable", "error"]),
   counts: z.strictObject({
     listed: count,
     openings: count,

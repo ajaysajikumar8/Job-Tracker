@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "../../../components/ui/button";
+import { useRefreshWhile, WorkerStalled } from "../../../components/worker-wait";
 import { startBackupAction } from "./actions";
 
 type Props = {
@@ -20,11 +21,7 @@ export function BackupButton({ running, stalled, failure }: Props) {
   const router = useRouter();
   const [starting, setStarting] = useState(false);
 
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => router.refresh(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [running, router]);
+  useRefreshWhile(running, POLL_MS);
 
   async function start() {
     setStarting(true);
@@ -38,12 +35,7 @@ export function BackupButton({ running, stalled, failure }: Props) {
       <Button variant="accent" loading={starting || running} onClick={start}>
         {running ? "Backing up…" : "Back up now"}
       </Button>
-      {stalled && (
-        <p role="status" className="text-small text-warn">
-          Still waiting for the background worker. Start the app with <code>pnpm dev</code> or{" "}
-          <code>pnpm start</code> so it can build the backup.
-        </p>
-      )}
+      {stalled && <WorkerStalled purpose="build the backup" />}
       {failure && !running && (
         <p role="alert" className="text-body font-semibold text-bad">
           The last backup failed: {failure}
