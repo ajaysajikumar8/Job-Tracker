@@ -2,7 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { saveNotices } from "../bootstrap-notices";
 import { pendingPath, restoreDir } from "./restore";
+import { nextView, startView } from "./restore-poll";
 import { restoreState } from "./restore-state";
 
 let dir: string;
@@ -41,6 +43,17 @@ describe("restoreState", () => {
     expect(restoreState(task("failed", { lastError: "wrong key" }), dir).failure).toBe("wrong key");
     expect(restoreState(task("failed"), dir).failure).toBe("Unknown error.");
     expect(restoreState(task("done"), dir)).toMatchObject({ running: false, failure: null });
+  });
+
+  it("reports a restore that failed at the restart, so the page does not take it as done", () => {
+    saveNotices(dir, [{ kind: "restore_failed", message: "no room" }], false);
+    const after = restoreState(task("done"), dir);
+    expect(after.failure).toBe("no room");
+    expect(restoreState(null, dir).failure).toBe("no room");
+    // A later restore that fails on its own is the newer news.
+    expect(restoreState(task("failed", { lastError: "wrong key" }), dir).failure).toBe("wrong key");
+    const waiting = { ...startView(restoreState(null, dir)), failure: null, reconnecting: true };
+    expect(nextView(waiting, after)).toMatchObject({ reload: false, keepPolling: false });
   });
 
   it("is pending while a staged restore waits for a restart", () => {

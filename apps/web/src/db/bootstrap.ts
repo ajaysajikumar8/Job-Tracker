@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { z } from "zod";
+import { type BootstrapNotice, saveNotices } from "../bootstrap-notices";
 import { type Database, openDatabase } from "./client";
 import { seedLookups } from "./seed/seed";
 
@@ -27,8 +28,6 @@ export class MigrationFailedError extends Error {
     );
   }
 }
-
-export type BootstrapNotice = { kind: "restore_failed" | "seed_failed"; message: string };
 
 export type BootstrapOptions = {
   dataDir: string;
@@ -52,7 +51,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
  * is pending (ADR 0008, step 8), copy the file and apply pending migrations (ADR 0004 amendment of
  * 2026-11-03), then seed the lookup tables (ADR 0010). A failed migration throws and the app must not
  * start. A failed restore swap or failed seeding is reported as a notice and the app starts anyway,
- * because the existing data is still valid.
+ * because the existing data is still valid. Notices are also saved for the app to show.
  *
  * Nothing else may have the database open while this runs.
  */
@@ -64,22 +63,32 @@ export async function bootstrapDatabase(
   const dbPath = join(dataDir, "app.db");
 
   mkdirSync(dataDir, { recursive: true });
-  await applyStagedRestore(dataDir, key, notices);
+  const restored = await applyStagedRestore(dataDir, key, notices);
 
-  const existed = existsSync(dbPath);
-  const database = await openDatabase({ path: dbPath, key, create: true });
+  // Saved even if what follows stops the app: a failed restore is not tried again.
   try {
-    await migrateWithCopy(database, { dbPath, dataDir, migrationsFolder, existed });
+    const existed = existsSync(dbPath);
+    const database = await openDatabase({ path: dbPath, key, create: true });
     try {
-      await seed(database);
-    } catch (error) {
-      notices.push({
-        kind: "seed_failed",
-        message: `Rule update check failed: ${messageOf(error)}`,
-      });
+      await migrateWithCopy(database, { dbPath, dataDir, migrationsFolder, existed });
+      try {
+        await seed(database);
+      } catch (error) {
+        notices.push({
+          kind: "seed_failed",
+          message: `Rule update check failed: ${messageOf(error)}`,
+        });
+      }
+    } finally {
+      database.client.close();
     }
   } finally {
-    database.client.close();
+    // Only a hint for the app: failing to write it must not stop a start or hide why one failed.
+    try {
+      saveNotices(dataDir, notices, restored);
+    } catch (error) {
+      console.warn(`[bootstrap] WARNING: could not save the start-up notices: ${messageOf(error)}`);
+    }
   }
   return { notices };
 }
@@ -93,11 +102,15 @@ async function checkpointAndClose(path: string, key: string) {
   }
 }
 
-/** ADR 0008 step 8. On any failure the old database stays and pending.json is set aside. */
+/**
+ * ADR 0008 step 8. On any failure the old database stays and pending.json is set aside. True when a
+ * staged database was swapped in.
+ */
 async function applyStagedRestore(dataDir: string, key: string, notices: BootstrapNotice[]) {
   const restoreDir = join(dataDir, "restore");
   const pendingPath = join(restoreDir, "pending.json");
   const dbPath = join(dataDir, "app.db");
+  let restored = false;
 
   if (existsSync(pendingPath)) {
     try {
@@ -113,11 +126,12 @@ async function applyStagedRestore(dataDir: string, key: string, notices: Bootstr
         rmSync(join(restoreDir, sidecar), { force: true });
       renameSync(stagedPath, dbPath);
       rmSync(pendingPath);
+      restored = true;
     } catch (error) {
       renameSync(pendingPath, join(restoreDir, `failed-${stamp()}.json`));
       notices.push({
         kind: "restore_failed",
-        message: `The staged restore could not be applied and your existing data was kept: ${messageOf(error)}`,
+        message: `The restored data could not be put in place: ${messageOf(error)}`,
       });
     }
   }
@@ -130,6 +144,7 @@ async function applyStagedRestore(dataDir: string, key: string, notices: Bootstr
       }
     }
   }
+  return restored;
 }
 
 /** Drizzle applies a migration when its journal timestamp is newer than the last applied one. */

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { UPLOAD_NAME } from "../../../backup/restore";
+import { dismissRestoreFailure } from "../../../bootstrap-notices";
+import { dataDir } from "../../../data-dir";
 import {
   removeClipToken,
   startBackup,
@@ -46,6 +48,13 @@ export async function startRestoreAction(input: unknown): Promise<StartRestoreRe
   }
   revalidatePath("/settings");
   return { ok: true };
+}
+
+/** Hides the warning that the last restore could not be put in place. */
+export async function dismissRestoreFailureAction(): Promise<void> {
+  assertWritable();
+  dismissRestoreFailure(dataDir());
+  revalidatePath("/", "layout");
 }
 
 /** Makes a new pairing token for the browser clipper. This response is the only time it is shown. */

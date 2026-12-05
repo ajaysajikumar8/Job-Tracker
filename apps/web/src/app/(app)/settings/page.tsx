@@ -215,7 +215,8 @@ async function DataAndPrivacy() {
         </div>
       )}
 
-      <RestoreSection {...restore} />
+      {/* Keyed so that dismissing the start-up warning also clears the message here. */}
+      <RestoreSection key={restore.failure} {...restore} />
 
       {preRestore.length > 0 && (
         <div className="flex flex-col gap-2">

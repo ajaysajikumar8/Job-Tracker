@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
+import { restoreFailure } from "../bootstrap-notices";
 import { pendingPath } from "./restore";
 
-/** What the restore section shows, from the latest restore task and whether a restored database is waiting. */
+/**
+ * What the restore section shows, from the latest restore task, whether a restored database is
+ * waiting, and whether the last start could not put one in place.
+ */
 export type RestoreState = {
   /** A restore is queued or running. */
   running: boolean;
@@ -25,6 +29,10 @@ export function restoreState(
     running,
     pending: existsSync(/*turbopackIgnore: true*/ pendingPath(dataDir)),
     stalled: running && task !== null && now - task.createdAt > STALLED_AFTER_MS,
-    failure: task?.status === "failed" ? (task.lastError ?? "Unknown error.") : null,
+    // The task of a restore that fails at the swap is already marked done (ADR 0008, step 7).
+    failure:
+      task?.status === "failed"
+        ? (task.lastError ?? "Unknown error.")
+        : (restoreFailure(dataDir) ?? null),
   };
 }

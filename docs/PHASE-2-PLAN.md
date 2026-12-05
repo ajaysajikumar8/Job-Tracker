@@ -13,7 +13,8 @@
 ## Phase 1 leftovers that touch Phase 2
 
 - [x] **Commit, back up, then apply migration `0004`.** Done 2026-12-02, but not in that order: `0004` was applied to the real `data/app.db` at 12:26 (pre-migrate copy `data/backups/pre-migrate-20261202T065638368Z.db`), and the commits and the full backup followed at about 21:08.
-- [ ] **Bootstrap failure notices never reach the UI.** `db/bootstrap.ts` produces `restore_failed` and `seed_failed` notices; only `scripts/bootstrap.ts` prints them (`console.warn`). ADR 0008 and ADR 0010 and Phase 1's plan promise a banner. Decided (D12): persist the notice (a file in `data/`, read like the worker heartbeat) and show a banner, since the restore path is the highest-risk path; or amend the ADRs to say "console only" (D12).
+- [x] **Bootstrap failure notices never reach the UI.** `db/bootstrap.ts` produces `restore_failed` and `seed_failed` notices; only `scripts/bootstrap.ts` prints them (`console.warn`). ADR 0008 and ADR 0010 and Phase 1's plan promise a banner. Decided (D12): persist the notice (a file in `data/`, read like the worker heartbeat) and show a banner, since the restore path is the highest-risk path; or amend the ADRs to say "console only" (D12).
+  **Built 2026-12-05.** `bootstrapDatabase` saves its notices to `data/bootstrap-notices.json` (`bootstrap-notices.ts`, no database). The app shell shows a banner: a failed restore stays until dismissed or until a later restore succeeds; a failed seeding shows until a start seeds cleanly. The restore section (Settings and first run) now reports a swap that failed: before, it reloaded as if the restore had worked, because the task is marked done before the restart (ADR 0008, step 7). Checked in headless Chrome on a temporary install by forcing a failed swap under an open Settings page; the seeding banner is covered by unit tests of the file only.
 
 ## Milestone order
 
