@@ -12,7 +12,7 @@ Amended (2026-12-04): how addresses are matched and corrigenda applied.
 
 Amended (2026-12-05): the duplicate check.
 
-Amended (2026-12-05): how scrapers run and behave, ADRs 0012 and 0013 (last amendment).
+Amended (2026-12-05): how scrapers run and behave, ADRs 0013 and 0014 (last amendments).
 
 ## Context
 
@@ -102,3 +102,7 @@ Consequences:
 ## Amendment (2026-12-05): how scrapers run and behave
 
 How a Python adapter hands items to the app is ADR 0012 (decision D1). What an adapter may fetch, how often and what it keeps is ADR 0013.
+
+## Amendment (2026-12-05): adapters are TypeScript
+
+ADR 0014 supersedes what the amendment above and the earlier ones say about Python: adapters run in the Node worker. The first and only planned source is FreeJobAlert, filtered by the user's keywords. With one source there is no `scraper_sources` table and no `sources.json`: its settings and run state are settings rows.

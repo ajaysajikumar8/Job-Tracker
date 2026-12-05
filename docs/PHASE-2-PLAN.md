@@ -32,7 +32,7 @@ P2-M0 Decide ─▶ P2-M1 Backlog (built) ─▶ [commit, back up, apply 0004]
 
 | # | Question | Decision (accepted 2026-12-02) |
 |:--|:---|:---|
-| D1 | How does Python deliver scraped items? | A **child process of the Node worker**: the `scrape_source` task runs `uv run ingest scrape <adapter_key>`, Python prints one JSON line per item, Node validates it with Zod and calls `ingestToBacklog`. Python never opens the database and never holds `RECOVERY_KEY`. One writer, one normaliser and hasher, no shared task queue. Replaces the three Python ADRs with one. |
+| D1 | How does Python deliver scraped items? | A **child process of the Node worker**: the `scrape_source` task runs `uv run ingest scrape <adapter_key>`, Python prints one JSON line per item, Node validates it with Zod and calls `ingestToBacklog`. Python never opens the database and never holds `RECOVERY_KEY`. One writer, one normaliser and hasher, no shared task queue. Replaces the three Python ADRs with one. **Superseded 2026-12-05 by ADR 0014: no Python.** |
 | D2 | What may a source update (corrigendum) overwrite on a tracked job? | Only `deadline_on`, `deadline_time` and `vacancies` (and `vacancies` only until the user confirms a value extracted from the notification in Phase 3; after that the source's value is shown as a prompt). Any other changed field is shown on the job as "the source says X now" and is not applied, so a user's own corrections survive. (Today `ingestToBacklog` overlays every field the source gave; this is a bug to fix with a test.) |
 | D3 | Can a clip bring back an item the user rejected? | Yes for the clipper (a clip is an explicit user action) with a popup message; scrapers stay ignored. |
 | D4 | Final candidate fields | Add optional `reference` (advertisement number) and `other_dates` to the candidate (stored as JSON, so **no schema change**); prefix the hash with a version (`v1:`); do **not** add `raw_payload` or a `clip_id` column. Migration `0004` and `schema-5.zip` stay as they are: nothing real holds an item or a source hash yet, so changing these in code later touches no real data. |
@@ -56,7 +56,7 @@ P2-M0 Decide ─▶ P2-M1 Backlog (built) ─▶ [commit, back up, apply 0004]
 - [x] **Decide D1 to D13** above. Accepted 2026-12-02.
 - [x] **One ADR: "Python is a child process of the Node worker; it never opens the database"** (D1). Replaces "FastAPI vs plain worker" (answer: neither, no server) and "Python and the shared database" (answer: it does not open it). Records why: ADR 0004's check 7 proved Python can open the encrypted file, but then Python would have to reimplement URL normalisation, a byte-identical hash and the corrigendum path, and the shared task queue cannot be shared (`claimNext` claims any due task; the Node runner fails a type it does not know as permanent, and its stale recovery would fail Python's running tasks). **Due before P2-M3.** Amends ADR 0003, 0004 and 0006. **Done 2026-12-05: ADR 0012.**
 - [x] **ADR: scraper legality and politeness policy.** `robots.txt`, user agent, per-source rate limit, backoff, per-source kill switch; review each target site's terms before its adapter. **Due before P2-M3.** **Done 2026-12-05: ADR 0013**, with a first review of the two candidate sites.
-- [ ] **Decide the first 2 adapters** (candidates: FreeJobAlert, SarkariResult) from the sites the clipper shows you use. **Due before P2-M4.**
+- [x] **Decide the first 2 adapters** (candidates: FreeJobAlert, SarkariResult) from the sites the clipper shows you use. **Due before P2-M4.** **Decided 2026-12-05: one adapter, FreeJobAlert** (ADR 0014).
 - [x] **Apply the ADR 0011 no-regret constraints** (section below) to the tasks that follow.
 
 ## P2-M1: Backlog (intake table)
@@ -88,7 +88,7 @@ Scope: groups that contain at least one **pending Backlog item**. Duplicates amo
 
 ## P2-M3: Python ingest service (a child process of the Node worker)
 
-**Settle first:** both candidate sites publish feeds, which the TypeScript worker could read without Python (the last consequence of ADR 0012).
+**Superseded in part, 2026-12-05 (ADR 0014):** adapters are TypeScript in the Node worker. Every line in this plan about `services/ingest`, `uv`, Python, Ruff, pytest, the JSON Schema contract or a second adapter lapses (M3, M4, M9). The HTTP and SSRF rules, the catch-up scheduler and the run limit stand. **Build plan approved 2026-12-05**, in three slices: (1) reading: sitemap, `JobPosting`, title cleaning, keywords, robots.txt, as pure functions with invented fixtures; (2) the polite fetcher and the `scrape_source` handler against a local fake server; (3) settings, daily catch-up, Settings section, breakage warning, retention. No migration, no new dependency.
 
 - [ ] **`services/ingest`** with `uv`, `pyproject.toml`, Ruff and pytest, outside the pnpm workspace. All configuration comes from environment variables and it runs headless, so it can join the Docker image (ADR 0011 constraint 2). It never opens the database and never receives `RECOVERY_KEY` (D1). **Done when:** `uv run pytest` passes.
 - [ ] **`scrape_source` handler in the Node worker.** Starts `uv run ingest scrape <adapter_key>`, reads one JSON line per item from stdout, validates each line with Zod and calls `ingestToBacklog`; kills the child when the worker's abort signal fires. The runner takes one task at a time, so a scrape blocks AI tasks while it runs, and `updated_at` is set only at claim, with a 15-minute stale timeout (ADR 0003 amendment): **a hard per-source time limit of 10 minutes or less.** **Done when:** a fixture run ends in `ingestToBacklog` calls, a hung child is killed at the limit, and a failed child fails the task with its error text.
@@ -104,7 +104,7 @@ Both candidate feeds put advertising words in titles ("Apply Online", "Online Fo
 
 To weigh here: a tombstone left by Reject or "Update tracked job" stops a scraper reporting later changes from that address (ADR 0006 amendment of 2026-12-05).
 
-- [ ] **`scraper_sources` table** (migration, registry entry with `since`, backup fixture, `make-backup-fixtures.ts`): `adapter_key` (unique), `enabled`, and run state as columns (`last_run_at`, `last_ok_at`, `last_count`, `last_invalid`, `last_error`, `consecutive_failures`), with the run-state columns in the registry's `omit`. No `source_run` table. **Seeding runs in bootstrap on every start** (as the lookup tables do, not in demo mode), by `adapter_key`, insert-or-ignore, never touching `enabled`, so an adapter shipped later appears. **Done when:** re-seeding is idempotent and a restore keeps the user's `enabled` choices.
+- [ ] **Saved settings** (no migration, ADR 0014): the switch and keywords as a setting a backup carries; run state as a setting that belongs to the installation.
 - [ ] **Adapter 1** (from P2-M0) with saved page fixtures (structure kept, text invented: ADR 0013), so tests never use the network. Adapters emit **only stable fields**: text such as "posted 3 days ago" would change the content hash on every run and make every daily run an update (and re-queue AI work for accepted private jobs). **Done when:** fixtures yield the right organisation, title, dates and `reference`; a changed fixture is a clear parse error, not empty data; and scraping the same fixture twice with only volatile text changed yields `unchanged`.
 - [ ] **Adapter 2.** Same.
 - [ ] **First run of a source** ingests only items whose deadline has not passed (no flood of old notices).
@@ -186,7 +186,7 @@ Already built in Phase 1: `applications.post_mortem_notes`, `rejection_reason`, 
 Phase 2 work must keep these true so phone access over Tailscale needs no rework:
 
 1. The extension's API base URL is configurable, not hardcoded to `localhost` (the pairing token stays). A ts.net host is an optional permission requested at runtime.
-2. The Python ingest service reads all configuration from environment variables, runs headless, and can be added to the Docker image.
+2. ~~The Python ingest service reads all configuration from environment variables, runs headless, and can be added to the Docker image.~~ Lapsed with ADR 0014.
 3. No code builds absolute URLs from a hardcoded `localhost` (for example reminder links).
 
 ## Risks and scalability notes

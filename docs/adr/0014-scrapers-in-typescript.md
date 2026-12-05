@@ -1,0 +1,37 @@
+# 14. Scrapers Run in the TypeScript Worker, Starting With One Source
+
+Date: 2026-12-05
+
+## Status
+
+Accepted (2026-12-05). Supersedes ADR 0012 and decision D1 of `docs/PHASE-2-PLAN.md`.
+
+## Context
+
+ADR 0012 asked, before P2-M3, whether feed adapters need Python at all. A look at FreeJobAlert on 2026-12-05 (a few requests under ADR 0013; two or three days of posts) found:
+
+- The news feed held the latest 100 posts, about 8 hours' worth, and ignored paging. The news sitemap held 412 posts over about 46 hours, with title, address and date only.
+- A full weekday had 276 posts, about three quarters of them openings by their titles. Reviewing that unfiltered is not practical, and the duplicate check compares pending items with each other.
+- Each of three article pages opened carried a schema.org `JobPosting` block with the organisation, the last date and the location.
+
+Nothing here needs Python. Its advantage is reading PDF tables, which is Phase 3.
+
+## Decision
+
+- **Adapters are TypeScript in the Node worker.** There is no `services/ingest`, `uv` or Python in Phase 2. What ADR 0012 required of a run still holds: one writer through `ingestToBacklog`, every item validated with Zod, a hard limit of 10 minutes or less and a stop when the worker shuts down.
+- **One source, FreeJobAlert.** A run reads the news sitemap, keeps the titles that match keywords the user typed, and opens only those articles whose address is not already known. The item's fields come from the page's `JobPosting` block and its description from the page's short summary, never the article text (ADR 0013); a page without a block is skipped and counted. ADR 0013's limits apply unchanged.
+- **Off until set up.** Without keywords and an explicit switch, nothing is fetched.
+- **No page parser.** The `JobPosting` block is JSON.
+- **Reading the sitemap.** Whatever reads it must not expand DTD entities. The sitemap is flat, so a small reader of our own takes its few fields and refuses a file with a DTD. `fast-xml-parser` 5.12.1 also passed tries with hostile files but brings seven further packages.
+- **Settings, not a table.** The keywords and the switch are one setting that a backup carries; run state is another that belongs to the installation. There is no `scraper_sources` table, which ADR 0006 and the PRD described; a second source would be the reason to add it.
+- **Corrections are not followed.** An address already taken is not opened again.
+- **An opening without a last date is kept.** It matched a keyword.
+
+## Consequences
+
+- One toolchain, for setup, CI and any Docker image.
+- A third party's content is now parsed in the process that holds `RECOVERY_KEY`. ADR 0012's separate process only guarded against accidents.
+- A title that does not contain a keyword is missed. Filtering by place alone would miss much: 21 of 73 openings in the feed named a state.
+- The sitemap reached back about two days. Posts are lost if the app is off longer.
+- The sitemap has no modification date, so a later change, such as an extended last date, is not noticed. The user checks the official notice.
+- Python returns, if at all, with Phase 3's PDF work and its own ADR.

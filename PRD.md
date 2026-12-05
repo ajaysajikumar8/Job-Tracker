@@ -22,7 +22,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 - **Curated Scraper Adapters (Phase 2, automated):**
   - A vetted set of aggregator sites (e.g., FreeJobAlert, SarkariResult), each with a custom adapter.
   - Runs on a daily schedule on the user's own machine. Each installation scrapes only for itself.
-  - Targets and run-state are stored in the `scraper_sources` table, seeded from `sources.json` on first boot.
+  - With one source, its keywords and run state are settings; a `scraper_sources` table waits for a second source (ADR 0014).
   - New sites are added through GitHub issues and pull requests.
 
 - **Web Clipper (Phase 2, client-side):**
@@ -217,7 +217,7 @@ Single-user installation: there is exactly one profile, so entities do not carry
   - Vacancy counts are typed by hand in Phase 1; automatic extraction (Epic 5) is Phase 3.
   - Preparedness Scores depend on the LMS and arrive in Phase 3.
 - **Phase 2 (The Discovery Pipeline & Backlog):** Epics 1, 3, & 8.
-  - Curated scraper adapters (Python ingestion service).
+  - Curated scraper adapters (in the Node worker, ADR 0014).
   - The Web Clipper extension, with a pairing token and an offline outbox.
   - The Backlog triage queue and duplicate check.
   - Foundation-based upskilling with Post-Mortems.
