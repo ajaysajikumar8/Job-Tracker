@@ -1,3 +1,4 @@
+import type { ScheduledBackup } from "../db/validation";
 import { parseDate } from "../eligibility/dates";
 
 // Reminders are derived from current data every time the dashboard loads, so a machine that was
@@ -11,6 +12,7 @@ export const REMINDER_TYPES = [
   "followup_group",
   "cold_applications",
   "backup_stale",
+  "scheduled_backup_failed",
   "restore_done",
 ] as const;
 export type ReminderType = (typeof REMINDER_TYPES)[number];
@@ -104,6 +106,25 @@ const DAY_MS = 86_400_000;
 export const BACKUP_STALE_DAYS = 30;
 /** How long the notice after a restore stays on the dashboard. */
 export const RESTORE_NOTICE_DAYS = 14;
+
+/** Shown while the last automatic backup into the current folder is a failure (ADR 0011). */
+export function scheduledBackupReminder(
+  last: ScheduledBackup | undefined,
+  folder: string | undefined,
+): Reminder | undefined {
+  if (!folder || last?.folder !== folder || last.lastError === null) return undefined;
+  return {
+    type: "scheduled_backup_failed",
+    subject: "backup",
+    // Keyed on the attempt, so a dismissed warning returns when the retry fails too.
+    triggerKey: String(last.lastAttemptAt),
+    jobId: null,
+    href: "/settings",
+    actionLabel: "Open Settings",
+    severity: "bad",
+    message: `The scheduled backup failed: ${last.lastError}`,
+  };
+}
 
 /** Reminds when there has never been a backup, or the last one is more than 30 days old. */
 export function backupReminder(lastBackupAt: number | null, now: number): Reminder | undefined {

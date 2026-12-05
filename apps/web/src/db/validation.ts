@@ -308,6 +308,15 @@ export const lastRestoreSchema = z.strictObject({
   pre_restore: z.string().nullable(),
 });
 
+/** `settings` key `scheduled_backup`: how the last automatic backup went (ADR 0011). Install-specific. */
+export const scheduledBackupSchema = z.strictObject({
+  folder: z.string(),
+  lastAttemptAt: z.number().int(),
+  lastOkAt: z.number().int().nullable(),
+  lastError: z.string().nullable(),
+});
+export type ScheduledBackup = z.infer<typeof scheduledBackupSchema>;
+
 /** `settings` key `ai_overrides`: only the AI fields the user has overridden (ADR 0005). The API key is kept apart, under a secret-named key, so backups leave it out. */
 export const aiOverridesSchema = z.strictObject({
   mode: z.enum(["none", "ollama", "byok"]).optional(),

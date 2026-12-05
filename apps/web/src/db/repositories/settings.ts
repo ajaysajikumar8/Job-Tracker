@@ -7,6 +7,8 @@ import {
   type FollowUpThresholds,
   followUpThresholdsSchema,
   lastRestoreSchema,
+  type ScheduledBackup,
+  scheduledBackupSchema,
 } from "../validation";
 import type { Executor } from "./executor";
 
@@ -55,6 +57,12 @@ export async function setFollowUpThresholds(
   now = Date.now(),
 ): Promise<void> {
   await setSetting(db, FOLLOW_UP_THRESHOLDS, followUpThresholdsSchema.parse(thresholds), now);
+}
+
+export const SCHEDULED_BACKUP = "scheduled_backup";
+
+export async function getScheduledBackup(db: Executor): Promise<ScheduledBackup | undefined> {
+  return scheduledBackupSchema.safeParse(await getSetting(db, SCHEDULED_BACKUP)).data;
 }
 
 export const LAST_RESTORE = "last_restore";

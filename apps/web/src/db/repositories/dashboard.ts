@@ -7,6 +7,7 @@ import {
   dismissalKey,
   type Reminder,
   restoreReminder,
+  scheduledBackupReminder,
   verdictReminder,
 } from "../../jobs/reminders";
 import { applications, jobPostings, reminderDismissals } from "../schema";
@@ -14,7 +15,7 @@ import type { ReminderDismissalInput } from "../validation";
 import { aiResultsVisible, getAiConfig } from "./ai-config";
 import { listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
-import { getFollowUpThresholds, getLastRestore } from "./settings";
+import { getFollowUpThresholds, getLastRestore, getScheduledBackup } from "./settings";
 
 export type DashboardJob = {
   jobId: string;
@@ -50,8 +51,11 @@ const UPCOMING = 3;
 export async function getDashboard(
   db: Executor,
   now = new Date(),
-  /** When the newest backup file was made, or null for none. Left out, no backup reminder is made. */
-  { lastBackupAt }: { lastBackupAt?: number | null } = {},
+  /**
+   * `lastBackupAt`: when the newest file in `data/backups/` was made, or null for none; left out, no
+   * backup reminder is made. `backupFolder`: where scheduled backups go, when they are on.
+   */
+  { lastBackupAt, backupFolder }: { lastBackupAt?: number | null; backupFolder?: string } = {},
 ): Promise<Dashboard> {
   const nowMs = now.getTime();
 
@@ -136,8 +140,13 @@ export async function getDashboard(
   // A backup never holds the API key, so a restored "your own provider" setting needs it entered again.
   const ai = lastRestore ? await getAiConfig(db) : undefined;
   const needsApiKey = ai?.mode === "byok" && ai.byokApiKey === undefined;
+  const scheduled = await getScheduledBackup(db);
+  // A scheduled backup counts too. Its date is stored, so the folder is never read here: a synced
+  // or network folder can hang.
+  const newest = Math.max(lastBackupAt ?? 0, scheduled?.lastOkAt ?? 0) || null;
   const notices = [
-    lastBackupAt === undefined ? undefined : backupReminder(lastBackupAt, nowMs),
+    lastBackupAt === undefined ? undefined : backupReminder(newest, nowMs),
+    scheduledBackupReminder(scheduled, backupFolder),
     restoreReminder(lastRestore, nowMs, needsApiKey),
   ].flatMap((reminder) => reminder ?? []);
   const reminders = [...deadlines, ...followUps, ...verdicts, ...notices].filter(

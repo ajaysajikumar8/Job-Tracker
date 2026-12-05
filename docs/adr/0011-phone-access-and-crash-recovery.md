@@ -97,3 +97,14 @@ Resolve in a short spike before building stage 2:
 1. Does `tailscale serve` preserve the `Host` header, and what does Next.js 16 do with `X-Forwarded-Host` for the Server Actions origin check? `serverActions.allowedOrigins` may be needed.
 2. Does the Plasmo extension's optional host permission work cleanly for a user-specific `ts.net` domain on Chrome and Firefox? *(2026-12-03: "Plasmo" is now a plain Vite build, ADR 0007; the question stands.)*
 3. Which backup retention count and schedule feel right in practice (weekly and 8 are starting values).
+
+## Amendment (2026-12-05): stage 1 built, ahead of the other planned work
+
+Pulled forward under decision D13 of `docs/PHASE-2-PLAN.md`: real data now exists. Stage 1 above stands, with these details settled:
+
+- **The folder.** `BACKUP_DIR` is an existing folder given as an absolute path. The app never creates it. It is refused when it lies inside the data folder, or contains the data or project folder (which holds `.env.local`). A bad value is a failed backup shown in the app, not a start-up error.
+- **Names.** Scheduled files are `auto-<time>.zip`, and only those are pruned. This replaces "matching the app's own filename pattern": a manual backup copied into the folder must not be deleted.
+- **Schedule.** Catch-up, not a clock time: the worker asks at start and then hourly. A backup is due 7 days after a success, a day after a failure, and at once for a new folder. An install with no profile, job or backlog item writes none, so a new computer pointed at an old folder cannot push good backups out. It is its own task type, `backup_scheduled`.
+- **Constants.** Weekly, newest 8, no settings. This answers Open Question 3 until use says otherwise.
+- **State.** The last outcome is the setting `scheduled_backup`, which is install-specific and never exported. The dashboard warns while the last attempt failed, and its "last backup" date counts scheduled successes. The web app never reads the folder, since a network mount can hang.
+- **Limits.** The app knows what it wrote, not whether it was copied anywhere. Files removed from the folder are not noticed. A backup is still built in memory.

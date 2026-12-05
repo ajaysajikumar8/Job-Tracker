@@ -1,4 +1,5 @@
 import { receiveClip } from "../../clips/receive";
+import { backupFolder } from "../../data-dir";
 import { getDb } from "../client";
 import {
   aiResultsVisible,
@@ -63,6 +64,7 @@ import {
   confirmRecoveryKey,
   createClipToken,
   getClipTokenCreatedAt,
+  getScheduledBackup,
   isRecoveryKeyConfirmed,
   revokeClipToken,
 } from "./settings";
@@ -117,7 +119,8 @@ export const loadStageHistory = async (applicationId: string) =>
   listStageHistory((await getDb()).db, applicationId);
 /** `undefined` leaves the backup reminder out (the demo has no backups). */
 export const loadDashboard = async (lastBackupAt?: number | null) =>
-  getDashboard((await getDb()).db, new Date(), { lastBackupAt });
+  getDashboard((await getDb()).db, new Date(), { lastBackupAt, backupFolder: backupFolder() });
+export const loadScheduledBackup = async () => getScheduledBackup((await getDb()).db);
 export const storeDismissal = async (input: Parameters<typeof dismissReminder>[1]) =>
   dismissReminder((await getDb()).db, input);
 export const storeRecruiter = async (

@@ -44,7 +44,7 @@ P2-M0 Decide ─▶ P2-M1 Backlog (built) ─▶ [commit, back up, apply 0004]
 | D10 | Apply `0004` when? | After D4, with the commit-backup-start order above, before M5. |
 | D11 | Move M2 after M6? | Yes, see the order above. |
 | D12 | Show bootstrap failure notices? | Yes, persisted banner. |
-| D13 | Passcode | One short dedicated ADR that also settles the first-run "optional passcode" item and how the clip token relates to the passcode. ADR 0011 stage 1 (scheduled backups) is worth pulling forward to before M3, because real data will exist by then. |
+| D13 | Passcode | One short dedicated ADR that also settles the first-run "optional passcode" item and how the clip token relates to the passcode. ADR 0011 stage 1 (scheduled backups) is worth pulling forward to before M3, because real data will exist by then. **Scheduled backups built 2026-12-05** (ADR 0011 amendment). |
 
 ---
 

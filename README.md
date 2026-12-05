@@ -105,6 +105,21 @@ Open **Settings → Data and privacy**.
 - **Restore** takes a backup file and asks for the recovery key that made it. Your current data is backed up first (`pre-restore-*.zip`, the latest three are kept), then the app restarts to swap the data in. You can also restore from the first-run screen on a fresh install.
 - Backups in `data/backups/` sit next to your key, so they are no safer than the live database. **Copy a backup somewhere else regularly.** The dashboard reminds you when it has been a while.
 
+### Automatic backups
+
+The app can write the same encrypted backup once a week into a folder of yours. It is off until you set it up:
+
+1. Create a folder **outside this project**.
+2. Add `BACKUP_DIR=/absolute/path/to/that/folder` to `.env.local`.
+3. Restart the app.
+
+- It runs only while the app is running, and catches up when you next start it. The newest eight `auto-*.zip` files are kept; nothing else in the folder is deleted.
+- If the folder is missing or cannot be written, the dashboard says so and the app tries again about a day later. The app never creates the folder, so an unplugged drive is not mistaken for success.
+- **A folder on this computer does not survive losing this computer.** Copy it elsewhere with a tool you trust, for example [Syncthing](https://syncthing.net/), or `rclone copy /path/to/folder remote:job-tracker --exclude ".*"` on a timer. The app only knows that it wrote the file, not that it was copied.
+- Never copy the project folder with it: `.env.local` holds the key that opens the backups.
+- Use a separate folder for each install, or one will delete the other's old backups.
+- **On a new computer:** install the app, put your saved recovery key in `.env.local`, start it, and restore the newest `auto-*.zip` from the first-run screen.
+
 ### Rolling back an upgrade by hand
 
 Before any database migration the app copies your database to `data/backups/pre-migrate-<timestamp>.db` (the latest three are kept). If an upgrade goes wrong:

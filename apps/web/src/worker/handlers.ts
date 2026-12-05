@@ -4,14 +4,16 @@ import pkg from "../../package.json";
 import { clientFor } from "../ai/factory";
 import { RestoreError, stageRestore, UPLOAD_NAME } from "../backup/restore";
 import { runBackupExport } from "../backup/run";
+import { runScheduledBackup } from "../backup/scheduled";
 import { readSchemaVersion } from "../backup/schema-version";
-import { dataDir } from "../data-dir";
+import { backupFolder, dataDir } from "../data-dir";
 import { getAiConfig } from "../db/repositories/ai-config";
 import { recomputeAll } from "../db/repositories/eligibility";
 import { FIT_SCORE, scoreAllJobs } from "../db/repositories/fit";
 import { getResumeFile, setResumeText } from "../db/repositories/resume";
 import { scrubPayload } from "../db/repositories/tasks";
 import { parseEnv } from "../env";
+import { findRepoRoot } from "../repo-root";
 import { extractResumeText } from "../resume/extract";
 import { embedHandlers } from "./embed-handlers";
 import { defineHandler, type HandlerRegistry, PermanentTaskError } from "./registry";
@@ -36,6 +38,31 @@ export const handlers: HandlerRegistry = {
         schemaVersion: readSchemaVersion(migrationsFolder),
       });
       console.log(`[worker] backup_export: wrote ${file.name} (${file.size} bytes)`);
+    },
+  }),
+  // The weekly copy into BACKUP_DIR (ADR 0011). A failure ends the task at once: the scheduler
+  // tries again a day later.
+  backup_scheduled: defineHandler({
+    payload: z.object({}),
+    run: async (_payload, { db }) => {
+      const env = parseEnv(process.env);
+      if (env.DEMO_MODE) throw new PermanentTaskError("Backups are not available in the demo.");
+      const folder = backupFolder();
+      if (!folder) return;
+      try {
+        const file = await runScheduledBackup({
+          db,
+          key: env.RECOVERY_KEY,
+          dataDir: dataDir(),
+          projectDir: findRepoRoot(),
+          folder,
+          appVersion: pkg.version,
+          schemaVersion: readSchemaVersion(migrationsFolder),
+        });
+        console.log(`[worker] backup_scheduled: wrote ${file.name} (${file.size} bytes)`);
+      } catch (error) {
+        throw new PermanentTaskError(error instanceof Error ? error.message : String(error));
+      }
     },
   }),
   // Replaces all data from an uploaded backup (ADR 0008). It only stages the new database; the
