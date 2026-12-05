@@ -5,6 +5,17 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   agentRules: false,
   transpilePackages: ["@jat/shared"],
+  // No page may be put in a frame, where another page could steer clicks onto the app's own buttons
+  // (ADR 0003).
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Frame-Options", value: "DENY" },
+      ],
+    },
+  ],
   // Resume uploads are capped at 10 MB (src/resume/inspect.ts) and backups at 100 MB
   // (src/backup/upload.ts); the defaults (1 MB for Server Actions, 10 MB buffered by the proxy)
   // would cut a large file off before the app sees it.

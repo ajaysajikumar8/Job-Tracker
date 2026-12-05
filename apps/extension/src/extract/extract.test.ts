@@ -66,6 +66,19 @@ describe("a page listing several jobs", () => {
   });
 });
 
+describe("a description of unfinished tags", () => {
+  it("does not stall the reading", () => {
+    const data = { "@type": "JobPosting", title: "Clerk", description: "<br ".repeat(60_000) };
+    const doc = new DOMParser().parseFromString(
+      `<script type="application/ld+json">${JSON.stringify(data)}</script>`,
+      "text/html",
+    );
+    const started = performance.now();
+    expect(extract(doc, "Asia/Kolkata").title).toBe("Clerk");
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
 describe("awkward structured data", () => {
   it("takes an organisation given as text and a description sent escaped", () => {
     const candidate = read(

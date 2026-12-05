@@ -31,6 +31,13 @@ describe("readSitemap", () => {
     ]);
   });
 
+  it("cuts a headline to a short line", () => {
+    const long = `Clerk${" - apply ".repeat(100_000)}\n end`;
+    const [found] = readSitemap(sitemap(entry(ARTICLE, long)));
+    expect(found?.title.length).toBeLessThanOrEqual(300);
+    expect(openingTitle(found?.title as string)).toContain("Clerk");
+  });
+
   it("leaves out anything that is not an article on the site", () => {
     const others = [
       "http://www.freejobalert.com/articles/a",
@@ -129,6 +136,15 @@ describe("readArticle", () => {
   it("keeps an opening that gives no last date", () => {
     const { validThrough, ...open } = posting;
     expect(readArticle(page(open))).not.toHaveProperty("deadline_on");
+  });
+
+  it("leaves out a number or reference that is neither text nor a number", () => {
+    // JSON can name these keys, and converting such an object throws.
+    const odd = { toString: 1, valueOf: 1 };
+    const read = readArticle(
+      page({ ...posting, totalJobOpenings: odd, identifier: { value: odd } }),
+    );
+    expect(read).toMatchObject({ title: "Pharmacist", vacancies: undefined });
   });
 
   it("gives nothing for a page without exactly one posting", () => {

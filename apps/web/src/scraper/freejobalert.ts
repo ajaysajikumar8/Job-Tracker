@@ -3,7 +3,8 @@ import { line, onlyPosting, postingFields } from "@jat/shared/job-posting";
 import { CLIP_LIMITS } from "@jat/shared/limits";
 
 // Reading FreeJobAlert's news sitemap and articles (ADR 0014). Pure: fetching is the caller's job.
-// The text is the site's, so each pattern here stops at the next "<" and cannot stall on a bad page.
+// The text is the site's: patterns run over a whole page stop at the next "<", and the others only
+// over short text, so that a bad page cannot stall them.
 
 const HOST = "www.freejobalert.com";
 export const ORIGIN = `https://${HOST}`;
@@ -57,7 +58,8 @@ export function readSitemap(xml: string): SitemapEntry[] {
     if (start < 0) return [];
     const entry = chunk.slice(start);
     const url = tagText(entry, "loc");
-    const title = tagText(entry, "news:title");
+    // Cut before anything matches it: a headline of megabytes would hold the worker for minutes.
+    const title = line(tagText(entry, "news:title"), CLIP_LIMITS.title);
     if (!title || !isArticle(url)) return [];
     return [{ url, title, publishedAt: Date.parse(tagText(entry, "news:publication_date")) || 0 }];
   });

@@ -95,12 +95,16 @@ export function onlyPosting(blocks: string[]): PostingNode | undefined {
 const named = (value: unknown, key: "name" | "value"): unknown =>
   isNode(value) ? value[key] : value;
 
+/** Only text or a number: converting anything else from a stranger's page can throw. */
+const plain = (value: unknown) =>
+  typeof value === "string" || typeof value === "number" ? value : undefined;
+
 /**
  * What the posting says, except its description, which each reader turns into text itself.
  * `datePosted` is not a deadline and is ignored.
  */
 export function postingFields(posting: PostingNode, timeZone: string): BacklogCandidate {
-  const openings = Number(posting.totalJobOpenings);
+  const openings = Number(plain(posting.totalJobOpenings));
   const identifier = [posting.identifier].flat()[0];
   return {
     title: line(posting.title, CLIP_LIMITS.title),
@@ -108,7 +112,7 @@ export function postingFields(posting: PostingNode, timeZone: string): BacklogCa
       named([posting.hiringOrganization].flat()[0], "name"),
       CLIP_LIMITS.organization,
     ),
-    reference: line(String(named(identifier, "value") ?? ""), CLIP_LIMITS.reference),
+    reference: line(String(plain(named(identifier, "value")) ?? ""), CLIP_LIMITS.reference),
     work_model: [posting.jobLocationType].flat().includes("TELECOMMUTE") ? "remote" : undefined,
     vacancies:
       Number.isInteger(openings) && openings > 0 && openings <= CLIP_LIMITS.vacancies

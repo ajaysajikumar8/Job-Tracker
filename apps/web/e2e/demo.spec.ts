@@ -103,6 +103,14 @@ test.describe("the demo", () => {
     expect(refused.map((response) => response.status())).toEqual([403, 403, 403, 403]);
   });
 
+  test("no page may be put in a frame", async ({ request }) => {
+    for (const path of ["/", "/government", "/api/health"]) {
+      const headers = (await request.get(path)).headers();
+      expect(headers["content-security-policy"]).toBe("frame-ancestors 'none'");
+      expect(headers["x-frame-options"]).toBe("DENY");
+    }
+  });
+
   test("the browser only ever talks to the app", async ({ page, baseURL }) => {
     const problems = watch(page, baseURL as string);
     await firstJobUrl(page, "/private");
