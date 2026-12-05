@@ -10,7 +10,9 @@ Amended (2026-12-01): the Backlog is a table, not a stage (amendment at the end)
 
 Amended (2026-12-04): how addresses are matched and corrigenda applied.
 
-Amended (2026-12-05): the duplicate check (last amendment).
+Amended (2026-12-05): the duplicate check.
+
+Amended (2026-12-05): how scrapers run and behave, ADRs 0012 and 0013 (last amendment).
 
 ## Context
 
@@ -96,3 +98,7 @@ Consequences:
 - A tombstone left by Reject or Update means a scraper will not report later changes from that address.
 - A deadline that was really brought forward under another address has to be entered by hand.
 - The matcher runs on every Backlog load, and again inside the write transaction of Update, which holds back other database work meanwhile. Fine for one person's volume; revisit with the scrapers (P2-M4).
+
+## Amendment (2026-12-05): how scrapers run and behave
+
+How a Python adapter hands items to the app is ADR 0012 (decision D1). What an adapter may fetch, how often and what it keeps is ADR 0013.
