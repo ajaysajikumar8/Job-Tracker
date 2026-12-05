@@ -7,6 +7,7 @@
     "./clip": "./src/clip.ts",
     "./tokens.css": "./src/tokens.css",
     "./extension": "./src/extension.ts",
+    "./job-posting": "./src/job-posting.ts",
     "./limits": "./src/limits.ts"
   },
   "scripts": {

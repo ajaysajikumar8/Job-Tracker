@@ -1,53 +1,8 @@
+import { calendarDate, type Deadline } from "@jat/shared/job-posting";
+
 // Deadlines as the app stores them: a calendar date and, when the source gives one, a local time.
 
-export type Deadline = { deadline_on: string; deadline_time?: string };
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-function calendarDate(year: number, month: number, day: number): string | undefined {
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const real = date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  return real && year >= 2000 && year <= 2100 ? `${year}-${pad(month)}-${pad(day)}` : undefined;
-}
-
-/**
- * A JSON-LD `validThrough`. With a time zone offset it is an instant, shown as the date and time in
- * `timeZone`; without one it is already local to the posting and is kept as written.
- */
-export function isoDeadline(value: unknown, timeZone: string): Deadline | undefined {
-  if (typeof value !== "string") return undefined;
-  const match =
-    /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})[\d:.]*\s*(Z|[+-]\d{2}:?\d{2})?)?/i.exec(
-      value.trim(),
-    );
-  if (!match) return undefined;
-  const [, y, m, d, hour, minute, offset] = match;
-  const on = calendarDate(Number(y), Number(m), Number(d));
-  if (!on) return undefined;
-  if (hour === undefined || Number(hour) > 23 || Number(minute) > 59) return { deadline_on: on };
-  if (!offset) return { deadline_on: on, deadline_time: `${hour}:${minute}` };
-  const zone =
-    offset.toUpperCase() === "Z" ? "Z" : offset.replace(/^([+-]\d{2}):?(\d{2})$/, "$1:$2");
-  const instant = new Date(`${on}T${hour}:${minute}:00${zone}`);
-  if (Number.isNaN(instant.getTime())) return { deadline_on: on };
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(instant)
-      .map((part) => [part.type, part.value]),
-  );
-  return {
-    deadline_on: `${parts.year}-${parts.month}-${parts.day}`,
-    deadline_time: `${parts.hour}:${parts.minute}`,
-  };
-}
+export { type Deadline, isoDeadline } from "@jat/shared/job-posting";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
