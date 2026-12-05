@@ -5,6 +5,7 @@ import { applications, jobPostings, stageHistory } from "../schema";
 import type { FollowUpData, RecruiterData, StageChange } from "../validation";
 import { recomputeApplication } from "./eligibility";
 import type { Executor } from "./executor";
+import { addFocusSkills } from "./profile";
 
 export type ChangeStageResult =
   | { ok: true }
@@ -14,8 +15,9 @@ export type ChangeStageResult =
  * Moves an application to another stage and records it, in one transaction. The transaction holds
  * the write lock from its first read, so two tabs cannot both apply a move from the same stage.
  *
- * A rejection stores its reason and, if given, the note (kept on the application and copied into
- * the history row, so a later rejection cannot erase it). A reopen clears the reason on the
+ * A rejection stores its reason; any note goes into the history row. Only after being `rejected` is
+ * the note also kept on the application as its post-mortem, and focus skills added to the profile:
+ * silence or a withdrawal has no failure to learn from. A reopen clears the reason on the
  * application; the history keeps it. A reopen also refreshes the eligibility verdict, because
  * recomputes skip rejected applications.
  */
@@ -41,7 +43,9 @@ export async function changeStage(
       .set({
         lifecycleStage: change.to,
         rejectionReason: rejecting ? (change.rejection_reason ?? null) : null,
-        ...(rejecting && change.note !== undefined ? { postMortemNotes: change.note } : {}),
+        ...(change.rejection_reason === "rejected" && change.note !== undefined
+          ? { postMortemNotes: change.note }
+          : {}),
       })
       .where(eq(applications.id, applicationId));
 
@@ -53,6 +57,7 @@ export async function changeStage(
       note: change.note ?? null,
       changedAt: now,
     });
+    if (change.focus_skills?.length) await addFocusSkills(tx, change.focus_skills);
     if (isReopen(current.stage, change.to)) await recomputeApplication(tx, applicationId, { now });
     return { ok: true } as const;
   });

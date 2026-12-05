@@ -3,7 +3,7 @@ import { seedLookups } from "../seed/seed";
 import { createTestDb } from "../testing";
 import { profileInputSchema } from "../validation";
 import { listLookups } from "./lookups";
-import { getProfile, listSkillSuggestions, saveProfile } from "./profile";
+import { addFocusSkills, getProfile, listSkillSuggestions, saveProfile } from "./profile";
 import { confirmRecoveryKey, isRecoveryKeyConfirmed } from "./settings";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -33,6 +33,17 @@ describe("profile", () => {
     const second = await getProfile(t.db);
     expect(second?.professional?.years_of_experience).toBe(3);
     expect(second?.updatedAt).toBe(2000);
+  });
+});
+
+describe("focus skills", () => {
+  it("survive a profile save and leave its updated_at alone", async () => {
+    await saveProfile(t.db, parse(valid), 1000);
+    await addFocusSkills(t.db, ["SQL"]);
+    expect(await getProfile(t.db)).toMatchObject({ focusSkills: ["SQL"], updatedAt: 1000 });
+
+    await saveProfile(t.db, parse(valid), 2000);
+    expect((await getProfile(t.db))?.focusSkills).toEqual(["SQL"]);
   });
 });
 

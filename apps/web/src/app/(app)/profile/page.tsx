@@ -10,6 +10,7 @@ import {
   loadSkillSuggestions,
 } from "../../../db/repositories/bound";
 import { isDemo } from "../../../demo";
+import { FocusSkills } from "./focus-skills";
 import { ProfilePanel } from "./profile-panel";
 import { ResumeSection } from "./resume-section";
 
@@ -40,6 +41,7 @@ export default async function ProfilePage() {
       {header}
       <WriteControls>
         <ProfilePanel {...data} />
+        <FocusSkills skills={data.profile?.focusSkills ?? []} />
       </WriteControls>
       {!isDemo() && (
         <ResumeSection resume={data.resume ?? null} text={data.profile?.resumeCorpusText ?? null} />

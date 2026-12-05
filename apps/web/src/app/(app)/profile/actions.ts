@@ -5,10 +5,11 @@ import {
   deleteResume,
   dismissResumeSkills,
   retryResumeSkills,
+  storeFocusSkillRemoval,
   storeProfile,
   storeResume,
 } from "../../../db/repositories/bound";
-import { profileInputSchema } from "../../../db/validation";
+import { profileInputSchema, skillNameSchema } from "../../../db/validation";
 import { inspectResume, MAX_RESUME_BYTES } from "../../../resume/inspect";
 import { assertWritable } from "../../../write-guard";
 
@@ -64,5 +65,11 @@ export async function dismissResumeSkillsAction(): Promise<void> {
 export async function retryResumeSkillsAction(): Promise<void> {
   assertWritable();
   await retryResumeSkills();
+  revalidatePath("/profile");
+}
+
+export async function removeFocusSkillAction(skill: unknown): Promise<void> {
+  assertWritable();
+  await storeFocusSkillRemoval(skillNameSchema.parse(skill));
   revalidatePath("/profile");
 }

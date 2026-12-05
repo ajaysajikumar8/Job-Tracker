@@ -52,7 +52,12 @@ import {
   updateJob,
 } from "./jobs";
 import { listLookups } from "./lookups";
-import { getProfile, listSkillSuggestions, saveProfileAndRequestRecompute } from "./profile";
+import {
+  getProfile,
+  listSkillSuggestions,
+  removeFocusSkill,
+  saveProfileAndRequestRecompute,
+} from "./profile";
 import { getResumeInfo, removeResume, saveResume } from "./resume";
 import {
   confirmRecoveryKey,
@@ -77,6 +82,8 @@ import {
 export const loadProfile = async () => getProfile((await getDb()).db);
 export const storeProfile = async (data: Parameters<typeof saveProfileAndRequestRecompute>[1]) =>
   saveProfileAndRequestRecompute((await getDb()).db, data);
+export const storeFocusSkillRemoval = async (skill: string) =>
+  removeFocusSkill((await getDb()).db, skill);
 export const loadSkillSuggestions = async () => listSkillSuggestions((await getDb()).db);
 export const loadLookups = async () => listLookups((await getDb()).db);
 export const loadKeyConfirmed = async () => isRecoveryKeyConfirmed((await getDb()).db);

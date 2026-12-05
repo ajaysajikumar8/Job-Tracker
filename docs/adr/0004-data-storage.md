@@ -180,3 +180,7 @@ Phase 2 needs somewhere for jobs found by scrapers and the clipper to wait for t
 ## Amendment (2026-12-05): Python access
 
 The planned Python ADR of the 2026-12-02 amendment is ADR 0012. Python does not open the database.
+
+## Amendment (2026-12-05): focus skills (migration `0005`)
+
+`profile.focus_skills` is a nullable JSON list of the skills the user chose to work on (Phase 2, D8). It has no provenance because only the user writes it: suggestions from a rejection note are plain name matching, and nothing is added without a click. Writing it leaves `profile.updated_at` alone, and can create the profile row before any profile is saved. Backups export it (schema 6).

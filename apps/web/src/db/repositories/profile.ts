@@ -2,9 +2,11 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { profile } from "../schema";
 import {
+  dedupeIgnoringCase,
   manualDemographicsSchema,
   manualProfessionalDataSchema,
   type ProfileData,
+  skillsSchema,
 } from "../validation";
 import { requestRecompute } from "./eligibility";
 import { withProfileEmbeddingSync } from "./embeddings";
@@ -15,6 +17,7 @@ export type ProfileView = {
   professional: z.infer<typeof manualProfessionalDataSchema> | null;
   resumeFileId: string | null;
   resumeCorpusText: string | null;
+  focusSkills: string[];
   updatedAt: number;
 };
 
@@ -26,6 +29,7 @@ export async function getProfile(db: Executor): Promise<ProfileView | undefined>
       professional: profile.manualProfessionalData,
       resumeFileId: profile.resumeFileId,
       resumeCorpusText: profile.resumeCorpusText,
+      focusSkills: profile.focusSkills,
       updatedAt: profile.updatedAt,
     })
     .from(profile);
@@ -34,7 +38,36 @@ export async function getProfile(db: Executor): Promise<ProfileView | undefined>
     ...row,
     demographics: manualDemographicsSchema.nullable().parse(row.demographics),
     professional: manualProfessionalDataSchema.nullable().parse(row.professional),
+    focusSkills: skillsSchema.nullable().parse(row.focusSkills) ?? [],
   };
+}
+
+async function readFocusSkills(db: Executor): Promise<string[]> {
+  const [row] = await db.select({ value: profile.focusSkills }).from(profile);
+  return skillsSchema.nullable().parse(row?.value ?? null) ?? [];
+}
+
+/** Leaves `updated_at` as it was: it tells the user when the profile itself changed. */
+async function writeFocusSkills(db: Executor, skills: string[]): Promise<void> {
+  await db
+    .insert(profile)
+    .values({ id: 1, focusSkills: skills })
+    .onConflictDoUpdate({
+      target: profile.id,
+      set: { focusSkills: skills, updatedAt: sql`${profile.updatedAt}` },
+    });
+}
+
+/** Adds what is not already listed, ignoring case. Run it inside a transaction. */
+export async function addFocusSkills(db: Executor, skills: string[]): Promise<void> {
+  await writeFocusSkills(db, dedupeIgnoringCase([...(await readFocusSkills(db)), ...skills]));
+}
+
+export async function removeFocusSkill(db: Executor, skill: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const kept = (await readFocusSkills(tx)).filter((s) => s.toLowerCase() !== skill.toLowerCase());
+    await writeFocusSkills(tx, kept);
+  });
 }
 
 /** `$onUpdateFn` does not run for an upsert's conflict branch, so `updated_at` is set here. */

@@ -13,6 +13,8 @@ import {
   loadJobFit,
   loadJobHistory,
   loadJobSkills,
+  loadProfile,
+  loadSkillSuggestions,
   loadStageHistory,
 } from "../../../../db/repositories/bound";
 import { isDemo } from "../../../../demo";
@@ -42,7 +44,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </>
     );
   }
-  const { job, deletion, history, stages, chain, skills, fit } = data;
+  const { job, deletion, history, stages, chain, skills, fit, profile, skillOptions } = data;
   if (!job || !deletion) notFound();
 
   const government = job.sector === "GOVERNMENT";
@@ -172,7 +174,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             Progress
           </h2>
           <WriteControls>
-            <StagePanel jobId={job.id} applicationId={application.id} stage={application.stage} />
+            <StagePanel
+              jobId={job.id}
+              applicationId={application.id}
+              stage={application.stage}
+              knownSkills={[...(skills?.skills ?? []), ...(profile?.professional?.skills ?? [])]}
+              skillOptions={skillOptions}
+              focusSkills={profile?.focusSkills ?? []}
+            />
           </WriteControls>
           <ol className="flex flex-col gap-3">
             {stages.map((row) => (
@@ -349,13 +358,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 }
 
 async function load(id: string) {
-  const [job, deletion, changes, chain, skills, fit] = await Promise.all([
+  const [job, deletion, changes, chain, skills, fit, profile, skillOptions] = await Promise.all([
     loadJob(id),
     loadJobDeletion(id),
     loadJobHistory(id),
     loadJobChain(id),
     loadJobSkills(id),
     loadJobFit(id),
+    loadProfile(),
+    loadSkillSuggestions(),
   ]);
   const stages = job ? await loadStageHistory(job.application.id) : [];
   // Rows of one save share a timestamp: show them together.
@@ -365,5 +376,5 @@ async function load(id: string) {
     else groups.push({ changedAt: row.changedAt, rows: [row] });
     return groups;
   }, []);
-  return { job, deletion, history, stages, chain, skills, fit };
+  return { job, deletion, history, stages, chain, skills, fit, profile, skillOptions };
 }
