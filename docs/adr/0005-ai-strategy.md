@@ -304,3 +304,12 @@ From the security review of the AI calls. Mode `ollama` was treated as local wha
 - **One consent, tied to servers.** It records the scheme, host and port of each outside address saved when it was given, and counts only while every current one matches, so an address that arrives by a restore reads as not consented. A value stored before this amendment (`true`) reads as off, and is asked for once more.
 - **Moving drops.** Saving or resetting the provider address to another server removes consent and the saved API key (a key saved before any address existed is kept). Pointing Ollama at a new outside server removes consent. A change of path alone changes neither.
 
+## Amendment (2026-12-06): replies that are not an API, shell variables, and addresses
+
+The rest of the small findings from the same review.
+
+- **A reply that cannot be read as an API reply** (a web page, a Wi-Fi sign-in page, other JSON, a broken vector) is a temporary failure, cause `not_an_api`: retried, then the other provider, and the task waits. Chosen over failing it, since a wrong address or a sign-in page would otherwise lose queued readings. A well-formed reply with unusable content is still `invalid_output`.
+- **Nothing is taken from the shell.** OpenAI's organisation, project, admin-key and custom-header variables are switched off for both providers. SDK logging is left to `OPENAI_LOG`: it hides bodies and keys.
+- **Settings accepts only `http` and `https` addresses.** Stored values are read as before: the strict reader drops every override when one field fails.
+- **Plain `http` to another machine stays allowed**, so a server on a home network keeps working. It sends text and any key unencrypted; the README says so.
+

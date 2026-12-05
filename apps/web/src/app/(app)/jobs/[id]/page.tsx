@@ -19,6 +19,7 @@ import {
 } from "../../../../db/repositories/bound";
 import { isDemo } from "../../../../demo";
 import { describeChange } from "../../../../jobs/fields";
+import { safeHref } from "../../../../jobs/intake";
 import { REJECTION_LABELS, STAGE_LABELS, type Stage } from "../../../../jobs/lifecycle";
 import { DeleteJob } from "./delete-job";
 import { FollowUpPanel } from "./follow-up-panel";
@@ -50,6 +51,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const government = job.sector === "GOVERNMENT";
   const listHref = government ? "/government" : "/private";
   const { application } = job;
+  const href = job.sourceUrl ? safeHref(job.sourceUrl) : null; // a restore does not recheck links
   const rows: [string, React.ReactNode][] = [
     ["Stage", <StageChip key="stage" stage={application.stage} />],
     [
@@ -71,14 +73,18 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     [
       "Notification",
       job.sourceUrl ? (
-        <a
-          href={job.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold underline break-all"
-        >
-          {job.sourceUrl}
-        </a>
+        href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold underline break-all"
+          >
+            {job.sourceUrl}
+          </a>
+        ) : (
+          <span className="break-all">{job.sourceUrl}</span>
+        )
       ) : (
         "No link"
       ),

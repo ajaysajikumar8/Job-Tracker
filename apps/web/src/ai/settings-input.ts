@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { type AiOverrides, aiOverridesSchema } from "../db/validation";
 
 export type AiPatchResult =
@@ -6,12 +7,19 @@ export type AiPatchResult =
 
 const URL_FIELDS = new Set(["ollama_base_url", "byok_base_url"]);
 
+const webAddress = z.url({ protocol: /^https?$/ }).optional();
+/** What Settings accepts. Stored values are read less strictly, so one old address cannot discard the rest. */
+const inputSchema = aiOverridesSchema.extend({
+  ollama_base_url: webAddress,
+  byok_base_url: webAddress,
+});
+
 /**
  * Checks what Settings → AI sends. Only the fields the user changed arrive, so a field that was
  * never touched stays at its default. Messages say what to do, in plain words.
  */
 export function parseAiPatch(input: unknown): AiPatchResult {
-  const parsed = aiOverridesSchema.safeParse(input);
+  const parsed = inputSchema.safeParse(input);
   if (parsed.success) return { ok: true, patch: parsed.data };
   const errors: Record<string, string> = {};
   for (const issue of parsed.error.issues) {

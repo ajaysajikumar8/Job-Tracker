@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { parseAiPatch } from "./settings-input";
 
 describe("parseAiPatch", () => {
+  it.each(["ollama_base_url", "byok_base_url"])("takes only a web address for %s", (field) => {
+    for (const address of ["http://localhost:11434/v1", "HTTPS://a.example/v1"])
+      expect(parseAiPatch({ [field]: address }).ok).toBe(true);
+    for (const address of [
+      "ftp://a.example",
+      "javascript:alert(1)",
+      "data:text/plain,a",
+      "localhost:11434",
+    ])
+      expect(parseAiPatch({ [field]: address })).toEqual({
+        ok: false,
+        errors: { [field]: "Enter a full address, starting with http:// or https://." },
+      });
+  });
+
   it("accepts only the fields that changed", () => {
     expect(parseAiPatch({ mode: "ollama", embedding_model: " nomic " })).toEqual({
       ok: true,

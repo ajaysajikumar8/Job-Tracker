@@ -8,7 +8,12 @@ export type FailureKind =
   | "wrong_dimensions"; // an embedding of the wrong size: never write it
 
 /** Why a `transient` failure happened. Only used to word a message: the routing rules treat them all alike. */
-export type TransientCause = "rate_limited" | "overloaded" | "timeout" | "unreachable";
+export type TransientCause =
+  | "rate_limited"
+  | "overloaded"
+  | "timeout"
+  | "unreachable"
+  | "not_an_api"; // something answered, but not as an API: a wrong address, a Wi-Fi sign-in page
 
 /** Thrown by a provider. Carries no provider text, which could hold a URL or a key. */
 export class ProviderError extends Error {

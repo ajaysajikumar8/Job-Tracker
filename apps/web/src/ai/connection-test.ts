@@ -28,6 +28,7 @@ const TRANSIENT: Record<TransientCause, string> = {
   overloaded: "The provider had a server error or is overloaded. Try again in a few minutes.",
   timeout: "No answer in time. Try again, and check that the model is loaded.",
   unreachable: "Could not connect. Check the address, and that the server is running.",
+  not_an_api: "It answered, but not like an OpenAI-compatible API. Check the address.",
 };
 
 type Problems = Record<FailureKind, (model: string, cause?: TransientCause) => string>;

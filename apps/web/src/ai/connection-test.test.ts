@@ -58,6 +58,7 @@ describe("checkProvider", () => {
       ["overloaded", /server error or is overloaded/],
       ["timeout", /No answer in time/],
       ["unreachable", /Could not connect/],
+      ["not_an_api", /not like an OpenAI-compatible API/],
     ];
     for (const [cause, expected] of causes) {
       const failing: Provider = {
