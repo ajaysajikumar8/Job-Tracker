@@ -3,6 +3,16 @@
 
 type Rule = { allow: boolean; pattern: string };
 
+/** RFC 9309 asks that at least 500 KiB be read; all of a crafted file would stall the worker. */
+const PARSE_LIMIT = 500 * 1024;
+
+/** The start of the file, up to the limit and ending with a whole line. */
+function parsed(text: string) {
+  if (text.length <= PARSE_LIMIT) return text;
+  const end = Math.max(text.lastIndexOf("\n", PARSE_LIMIT), text.lastIndexOf("\r", PARSE_LIMIT));
+  return text.slice(0, end + 1);
+}
+
 /** Both sides written one way: unreserved characters plain, everything else percent-encoded. */
 const encoded = (path: string) =>
   path.replace(/%[0-9a-f]{2}|\P{ASCII}+/giu, (found) => {
@@ -61,7 +71,7 @@ function rulesFor(text: string, agent: string): Rule[] {
  * wins a tie.
  */
 export function robotsRules(text: string, agent: string) {
-  const rules = rulesFor(text, agent);
+  const rules = rulesFor(parsed(text), agent);
   return (path: string) => {
     if (path === "/robots.txt") return true;
     const target = encoded(path);

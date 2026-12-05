@@ -110,3 +110,8 @@ The Python decision announced in the 2026-12-02 amendment is ADR 0012: a child p
 ## Amendment (2026-12-05): no Python in Phase 2
 
 ADR 0014 supersedes ADR 0012: scrapers run in the TypeScript worker, and `services/ingest` is not added in Phase 2.
+
+## Amendment (2026-12-06): security review of the intake path
+
+- Every response forbids framing (`frame-ancestors 'none'` and `X-Frame-Options: DENY`). The host allow-list and the Fetch Metadata checks stop another site's requests, but not another page steering clicks onto the app inside a frame.
+- **Known limit:** because there is a proxy, Next holds each request body in memory, up to `proxyClientMaxBodySize` (101 MB, for restore uploads), even when the request is then refused. Four 100 MB posts raised memory by about 420 MB. Refusing early in the proxy was tried and made no measurable difference. No data is exposed. The proxy still covers the upload route, so its host check stays.

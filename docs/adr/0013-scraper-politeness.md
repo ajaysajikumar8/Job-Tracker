@@ -63,3 +63,7 @@ Read before the adapter: the news sitemap listed in robots.txt, and three articl
 ## Amendment (2026-12-06): a site that could not be reached
 
 When nothing answered at all in a run (no response, not an error status), which usually means this computer is offline, the next run may start after 3 hours instead of the next day, and the back-off is not lengthened. The fourth such run in a row is treated as a failing source again, because a site that drops our connections looks the same: from then on the usual daily rule and back-off apply. Such a run makes at most three requests.
+
+## Amendment (2026-12-06): how much of robots.txt is read
+
+Only the first 500 KiB, ending at a whole line, is parsed, the least RFC 9309 (section 2.5) allows. Parsing all of a crafted 5 MB file would stall the worker.

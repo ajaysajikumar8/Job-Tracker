@@ -64,6 +64,22 @@ describe("robotsRules", () => {
     expect(allows("User-agent: *\nDisallow: /")("/robots.txt")).toBe(true);
   });
 
+  it("reads the first 500 KiB, up to a whole line", () => {
+    const filler = `# ${"x".repeat(97)}\n`.repeat(5_000);
+    const start = "User-agent: *\nDisallow: /early\n";
+    // This rule straddles the limit: read in part it would be "Disallow: /", closing everything.
+    const upTo = `${start}${filler}`
+      .padEnd(500 * 1024 - 12, "#")
+      .concat("\nDisallow: /straddling\n");
+    const may = allows(`${upTo}Disallow: /late\n`);
+    expect(["/early", "/straddling", "/late", "/other"].map(may)).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
   it("is not stalled by a rule full of wildcards", () => {
     const text = `User-agent: *\nDisallow: /${"a*".repeat(2_000)}b`;
     expect(allows(text)(`/${"a".repeat(20_000)}`)).toBe(true);

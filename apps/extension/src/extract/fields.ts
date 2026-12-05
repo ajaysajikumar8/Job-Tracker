@@ -22,6 +22,6 @@ const parse = (html: string) => new DOMParser().parseFromString(html, "text/html
 export function htmlToText(html: string): string | undefined {
   const escaped = !/<[a-z/]/i.test(html) && /&lt;[a-z/]/i.test(html);
   const markup = escaped ? (parse(html).body.textContent ?? "") : html;
-  const broken = markup.replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b[^>]*>/gi, "$&\n");
+  const broken = markup.replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b[^<>]*>/gi, "$&\n");
   return block(parse(broken).body.textContent ?? "");
 }
