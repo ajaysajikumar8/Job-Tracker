@@ -7,17 +7,19 @@ import { PageHeader } from "../../../components/page-header";
 import { RecoveryKey } from "../../../components/recovery-key";
 import { RestoreSection } from "../../../components/restore-section";
 import { Empty, ErrorState } from "../../../components/ui/data-states";
-import { dataDir } from "../../../data-dir";
+import { backupFolder, dataDir } from "../../../data-dir";
 import {
   loadAiConfigView,
   loadBackupTask,
   loadClipTokenCreatedAt,
   loadEmbeddingStatus,
   loadRestoreTask,
+  loadScheduledBackup,
 } from "../../../db/repositories/bound";
 import { isDemo } from "../../../demo";
 import { BackupButton } from "./backup-button";
 import { ClipperPairing } from "./clipper-pairing";
+import { ScheduledBackups } from "./scheduled-backups";
 
 export const metadata = { title: "Settings · Job Application Tracker" };
 
@@ -138,12 +140,14 @@ async function DataAndPrivacy() {
   let preRestore: Awaited<ReturnType<typeof listPreRestore>>;
   let task: Awaited<ReturnType<typeof loadBackupTask>>;
   let restoreTask: Awaited<ReturnType<typeof loadRestoreTask>>;
+  let scheduled: Awaited<ReturnType<typeof loadScheduledBackup>>;
   try {
-    [backups, preRestore, task, restoreTask] = await Promise.all([
+    [backups, preRestore, task, restoreTask, scheduled] = await Promise.all([
       listBackups(dir),
       listPreRestore(dir),
       loadBackupTask(),
       loadRestoreTask(),
+      loadScheduledBackup(),
     ]);
   } catch {
     return (
@@ -176,7 +180,7 @@ async function DataAndPrivacy() {
             {daysAgo === 0 ? "today" : `${daysAgo} ${daysAgo === 1 ? "day" : "days"} ago`})
           </>
         ) : (
-          "No backup yet"
+          "No manual backup yet"
         )}
       </p>
       <BackupButton
@@ -209,11 +213,13 @@ async function DataAndPrivacy() {
             ))}
           </ul>
           <p className="text-small text-ink-2">
-            Backups are never deleted automatically. Remove old ones from <code>data/backups/</code>{" "}
-            yourself.
+            The backups listed here are never deleted automatically. Remove old ones from{" "}
+            <code>data/backups/</code> yourself.
           </p>
         </div>
       )}
+
+      <ScheduledBackups folder={backupFolder()} last={scheduled} />
 
       {/* Keyed so that dismissing the start-up warning also clears the message here. */}
       <RestoreSection key={restore.failure} {...restore} />

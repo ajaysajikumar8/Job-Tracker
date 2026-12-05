@@ -12,6 +12,7 @@ import {
 } from "../validation";
 import { saveAiOverrides, saveByokApiKey } from "./ai-config";
 import { changeStage, recordFollowUp, setRecruiter } from "./applications";
+import { saveScheduledBackup } from "./backups";
 import { dismissReminder, getDashboard } from "./dashboard";
 import { recomputeAll, setEligibilityOverride } from "./eligibility";
 import { createJob } from "./jobs";
@@ -329,7 +330,7 @@ describe("follow-up reminders", () => {
 describe("backup and restore notices", () => {
   const day = 86_400_000;
   const noon = new Date(2026, 11, 1, 12, 0);
-  const types = async (options?: { lastBackupAt?: number | null }) =>
+  const types = async (options?: Parameters<typeof getDashboard>[2]) =>
     (await getDashboard(t.db, noon, options)).reminders.map((r) => r.type);
 
   it("make no backup reminder unless the caller says when the last backup was", async () => {
@@ -340,6 +341,38 @@ describe("backup and restore notices", () => {
     expect(await types({ lastBackupAt: null })).toEqual(["backup_stale"]);
     expect(await types({ lastBackupAt: noon.getTime() - 31 * day })).toEqual(["backup_stale"]);
     expect(await types({ lastBackupAt: noon.getTime() - 5 * day })).toEqual([]);
+  });
+
+  it("count a scheduled backup, and say when the last one failed", async () => {
+    const folder = "/synced";
+    const good = { folder, lastAttemptAt: noon.getTime() - day, lastError: null };
+    await saveScheduledBackup(t.db, { ...good, lastOkAt: good.lastAttemptAt });
+    expect(await types({ lastBackupAt: null, backupFolder: folder })).toEqual([]);
+
+    const failed = {
+      folder,
+      lastAttemptAt: noon.getTime(),
+      lastOkAt: null,
+      lastError: "disk full",
+    };
+    await saveScheduledBackup(t.db, failed);
+    expect(await types({ lastBackupAt: null, backupFolder: folder })).toEqual([
+      "backup_stale",
+      "scheduled_backup_failed",
+    ]);
+    // Turned off, or pointed elsewhere: an old failure no longer matters.
+    expect(await types({ lastBackupAt: null })).toEqual(["backup_stale"]);
+
+    await dismissReminder(t.db, {
+      type: "scheduled_backup_failed",
+      subject: "backup",
+      trigger_key: String(failed.lastAttemptAt),
+    });
+    expect(await types({ lastBackupAt: null, backupFolder: folder })).toEqual(["backup_stale"]);
+    await saveScheduledBackup(t.db, { ...failed, lastAttemptAt: failed.lastAttemptAt + day });
+    expect(await types({ lastBackupAt: null, backupFolder: folder })).toContain(
+      "scheduled_backup_failed",
+    );
   });
 
   it("stay hidden once dismissed, until the situation changes", async () => {

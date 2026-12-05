@@ -1,4 +1,6 @@
+import { backupFolder } from "./data-dir";
 import { DbKeyMismatchError, DbNotFoundError, getDb } from "./db/client";
+import { requestScheduledBackup } from "./db/repositories/backups";
 import { requestRecomputeIfEngineChanged } from "./db/repositories/eligibility";
 import { reconcileEmbeddings } from "./db/repositories/embeddings";
 import { loadEnvOrExit } from "./load-env";
@@ -45,11 +47,22 @@ async function main() {
   });
   runner.start();
   log("started");
+  const folder = backupFolder();
+  let backupCheck: NodeJS.Timeout | undefined;
+  if (folder) {
+    const check = () =>
+      requestScheduledBackup(db, folder).catch((error: unknown) =>
+        log(`could not check the scheduled backup: ${String(error)}`),
+      );
+    await check();
+    backupCheck = setInterval(check, 3_600_000);
+  }
 
   let stopping = false;
   async function shutDown(code: number) {
     if (stopping) return;
     stopping = true;
+    clearInterval(backupCheck);
     await maintenance.destroy();
     await runner.stop();
     client.close();

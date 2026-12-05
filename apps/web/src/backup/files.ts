@@ -12,6 +12,10 @@ export const PRE_RESTORE_NAME =
 /** How many pre-restore copies are kept (ADR 0008, Resolved Question 3). */
 export const KEEP_PRE_RESTORE = 3;
 
+/** Written by the scheduler into `BACKUP_DIR`. Its own prefix, so pruning never takes a manual backup. */
+export const SCHEDULED_NAME = /^auto-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z\.zip$/;
+export const KEEP_SCHEDULED = 8;
+
 export type BackupFile = { name: string; size: number; createdAt: number };
 
 export const backupsDir = (dataDir: string) => join(dataDir, "backups");
@@ -28,7 +32,7 @@ export const preRestoreFileName = (now: Date) => stampedName("pre-restore", now)
 
 /** The creation time encoded in a backup's name, or undefined if the name is not one of ours. */
 export function backupTime(name: string): number | undefined {
-  const m = BACKUP_NAME.exec(name) ?? PRE_RESTORE_NAME.exec(name);
+  const m = BACKUP_NAME.exec(name) ?? PRE_RESTORE_NAME.exec(name) ?? SCHEDULED_NAME.exec(name);
   if (!m) return undefined;
   const [, y, mo, d, h, mi, s, ms] = m.map(Number) as number[];
   return Date.UTC(y as number, (mo as number) - 1, d, h, mi, s, ms);
@@ -38,18 +42,27 @@ export function backupTime(name: string): number | undefined {
  * Writes through a temporary name and renames, so a half-written file never has a backup's name.
  * `wx` refuses to overwrite an existing backup.
  */
-async function writeNamed(
-  dataDir: string,
+async function writeInto(
+  dir: string,
   name: string,
   bytes: Uint8Array,
   now: Date,
 ): Promise<BackupFile> {
+  const temporary = join(dir, `.${name}.tmp`);
+  try {
+    await writeFile(temporary, bytes, { flag: "wx" });
+    await rename(temporary, join(dir, name));
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+  return { name, size: bytes.length, createdAt: now.getTime() };
+}
+
+async function writeNamed(dataDir: string, name: string, bytes: Uint8Array, now: Date) {
   const dir = backupsDir(dataDir);
   await mkdir(dir, { recursive: true });
-  const temporary = join(dir, `.${name}.tmp`);
-  await writeFile(temporary, bytes, { flag: "wx" });
-  await rename(temporary, join(dir, name));
-  return { name, size: bytes.length, createdAt: now.getTime() };
+  return writeInto(dir, name, bytes, now);
 }
 
 export const writeBackupFile = (dataDir: string, bytes: Uint8Array, now = new Date()) =>
@@ -58,8 +71,11 @@ export const writeBackupFile = (dataDir: string, bytes: Uint8Array, now = new Da
 export const writePreRestoreFile = (dataDir: string, bytes: Uint8Array, now = new Date()) =>
   writeNamed(dataDir, preRestoreFileName(now), bytes, now);
 
-async function listMatching(dataDir: string, pattern: RegExp): Promise<BackupFile[]> {
-  const dir = backupsDir(dataDir);
+/** Never creates the folder (see `runScheduledBackup`). */
+export const writeScheduledFile = (folder: string, bytes: Uint8Array, now = new Date()) =>
+  writeInto(folder, stampedName("auto", now), bytes, now);
+
+async function listMatching(dir: string, pattern: RegExp): Promise<BackupFile[]> {
   let names: string[];
   try {
     names = await readdir(/*turbopackIgnore: true*/ dir);
@@ -80,13 +96,23 @@ async function listMatching(dataDir: string, pattern: RegExp): Promise<BackupFil
 }
 
 /** Finished backups, newest first. Anything else in the folder (temporary files, notes) is ignored. */
-export const listBackups = (dataDir: string) => listMatching(dataDir, BACKUP_NAME);
+export const listBackups = (dataDir: string) => listMatching(backupsDir(dataDir), BACKUP_NAME);
 
-export const listPreRestore = (dataDir: string) => listMatching(dataDir, PRE_RESTORE_NAME);
+export const listPreRestore = (dataDir: string) =>
+  listMatching(backupsDir(dataDir), PRE_RESTORE_NAME);
+
+async function prune(dir: string, newestFirst: BackupFile[], keep: number) {
+  const old = newestFirst.slice(keep);
+  await Promise.all(old.map((file) => rm(join(dir, file.name), { force: true })));
+  return old.map((file) => file.name);
+}
 
 /** Deletes all but the newest `keep` pre-restore copies. Manual backups are never touched. */
 export async function prunePreRestore(dataDir: string, keep = KEEP_PRE_RESTORE): Promise<string[]> {
-  const old = (await listPreRestore(dataDir)).slice(keep);
-  await Promise.all(old.map((file) => rm(join(backupsDir(dataDir), file.name), { force: true })));
-  return old.map((file) => file.name);
+  return prune(backupsDir(dataDir), await listPreRestore(dataDir), keep);
+}
+
+/** Deletes all but the newest scheduled backups in the user's folder, and nothing else there. */
+export async function pruneScheduled(folder: string): Promise<string[]> {
+  return prune(folder, await listMatching(folder, SCHEDULED_NAME), KEEP_SCHEDULED);
 }

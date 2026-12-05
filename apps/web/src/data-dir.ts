@@ -12,3 +12,6 @@ export function dataDir(): string {
   if (!custom) return join(/*turbopackIgnore: true*/ root, "data");
   return isAbsolute(custom) ? custom : join(/*turbopackIgnore: true*/ root, custom);
 }
+
+/** Where weekly backups are written (`BACKUP_DIR`, ADR 0011), or undefined when they are off. */
+export const backupFolder = (): string | undefined => process.env.BACKUP_DIR?.trim() || undefined;

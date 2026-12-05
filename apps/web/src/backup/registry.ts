@@ -56,6 +56,7 @@ export const INSTALL_SPECIFIC_SETTINGS = new Set([
   "last_restore",
   "ai_allow_cloud_pii",
   "embedding_paused",
+  "scheduled_backup",
 ]);
 
 export const isExportableSetting = (key: string) =>

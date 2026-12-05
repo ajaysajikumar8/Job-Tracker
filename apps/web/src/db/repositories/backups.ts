@@ -1,6 +1,8 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { tasks } from "../schema";
+import { backlogItems, jobPostings, profile, tasks } from "../schema";
+import type { ScheduledBackup } from "../validation";
 import type { Executor } from "./executor";
+import { getScheduledBackup, SCHEDULED_BACKUP, setSetting } from "./settings";
 import { enqueue } from "./tasks";
 
 export const BACKUP_EXPORT = "backup_export";
@@ -61,4 +63,42 @@ export async function getRestoreTask(db: Executor): Promise<BackupTaskView | nul
     .orderBy(desc(tasks.createdAt))
     .limit(1);
   return row ?? null;
+}
+
+export const BACKUP_SCHEDULED = "backup_scheduled";
+
+const DAY_MS = 86_400_000;
+const EVERY_MS = 7 * DAY_MS;
+const RETRY_MS = DAY_MS;
+
+export function saveScheduledBackup(db: Executor, state: ScheduledBackup): Promise<void> {
+  return setSetting(db, SCHEDULED_BACKUP, state, state.lastAttemptAt);
+}
+
+/** A new install pointed at an old folder must not push good backups out with empty ones. */
+async function holdsData(db: Executor): Promise<boolean> {
+  const found = await Promise.all([
+    db.select({ id: profile.id }).from(profile).limit(1),
+    db.select({ id: jobPostings.id }).from(jobPostings).limit(1),
+    db.select({ id: backlogItems.id }).from(backlogItems).limit(1),
+  ]);
+  return found.some((rows) => rows.length > 0);
+}
+
+/**
+ * Queues a scheduled backup when one is due: weekly, a day after a failure, and at once for a new
+ * folder. Asked at worker start and hourly, so weeks the app was off are caught up.
+ */
+export async function requestScheduledBackup(
+  db: Executor,
+  folder: string,
+  now = Date.now(),
+): Promise<boolean> {
+  const last = await getScheduledBackup(db);
+  if (last?.folder === folder) {
+    const wait = last.lastError === null ? EVERY_MS : RETRY_MS;
+    if (now - last.lastAttemptAt < wait) return false;
+  }
+  if (!(await holdsData(db))) return false;
+  return enqueue(db, { type: BACKUP_SCHEDULED, payload: {}, dedupeKey: BACKUP_SCHEDULED }, now);
 }
