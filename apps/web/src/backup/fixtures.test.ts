@@ -108,6 +108,8 @@ describe.each(versions)("restoring the schema-%i fixture", (version) => {
       1,
     );
     expect(await count("reminder_dismissals")).toBe(1);
+    // Focus skills came with schema 6.
+    expect(await count("profile where focus_skills is not null")).toBe(version >= 6 ? 1 : 0);
     // The lookup tables came with schema 2; seeding fills the seeded rows either way.
     expect(await count("ref_categories where is_custom = 1")).toBe(version >= 2 ? 1 : 0);
     expect(await count("ref_regions")).toBeGreaterThan(20);

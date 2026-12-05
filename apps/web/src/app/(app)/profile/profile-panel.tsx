@@ -4,10 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { type ReactNode, useState } from "react";
 import { Controller, type FieldPath, useFieldArray, useForm } from "react-hook-form";
 import { FormSection as Section } from "../../../components/form-section";
-import { CloseIcon } from "../../../components/icons";
 import { labelOf, optionsOf } from "../../../components/lookup-options";
 import { Button } from "../../../components/ui/button";
 import { Checkbox } from "../../../components/ui/checkbox";
+import { ChipPicker } from "../../../components/ui/chip-picker";
 import { Combobox } from "../../../components/ui/combobox";
 import { Field, Input } from "../../../components/ui/field";
 import { Select } from "../../../components/ui/select";
@@ -15,7 +15,12 @@ import { useToast } from "../../../components/ui/toast";
 import type { Lookups } from "../../../db/repositories/lookups";
 import type { ProfileView } from "../../../db/repositories/profile";
 import type { ResumeSkillStatus } from "../../../db/repositories/skills";
-import { type ProfileData, type ProfileInput, profileInputSchema } from "../../../db/validation";
+import {
+  dedupeIgnoringCase,
+  type ProfileData,
+  type ProfileInput,
+  profileInputSchema,
+} from "../../../db/validation";
 import { saveProfileAction } from "./actions";
 import { ResumeSkills } from "./resume-skills";
 
@@ -391,13 +396,26 @@ function ProfileForm({
           control={control}
           name="professional.skills"
           render={({ field }) => (
-            <SkillsField
+            <ChipPicker
+              allowCreate
+              label="Top skills"
+              hint="Type to add your own, or pick a suggestion."
+              options={suggestions.map((skill) => ({ value: skill, label: skill }))}
               value={field.value ?? []}
               onChange={field.onChange}
-              suggestions={suggestions}
-              resumeSkills={resumeSkills}
+              placeholder="Add a skill"
+              searchPlaceholder="Search or type a skill"
+              emptyText="Type a skill to add it."
               error={err("professional.skills")}
-            />
+            >
+              <ResumeSkills
+                status={resumeSkills}
+                have={field.value ?? []}
+                onAdd={(found) =>
+                  field.onChange(dedupeIgnoringCase([...(field.value ?? []), ...found]))
+                }
+              />
+            </ChipPicker>
           )}
         />
       </Section>
@@ -413,64 +431,5 @@ function ProfileForm({
         )}
       </div>
     </form>
-  );
-}
-
-function SkillsField({
-  value,
-  onChange,
-  suggestions,
-  resumeSkills,
-  error,
-}: {
-  value: string[];
-  onChange: (next: string[]) => void;
-  suggestions: string[];
-  resumeSkills: ResumeSkillStatus | null;
-  error?: string;
-}) {
-  const has = (skill: string) => value.some((v) => v.toLowerCase() === skill.toLowerCase());
-  const add = (skill: string) => {
-    const trimmed = skill.trim();
-    if (trimmed && !has(trimmed)) onChange([...value, trimmed]);
-  };
-  const addAll = (skills: string[]) => {
-    const fresh = skills.filter((s) => !has(s));
-    if (fresh.length > 0) onChange([...value, ...fresh]);
-  };
-  const options = suggestions.filter((s) => !has(s)).map((s) => ({ value: s, label: s }));
-
-  return (
-    <Field label="Top skills" hint="Type to add your own, or pick a suggestion." error={error}>
-      <Combobox
-        options={options}
-        onValueChange={add}
-        onCreate={add}
-        placeholder="Add a skill"
-        searchPlaceholder="Search or type a skill"
-        emptyText="Type a skill to add it."
-      />
-      {value.length > 0 && (
-        <ul className="mt-1 flex flex-wrap gap-1.5">
-          {value.map((skill) => (
-            <li
-              key={skill}
-              className="flex items-center gap-1 rounded-sm border border-ink-3 py-0.5 pr-0.5 pl-2 text-small"
-            >
-              {skill}
-              <button
-                type="button"
-                aria-label={`Remove ${skill}`}
-                onClick={() => onChange(value.filter((v) => v !== skill))}
-                className="transition-ui grid size-8 cursor-pointer place-items-center rounded-sm hover:bg-surface-2"
-              >
-                <CloseIcon />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ResumeSkills status={resumeSkills} have={value} onAdd={addAll} />
-    </Field>
   );
 }

@@ -1,0 +1,1 @@
+ALTER TABLE `profile` ADD `focus_skills` text;

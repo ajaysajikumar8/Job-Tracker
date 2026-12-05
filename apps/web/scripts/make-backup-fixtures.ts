@@ -85,6 +85,7 @@ async function sample() {
       to: "REJECTED",
       rejection_reason: "rejected",
       note: "Fixture note",
+      focus_skills: ["Fixture-Focus-Skill"],
     }),
   );
   const second = await repostJob(db, first.jobId);

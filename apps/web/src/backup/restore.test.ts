@@ -402,7 +402,10 @@ describe("a complete restore", () => {
         delete row.previousEligibilityStatus;
         delete row.eligibilityChangedAt;
       }
-      for (const row of tables.profile ?? []) delete row.suggestedSkills;
+      for (const row of tables.profile ?? []) {
+        delete row.suggestedSkills;
+        delete row.focusSkills;
+      }
     });
     await stage(upload(older));
     await restart();

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
+import { AddChips } from "../../../components/ui/add-chips";
 import { Button } from "../../../components/ui/button";
 import type { ResumeSkillStatus } from "../../../db/repositories/skills";
 import { dismissResumeSkillsAction, retryResumeSkillsAction } from "./actions";
@@ -73,21 +74,7 @@ export function ResumeSkills({ status, have = [], onAdd, onReview }: Props) {
       <p className="mt-1 text-small text-ink-3">
         Check these: a small model can get things wrong. Nothing is added until you click.
       </p>
-      <ul className="mt-2 flex flex-wrap gap-1.5">
-        {open.map((skill) => (
-          <li key={skill}>
-            <button
-              type="button"
-              onClick={() => onAdd([skill])}
-              className="transition-ui min-h-8 cursor-pointer rounded-sm border border-ink-3 px-2 text-small hover:bg-surface-2"
-            >
-              <span aria-hidden="true">+ </span>
-              {skill}
-              <span className="sr-only">: add to my skills</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <AddChips skills={open} onAdd={(skill) => onAdd([skill])} action="add to my skills" />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button onClick={() => onAdd(open)}>Add all</Button>
         <Button loading={pending} onClick={() => start(() => dismissResumeSkillsAction())}>

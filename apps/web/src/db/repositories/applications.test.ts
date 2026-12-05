@@ -18,6 +18,7 @@ import {
   setRecruiter,
 } from "./applications";
 import { createJob } from "./jobs";
+import { getProfile, removeFocusSkill } from "./profile";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -109,9 +110,51 @@ describe("changeStage", () => {
     });
   });
 
+  it.each(["no_response", "withdrawn"] as const)(
+    "keeps a note after %s in the history only, never as a post-mortem",
+    async (rejection_reason) => {
+      const id = await newApplication();
+      await move(id, { to: "REJECTED", rejection_reason, note: "Took another offer" }, 2000);
+      expect((await load(id))?.postMortemNotes).toBeNull();
+      expect((await listStageHistory(t.db, id))[0]?.note).toBe("Took another offer");
+    },
+  );
+
+  it("adds focus skills with a rejection, once each whatever the case", async () => {
+    const first = await newApplication();
+    const second = await newApplication();
+    const rejected = { to: "REJECTED", rejection_reason: "rejected" } as const;
+    await move(first, { ...rejected, focus_skills: [" System Design ", "system design"] }, 2000);
+    await move(second, { ...rejected, focus_skills: ["SYSTEM DESIGN", "SQL"] }, 3000);
+    expect((await getProfile(t.db))?.focusSkills).toEqual(["System Design", "SQL"]);
+
+    await removeFocusSkill(t.db, "system design");
+    expect((await getProfile(t.db))?.focusSkills).toEqual(["SQL"]);
+  });
+
+  it("adds no focus skill when the move is refused", async () => {
+    const id = await newApplication();
+    const rejected = { to: "REJECTED", rejection_reason: "rejected" } as const;
+    await move(id, rejected, 2000);
+    expect(await move(id, { ...rejected, focus_skills: ["SQL"] }, 3000)).toEqual({
+      ok: false,
+      reason: "invalid_transition",
+    });
+    expect(await getProfile(t.db)).toBeUndefined();
+  });
+
+  it("refuses focus skills with any other move", () => {
+    for (const change of [
+      { to: "APPLIED", focus_skills: ["SQL"] },
+      { to: "REJECTED", rejection_reason: "withdrawn", focus_skills: ["SQL"] },
+    ]) {
+      expect(stageChangeInputSchema.safeParse(change).success).toBe(false);
+    }
+  });
+
   it("keeps an earlier note when a rejection comes without one", async () => {
     const id = await newApplication();
-    await move(id, { to: "REJECTED", rejection_reason: "no_response", note: "First note" }, 2000);
+    await move(id, { to: "REJECTED", rejection_reason: "rejected", note: "First note" }, 2000);
     await move(id, { to: "APPLIED" }, 3000);
     await move(id, { to: "REJECTED", rejection_reason: "withdrawn" }, 4000);
     expect((await load(id))?.postMortemNotes).toBe("First note");
@@ -130,7 +173,7 @@ describe("changeStage", () => {
     expect(await load(id)).toMatchObject({
       lifecycleStage: "INTERVIEW",
       rejectionReason: null,
-      postMortemNotes: "Never heard back",
+      postMortemNotes: null,
     });
     const trail = await listStageHistory(t.db, id);
     expect(trail.map((r) => [r.fromStage, r.toStage, r.rejectionReason, r.note])).toEqual([

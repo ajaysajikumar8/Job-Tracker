@@ -24,6 +24,8 @@ export const profile = sqliteTable(
     resumeCorpusText: text("resume_corpus_text"),
     /** Skills the AI found in the resume, waiting for the user: `{ skills, provider, model, promptVersion, generatedAt }`. Cleared on accept or dismiss. */
     suggestedSkills: text("suggested_skills", { mode: "json" }),
+    /** Skills the user chose to work on next, usually after a rejection: `string[]`. */
+    focusSkills: text("focus_skills", { mode: "json" }),
     embedding: f32Vector768("embedding"),
     embeddingModel: text("embedding_model"),
     createdAt: createdAt(),

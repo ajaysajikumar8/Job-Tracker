@@ -76,7 +76,7 @@ const dobSchema = z.iso
     "Enter a real date of birth",
   );
 
-function dedupeIgnoringCase(values: string[]): string[] {
+export function dedupeIgnoringCase(values: string[]): string[] {
   const seen = new Set<string>();
   return values.filter((value) => {
     const folded = value.toLowerCase();
@@ -85,6 +85,11 @@ function dedupeIgnoringCase(values: string[]): string[] {
     return true;
   });
 }
+
+export const skillNameSchema = z.string().trim().min(1).max(60);
+
+/** Skills as the user types or picks them. */
+const skillListInput = z.array(skillNameSchema).max(50).transform(dedupeIgnoringCase);
 
 const required = (message: string) => z.string({ error: message }).min(1, message);
 
@@ -117,11 +122,7 @@ export const profileInputSchema = z.strictObject({
       .min(0)
       .max(1_000_000_000)
       .optional(),
-    skills: z
-      .array(z.string().trim().min(1).max(60))
-      .max(50)
-      .transform(dedupeIgnoringCase)
-      .optional(),
+    skills: skillListInput.optional(),
   }),
 });
 export type ProfileInput = z.input<typeof profileInputSchema>;
@@ -262,6 +263,7 @@ export const stageChangeInputSchema = z
     to: z.enum([...STAGE_LINE, "REJECTED"]),
     rejection_reason: z.enum(REJECTION_REASONS).optional(),
     note: blankText(1_000),
+    focus_skills: skillListInput.optional(),
   })
   .refine((change) => change.to !== "REJECTED" || change.rejection_reason !== undefined, {
     path: ["rejection_reason"],
@@ -270,6 +272,10 @@ export const stageChangeInputSchema = z
   .refine((change) => change.to === "REJECTED" || change.rejection_reason === undefined, {
     path: ["rejection_reason"],
     message: "A reason applies only to a rejection",
+  })
+  .refine((change) => !change.focus_skills?.length || change.rejection_reason === "rejected", {
+    path: ["focus_skills"],
+    message: "Focus skills are chosen only after a rejection",
   });
 export type StageChangeInput = z.input<typeof stageChangeInputSchema>;
 export type StageChange = z.output<typeof stageChangeInputSchema>;
@@ -383,6 +389,7 @@ const profileColumns = nullableColumns({
   manualDemographics: manualDemographicsSchema,
   manualProfessionalData: manualProfessionalDataSchema,
   suggestedSkills: suggestedSkillsSchema,
+  focusSkills: skillsSchema,
   embedding: embeddingSchema,
 });
 const jobPostingColumns = nullableColumns({
