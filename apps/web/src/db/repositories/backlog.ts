@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { type DuplicatePair, findDuplicatePairs, type MatchRow } from "../../dedupe/match";
 import type { TrackedField } from "../../jobs/fields";
 import {
@@ -10,6 +10,7 @@ import {
   sameSource,
   trimCandidate,
 } from "../../jobs/intake";
+import { localDate } from "../../jobs/table";
 import { backlogItems, jobPostings, reminderDismissals } from "../schema";
 import {
   type BacklogCandidate,
@@ -184,12 +185,22 @@ export async function ingestToBacklog(
         .where(eq(backlogItems.id, item.id));
       return { status: "restored", id: item.id };
     }
+    // Clipping what a scraper found makes it the user's own choice, which cleanup leaves alone.
+    const sourceType = input.sourceType === "CLIPPER" ? input.sourceType : item.sourceType;
     if (sameSource(item.contentHash, contentHash)) {
+      if (sourceType !== item.sourceType) {
+        await tx.update(backlogItems).set({ sourceType }).where(eq(backlogItems.id, item.id));
+      }
       return { status: "unchanged", target: "backlog", id: item.id };
     }
     await tx
       .update(backlogItems)
-      .set({ contentHash: hashCandidate(candidate, item.contentHash), candidate, updatedAt: now })
+      .set({
+        sourceType,
+        contentHash: hashCandidate(candidate, item.contentHash),
+        candidate,
+        updatedAt: now,
+      })
       .where(and(eq(backlogItems.id, item.id), eq(backlogItems.status, "pending")));
     return { status: "updated", target: "backlog", id: item.id };
   });
@@ -293,6 +304,45 @@ export async function rejectBacklogItems(
     .where(and(inArray(backlogItems.id, ids), eq(backlogItems.status, "pending")))
     .returning({ id: backlogItems.id });
   return rejected.length;
+}
+
+const DAY_MS = 86_400_000;
+const UNDATED_DAYS = 60;
+const TOMBSTONE_DAYS = 180;
+
+/**
+ * Keeps what the scraper fills from growing without end (ADR 0014). A waiting item it found is
+ * rejected once its last date has passed, or after 60 days when it has none; clipped items are
+ * left to the user. Rejected records untouched for 180 days are deleted.
+ */
+export async function cleanBacklog(db: Executor, now = Date.now()) {
+  const lastDate = sql`json_extract(${backlogItems.candidate}, '$.deadline_on')`;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(backlogItems)
+      .where(
+        and(
+          eq(backlogItems.status, "rejected"),
+          lt(backlogItems.updatedAt, now - TOMBSTONE_DAYS * DAY_MS),
+        ),
+      )
+      .returning({ id: backlogItems.id });
+    const rejected = await tx
+      .update(backlogItems)
+      .set({ status: "rejected", candidate: null, updatedAt: now })
+      .where(
+        and(
+          eq(backlogItems.status, "pending"),
+          eq(backlogItems.sourceType, "SCRAPER"),
+          or(
+            lt(lastDate, localDate(new Date(now))),
+            and(isNull(lastDate), lt(backlogItems.createdAt, now - UNDATED_DAYS * DAY_MS)),
+          ),
+        ),
+      )
+      .returning({ id: backlogItems.id });
+    return { rejected: rejected.length, deleted: deleted.length };
+  });
 }
 
 export type BacklogRow = {

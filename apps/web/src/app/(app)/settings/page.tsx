@@ -126,7 +126,8 @@ async function ScraperSection() {
       <p className="text-body text-ink-2">
         Once a day this computer asks FreeJobAlert for its list of new posts, opens the openings
         whose titles hold one of your keywords and puts them in the Backlog. It is off until you
-        switch it on.
+        switch it on. A found item you leave waiting is rejected once its last date has passed, or
+        after 60 days if it has none.
       </p>
       <ScraperForm
         key={JSON.stringify(settings)}
