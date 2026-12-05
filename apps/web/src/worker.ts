@@ -1,5 +1,6 @@
 import { backupFolder } from "./data-dir";
 import { DbKeyMismatchError, DbNotFoundError, getDb } from "./db/client";
+import { cleanBacklog } from "./db/repositories/backlog";
 import { requestScheduledBackup } from "./db/repositories/backups";
 import { requestRecomputeIfEngineChanged } from "./db/repositories/eligibility";
 import { reconcileEmbeddings } from "./db/repositories/embeddings";
@@ -51,6 +52,13 @@ async function main() {
   const folder = backupFolder();
   // Work that a clock alone would miss while the machine is off: checked at start and then hourly.
   const catchUp = async () => {
+    await cleanBacklog(db)
+      .then(({ rejected, deleted }) => {
+        if (rejected + deleted > 0) {
+          log(`backlog cleanup: items rejected: ${rejected}, old records deleted: ${deleted}`);
+        }
+      })
+      .catch((error: unknown) => log(`could not clean the Backlog: ${String(error)}`));
     if (folder) {
       await requestScheduledBackup(db, folder).catch((error: unknown) =>
         log(`could not check the scheduled backup: ${String(error)}`),

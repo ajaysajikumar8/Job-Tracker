@@ -16,6 +16,7 @@ import { jobInputSchema } from "../validation";
 import {
   acceptBacklogItem,
   acceptBacklogItems,
+  cleanBacklog,
   countBacklog,
   findDuplicateGroups,
   getBacklogItem,
@@ -823,5 +824,69 @@ describe("updating a tracked job from a duplicate", () => {
     await rejectBacklogItems(t.db, [fresh.itemId]);
     expect(await updateTrackedFromItem(t.db, fresh, NOW)).toEqual({ ok: false, reason: "changed" });
     expect(await jobRow(jobId)).toMatchObject({ deadlineOn: "2027-03-15" });
+  });
+});
+
+describe("cleanBacklog", () => {
+  const DAY = 86_400_000;
+  const NOW = new Date(2027, 2, 15, 12).getTime();
+  type Row = Partial<typeof backlogItems.$inferInsert>;
+
+  const add = async (name: string, over: Row, deadline?: string) => {
+    await t.db.insert(backlogItems).values({
+      sourceType: "SCRAPER",
+      sourceUrl: `https://jobs.example.test/${name}`,
+      contentHash: "x",
+      candidate: { title: name, ...(deadline && { deadline_on: deadline }) },
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...over,
+    });
+  };
+  const left = async () =>
+    Object.fromEntries(
+      (await rows()).map((row) => [row.sourceUrl.split("/").pop(), row.status] as const),
+    );
+
+  it("rejects a scraped item once its last date has passed, keeping only its address", async () => {
+    await add("past", {}, "2027-03-14");
+    await add("today", {}, "2027-03-15");
+    await add("later", { createdAt: NOW - 400 * DAY }, "2027-06-01");
+    expect(await cleanBacklog(t.db, NOW)).toEqual({ rejected: 1, deleted: 0 });
+    expect(await left()).toEqual({ past: "rejected", today: "pending", later: "pending" });
+    const past = (await rows()).find((row) => row.status === "rejected");
+    expect(past).toMatchObject({ candidate: null, contentHash: "x", updatedAt: NOW });
+  });
+
+  it("rejects a scraped item without a last date after 60 days of waiting", async () => {
+    await add("recent", { createdAt: NOW - 59 * DAY });
+    await add("old", { createdAt: NOW - 61 * DAY });
+    await cleanBacklog(t.db, NOW);
+    expect(await left()).toEqual({ recent: "pending", old: "rejected" });
+  });
+
+  it("leaves clipped items to the user", async () => {
+    await add("dated", { sourceType: "CLIPPER" }, "2027-01-01");
+    await add("undated", { sourceType: "CLIPPER", createdAt: NOW - 400 * DAY });
+    expect(await cleanBacklog(t.db, NOW)).toEqual({ rejected: 0, deleted: 0 });
+  });
+
+  it("deletes rejected records untouched for 180 days, whoever added them", async () => {
+    const tombstone: Row = { status: "rejected", candidate: null };
+    await add("young", { ...tombstone, updatedAt: NOW - 179 * DAY });
+    await add("stale", { ...tombstone, updatedAt: NOW - 181 * DAY });
+    await add("clip", { ...tombstone, sourceType: "CLIPPER", updatedAt: NOW - 181 * DAY });
+    expect(await cleanBacklog(t.db, NOW)).toEqual({ rejected: 0, deleted: 2 });
+    expect(await left()).toEqual({ young: "rejected" });
+  });
+
+  it.each([
+    ["the same details", {}],
+    ["other details", { title: "Senior Clerk" }],
+  ])("leaves a scraped item alone once it has been clipped with %s", async (_case, over) => {
+    await ingestToBacklog(t.db, { sourceType: "SCRAPER", sourceUrl: URL_A, candidate });
+    await ingest(over);
+    expect((await rows())[0]?.sourceType).toBe("CLIPPER");
+    expect(await cleanBacklog(t.db, new Date(2028, 0, 1).getTime())).toMatchObject({ rejected: 0 });
   });
 });

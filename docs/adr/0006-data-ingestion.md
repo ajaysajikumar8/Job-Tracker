@@ -106,3 +106,7 @@ How a Python adapter hands items to the app is ADR 0012 (decision D1). What an a
 ## Amendment (2026-12-05): adapters are TypeScript
 
 ADR 0014 supersedes what the amendment above and the earlier ones say about Python: adapters run in the Node worker. The first and only planned source is FreeJobAlert, filtered by the user's keywords. With one source there is no `scraper_sources` table and no `sources.json`: its settings and run state are settings rows.
+
+## Amendment (2026-12-06): rejected records expire
+
+A rejected item's record is no longer kept for ever: after 180 days untouched it is deleted. Cleanup of waiting scraped items is in ADR 0014.

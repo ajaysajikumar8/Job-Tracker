@@ -41,7 +41,7 @@
 | **Zod** | One schema validates forms, Server Action input, extension payloads and LLM output. |
 | **pnpm workspaces + catalogs** | `apps/*` and `packages/*` in one repo, with one lockfile and aligned versions. |
 | **tsx** | Runs the `worker.ts` background process. |
-| **node-cron** | Recurring schedules inside the worker (today only an empty daily hook; reminders are derived when a page loads; scrapes will be caught up at start and hourly, see `docs/PHASE-2-PLAN.md`). |
+| **node-cron** | Recurring schedules inside the worker (today only an empty daily hook; reminders are derived when a page loads, and backups, scrapes and Backlog cleanup are checked at worker start and hourly). |
 
 ## 2. UI: Phase 1
 
