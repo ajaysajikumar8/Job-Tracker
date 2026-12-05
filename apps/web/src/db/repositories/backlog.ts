@@ -67,7 +67,15 @@ function pickCorrigendum(candidate: BacklogCandidate, hash: string, deadlineOn: 
   const picked: Record<string, unknown> = Object.fromEntries(
     movedFields(candidate, hash).map((field) => [field, candidate[field]]),
   );
-  // A new last date never keeps the old date's closing time, and a time needs a date.
+  return withClosingTime(picked, candidate, deadlineOn);
+}
+
+/** A new last date never keeps the old date's closing time, and a time needs a date. */
+function withClosingTime(
+  picked: Record<string, unknown>,
+  candidate: BacklogCandidate,
+  deadlineOn: string | null,
+) {
   if (picked.deadline_on !== undefined && picked.deadline_on !== deadlineOn) {
     picked.deadline_time = candidate.deadline_time;
   }
@@ -369,10 +377,61 @@ const RECENT_JOBS_MS = 120 * 86_400_000;
 /** What "keep both" remembers: which two rows, and what each of them said at the time. */
 export type KeptPair = { subject: string; triggerKey: string };
 
-export type DuplicateGroup = {
-  members: MatchRow[];
-  pairs: (DuplicatePair & KeptPair)[];
+export type DuplicateMember = MatchRow & { deadlineTime: string | null; vacancies: number | null };
+
+/** What "Update tracked job from this" would overwrite on the job. */
+export type TrackedChange = {
+  field: "deadline_on" | "deadline_time" | "vacancies";
+  from: string | number | null;
+  to: string | number | null;
 };
+
+export type DuplicateGroup = {
+  members: DuplicateMember[];
+  /** `update` is empty unless the second row is a tracked job whose dates or posts the item changes. */
+  pairs: (DuplicatePair & KeptPair & { update: TrackedChange[] })[];
+};
+
+type Closing = Pick<DuplicateMember, "deadlineOn" | "deadlineTime">;
+type Dated = Closing & Pick<DuplicateMember, "vacancies">;
+
+/** An update never brings a closing forward. A last date with no time closes at the end of its day. */
+function closesLater({ deadline_on, deadline_time }: BacklogCandidate, job: Closing) {
+  if (deadline_on === undefined) return false;
+  if (job.deadlineOn === null || deadline_on > job.deadlineOn) return true;
+  if (deadline_on < job.deadlineOn || job.deadlineTime === null) return false;
+  return deadline_time !== undefined && deadline_time > job.deadlineTime;
+}
+
+/** The item's vacancy count, and its last date and closing time if they are later (decision D7). */
+function datesFrom(candidate: BacklogCandidate, job: Closing) {
+  const { deadline_on, deadline_time, vacancies } = candidate;
+  const picked: Record<string, unknown> = {
+    ...(vacancies !== undefined && { vacancies }),
+    ...(closesLater(candidate, job) && {
+      deadline_on,
+      ...(deadline_time !== undefined && { deadline_time }),
+    }),
+  };
+  return withClosingTime(picked, candidate, job.deadlineOn);
+}
+
+function changesFrom(candidate: BacklogCandidate, job: Dated): TrackedChange[] {
+  const picked = datesFrom(candidate, job);
+  const current = {
+    deadline_on: job.deadlineOn,
+    deadline_time: job.deadlineTime,
+    vacancies: job.vacancies,
+  };
+  return (Object.keys(current) as TrackedChange["field"][])
+    .filter((field) => field in picked)
+    .map((field) => ({
+      field,
+      from: current[field],
+      to: (picked[field] as TrackedChange["to"] | undefined) ?? null,
+    }))
+    .filter((change) => change.from !== change.to);
+}
 
 const sha256 = (values: string[]) =>
   createHash("sha256").update(JSON.stringify(values)).digest("hex");
@@ -392,9 +451,9 @@ function postingHash(job: typeof jobPostings.$inferSelect) {
  * The key of each pair. Both parts are digests: addresses and hashes are too long to store as they
  * are. A row is known by its address, which Accept carries over to the job.
  */
-async function keyPairs(
+async function keyPairs<P extends DuplicatePair>(
   db: Executor,
-  pairs: DuplicatePair[],
+  pairs: P[],
   rows: Map<string, MatchRow>,
   itemHashes: Map<string, string>,
 ) {
@@ -423,7 +482,7 @@ async function keyPairs(
 }
 
 /** Pairs that share a row make one group, in the order of the rows. */
-function group(rows: MatchRow[], pairs: DuplicateGroup["pairs"]): DuplicateGroup[] {
+function group(rows: DuplicateMember[], pairs: DuplicateGroup["pairs"]): DuplicateGroup[] {
   const parent = new Map<string, string>();
   const root = (id: string): string => {
     const next = parent.get(id);
@@ -465,20 +524,25 @@ export async function findDuplicateGroups(
       organization: jobPostings.organization,
       title: jobPostings.title,
       deadlineOn: jobPostings.deadlineOn,
+      deadlineTime: jobPostings.deadlineTime,
+      vacancies: jobPostings.vacancies,
       sourceUrl: jobPostings.sourceUrl,
     })
     .from(jobPostings)
     .where(gte(jobPostings.createdAt, now - RECENT_JOBS_MS))
     .orderBy(desc(jobPostings.createdAt), desc(jobPostings.id));
-  const rows: MatchRow[] = [
+  const candidates = new Map(items.map((item) => [item.id, readCandidate(item.candidate)]));
+  const rows: DuplicateMember[] = [
     ...items.map((item) => {
-      const candidate = readCandidate(item.candidate);
+      const candidate = candidates.get(item.id) as BacklogCandidate;
       return {
         id: item.id,
         kind: "backlog" as const,
         organization: candidate.organization ?? null,
         title: candidate.title ?? null,
         deadlineOn: candidate.deadline_on ?? null,
+        deadlineTime: candidate.deadline_time ?? null,
+        vacancies: candidate.vacancies ?? null,
         sourceUrl: item.sourceUrl,
       };
     }),
@@ -486,10 +550,18 @@ export async function findDuplicateGroups(
   ];
   const found = findDuplicatePairs(rows);
   if (found.length === 0) return [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
   const keyed = await keyPairs(
     db,
-    found,
-    new Map(rows.map((row) => [row.id, row])),
+    found.map((pair) => {
+      const other = byId.get(pair.b) as DuplicateMember;
+      const update =
+        other.kind === "posting"
+          ? changesFrom(candidates.get(pair.a) as BacklogCandidate, other)
+          : [];
+      return { ...pair, update };
+    }),
+    byId,
     new Map(items.map((item) => [item.id, item.contentHash])),
   );
   const kept = await db
@@ -514,5 +586,39 @@ export async function keepBoth(db: Executor, pairs: KeptPair[]): Promise<void> {
       .insert(reminderDismissals)
       .values(pairs.map(({ subject, triggerKey }) => ({ type: KEPT_BOTH, subject, triggerKey })))
       .onConflictDoNothing();
+  });
+}
+
+export type TrackedUpdateResult = { ok: true } | { ok: false; reason: "changed" | "invalid" };
+
+/**
+ * "Update tracked job from this" (decision D7): copies the item's dates and vacancy count to the job
+ * and leaves a tombstone, in one transaction. `shown` names the pair the user was looking at; if
+ * either side has changed since, nothing happens.
+ */
+export async function updateTrackedFromItem(
+  db: Executor,
+  shown: { itemId: string; jobId: string; triggerKey: string },
+  now = Date.now(),
+): Promise<TrackedUpdateResult> {
+  return db.transaction(async (tx): Promise<TrackedUpdateResult> => {
+    const pair = (await findDuplicateGroups(tx, now))
+      .flatMap((found) => found.pairs)
+      .find((found) => found.a === shown.itemId && found.b === shown.jobId);
+    if (pair?.triggerKey !== shown.triggerKey || pair.update.length === 0) {
+      return { ok: false, reason: "changed" };
+    }
+    const [item] = await tx.select().from(backlogItems).where(eq(backlogItems.id, shown.itemId));
+    const [job] = await tx.select().from(jobPostings).where(eq(jobPostings.id, shown.jobId));
+    if (!item || !job) return { ok: false, reason: "changed" };
+    const merged = jobInputSchema.safeParse({
+      ...currentData(job),
+      ...datesFrom(readCandidate(item.candidate), job),
+    });
+    if (!merged.success) return { ok: false, reason: "invalid" };
+    const updated = await updateJob(tx, job.id, merged.data, now);
+    if (!updated.ok) return { ok: false, reason: "invalid" };
+    await rejectBacklogItems(tx, [item.id], now);
+    return { ok: true };
   });
 }

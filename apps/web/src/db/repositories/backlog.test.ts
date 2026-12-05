@@ -23,6 +23,7 @@ import {
   keepBoth,
   listBacklog,
   rejectBacklogItems,
+  updateTrackedFromItem,
 } from "./backlog";
 import { createJob, updateJob } from "./jobs";
 
@@ -692,5 +693,135 @@ describe("likely duplicates", () => {
     await ingest({ description_text: "changed meanwhile" }, SITE_B);
     await keepBoth(t.db, shown?.pairs ?? []);
     expect(await groups()).toHaveLength(1);
+  });
+});
+
+describe("updating a tracked job from a duplicate", () => {
+  const NOW = Date.now();
+  const SITE_B = "https://other.example.test/clerk";
+  const trackedJob = async (over: Record<string, unknown> = {}) =>
+    (
+      await createJob(
+        t.db,
+        jobInputSchema.parse({
+          ...candidate,
+          source_url: SITE_B,
+          deadline_time: "17:00",
+          description_text: "My notes",
+          ...over,
+        }),
+        NOW,
+      )
+    ).jobId;
+  const shownPair = async () => {
+    const [group] = await findDuplicateGroups(t.db, NOW);
+    const pair = group?.pairs[0];
+    if (!pair) throw new Error("no pair");
+    return { itemId: pair.a, jobId: pair.b, triggerKey: pair.triggerKey, update: pair.update };
+  };
+  const jobRow = async (id: string) =>
+    (await t.db.select().from(jobPostings).where(eq(jobPostings.id, id)))[0];
+
+  it("says what it would change, and changes only the dates and the posts", async () => {
+    const jobId = await trackedJob({ vacancies: 10 });
+    await ingest({ deadline_on: "2027-03-20", deadline_time: "23:00", vacancies: 12 });
+    const shown = await shownPair();
+    expect(shown.update).toEqual([
+      { field: "deadline_on", from: "2027-03-15", to: "2027-03-20" },
+      { field: "deadline_time", from: "17:00", to: "23:00" },
+      { field: "vacancies", from: 10, to: 12 },
+    ]);
+    expect(await updateTrackedFromItem(t.db, shown, NOW)).toEqual({ ok: true });
+    expect(await jobRow(jobId)).toMatchObject({
+      title: candidate.title,
+      deadlineOn: "2027-03-20",
+      deadlineTime: "23:00",
+      vacancies: 12,
+      descriptionText: "My notes",
+      sourceUrl: SITE_B,
+    });
+    expect(await rows()).toMatchObject([{ status: "rejected", candidate: null }]);
+    const history = await t.db.select().from(jobPostingHistory);
+    expect(history.map((h) => h.field).sort()).toEqual([
+      "deadline_on",
+      "deadline_time",
+      "vacancies",
+    ]);
+  });
+
+  it("drops the old closing time with the old date", async () => {
+    const jobId = await trackedJob();
+    await ingest({ deadline_on: "2027-03-20" });
+    await updateTrackedFromItem(t.db, await shownPair(), NOW);
+    expect(await jobRow(jobId)).toMatchObject({ deadlineOn: "2027-03-20", deadlineTime: null });
+  });
+
+  it("keeps the job's date when the item has none", async () => {
+    const jobId = await trackedJob();
+    await ingest({ deadline_on: undefined, vacancies: 4 });
+    const shown = await shownPair();
+    expect(shown.update).toEqual([{ field: "vacancies", from: null, to: 4 }]);
+    await updateTrackedFromItem(t.db, shown, NOW);
+    expect(await jobRow(jobId)).toMatchObject({
+      deadlineOn: "2027-03-15",
+      deadlineTime: "17:00",
+      vacancies: 4,
+    });
+  });
+
+  it.each([
+    ["an earlier date", "17:00", { deadline_on: "2027-03-10", deadline_time: "23:00" }],
+    ["an earlier time on the same date", "17:00", { deadline_time: "12:00" }],
+    ["a time for a date that closed at the end of its day", undefined, { deadline_time: "17:00" }],
+  ])("never brings the closing forward: %s", async (_case, jobTime, said) => {
+    await trackedJob({ deadline_time: jobTime });
+    await ingest(said);
+    expect((await shownPair()).update).toEqual([]);
+  });
+
+  it("still offers the posts of a notice with an earlier date", async () => {
+    const jobId = await trackedJob({ vacancies: 10 });
+    await ingest({ deadline_on: "2027-03-10", vacancies: 12 });
+    const shown = await shownPair();
+    expect(shown.update).toEqual([{ field: "vacancies", from: 10, to: 12 }]);
+    await updateTrackedFromItem(t.db, shown, NOW);
+    expect(await jobRow(jobId)).toMatchObject({ deadlineOn: "2027-03-15", deadlineTime: "17:00" });
+  });
+
+  it("offers a later time on the same date, and a date for a job without one", async () => {
+    await trackedJob();
+    await ingest({ deadline_time: "23:00" });
+    expect((await shownPair()).update).toEqual([
+      { field: "deadline_time", from: "17:00", to: "23:00" },
+    ]);
+    await t.db.update(jobPostings).set({ deadlineOn: null, deadlineTime: null });
+    expect((await shownPair()).update).toEqual([
+      { field: "deadline_on", from: null, to: "2027-03-15" },
+      { field: "deadline_time", from: null, to: "23:00" },
+    ]);
+  });
+
+  it("offers nothing when the dates and posts already match, or for two pending items", async () => {
+    await trackedJob();
+    await ingest();
+    expect((await shownPair()).update).toEqual([]);
+    await ingest({ deadline_on: "2027-03-20" }, "https://third.example.test/clerk");
+    const [group] = await findDuplicateGroups(t.db, NOW);
+    for (const pair of group?.pairs ?? []) {
+      const pending = group?.members.find((m) => m.id === pair.b)?.kind === "backlog";
+      if (pending) expect(pair.update).toEqual([]);
+    }
+  });
+
+  it("does nothing when the item has changed since it was shown, or is gone", async () => {
+    const jobId = await trackedJob();
+    await ingest({ deadline_on: "2027-03-20" });
+    const shown = await shownPair();
+    await ingest({ deadline_on: "2027-03-25" });
+    expect(await updateTrackedFromItem(t.db, shown, NOW)).toEqual({ ok: false, reason: "changed" });
+    const fresh = await shownPair();
+    await rejectBacklogItems(t.db, [fresh.itemId]);
+    expect(await updateTrackedFromItem(t.db, fresh, NOW)).toEqual({ ok: false, reason: "changed" });
+    expect(await jobRow(jobId)).toMatchObject({ deadlineOn: "2027-03-15" });
   });
 });

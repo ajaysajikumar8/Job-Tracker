@@ -19,7 +19,7 @@ import { hostOf, safeHref } from "../../jobs/intake";
 import { localDate, PAGE_SIZE } from "../../jobs/table";
 import { cn } from "../cn";
 import { Button } from "../ui/button";
-import { Dialog, DialogClose, DialogContent } from "../ui/dialog";
+import { Dialog, DialogClose, DialogContent, useReturnFocus } from "../ui/dialog";
 import { Field, Input } from "../ui/field";
 import { Chip } from "../ui/status-chip";
 import { useToast } from "../ui/toast";
@@ -28,11 +28,13 @@ type Props = {
   rows: BacklogRow[];
   /** The public demo: nothing can be changed. */
   readOnly: boolean;
+  /** Items that look like another item or a tracked job. */
+  flagged: string[];
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function buildColumns(readOnly: boolean): ColumnDef<BacklogRow>[] {
+function buildColumns(readOnly: boolean, flagged: Set<string>): ColumnDef<BacklogRow>[] {
   return [
     {
       id: "select",
@@ -63,7 +65,7 @@ function buildColumns(readOnly: boolean): ColumnDef<BacklogRow>[] {
       header: "Job",
       accessorFn: (row) => (row.title ?? row.organization ?? "").toLowerCase(),
       cell: ({ row }) => {
-        const { title, organization, ready } = row.original;
+        const { id, title, organization, ready } = row.original;
         return (
           <div className="flex flex-col gap-1">
             <span className="font-semibold">{title ?? "No title"}</span>
@@ -71,6 +73,11 @@ function buildColumns(readOnly: boolean): ColumnDef<BacklogRow>[] {
             {!ready && (
               <span className="self-start">
                 <Chip tone="warn">Needs an edit</Chip>
+              </span>
+            )}
+            {flagged.has(id) && (
+              <span className="self-start">
+                <Chip tone="warn">Possible duplicate</Chip>
               </span>
             )}
           </div>
@@ -151,7 +158,7 @@ const REASONS: Record<string, string> = {
  * memory, which fits while the Backlog is cleared regularly; a scraper that fills it faster would need
  * the retention rule and SQL paging (P2-M4).
  */
-export function BacklogTable({ rows, readOnly }: Props) {
+export function BacklogTable({ rows, readOnly, flagged }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [q, setQ] = useState("");
@@ -160,10 +167,13 @@ export function BacklogTable({ rows, readOnly }: Props) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "found", desc: true }]);
   const [busy, setBusy] = useState<"accept" | "reject" | null>(null);
   const [confirmReject, setConfirmReject] = useState(false);
+  const [confirmAccept, setConfirmAccept] = useState(false);
+  const returnFocus = useReturnFocus();
   const [error, setError] = useState<string>();
   const [left, setLeft] = useState<BulkAcceptResult[]>([]);
 
-  const columns = useMemo(() => buildColumns(readOnly), [readOnly]);
+  const duplicates = useMemo(() => new Set(flagged), [flagged]);
+  const columns = useMemo(() => buildColumns(readOnly, duplicates), [readOnly, duplicates]);
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     if (!needle) return rows;
@@ -196,6 +206,7 @@ export function BacklogTable({ rows, readOnly }: Props) {
 
   const titleOf = new Map(rows.map((row) => [row.id, row.title ?? row.sourceUrl]));
   const selectedIds = Object.keys(selection).filter((id) => selection[id] && titleOf.has(id));
+  const selectedDuplicates = selectedIds.filter((id) => duplicates.has(id)).length;
   const idle = busy === null;
 
   async function accept() {
@@ -224,6 +235,7 @@ export function BacklogTable({ rows, readOnly }: Props) {
       router.refresh();
     } finally {
       setBusy(null);
+      setConfirmAccept(false);
     }
   }
 
@@ -253,6 +265,16 @@ export function BacklogTable({ rows, readOnly }: Props) {
 
   return (
     <div className="flex flex-col gap-4">
+      {duplicates.size > 0 && (
+        <p className="rounded-sm border border-warn bg-warn-bg p-4 text-body text-warn">
+          {duplicates.size === 1
+            ? "1 item looks like a duplicate."
+            : `${duplicates.size} items look like duplicates.`}{" "}
+          <Link href="/backlog/duplicates" className="font-semibold underline underline-offset-2">
+            Compare them
+          </Link>
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Search" className="w-64">
           <Input
@@ -272,7 +294,11 @@ export function BacklogTable({ rows, readOnly }: Props) {
               variant="accent"
               loading={busy === "accept"}
               disabled={selectedIds.length === 0 || !idle}
-              onClick={accept}
+              onClick={(event) => {
+                if (selectedDuplicates === 0) return accept();
+                returnFocus.remember(event.currentTarget);
+                setConfirmAccept(true);
+              }}
             >
               Accept{selectedIds.length > 0 && ` ${selectedIds.length}`}
             </Button>
@@ -417,6 +443,24 @@ export function BacklogTable({ rows, readOnly }: Props) {
           </Button>
         </nav>
       )}
+
+      <Dialog open={confirmAccept} onOpenChange={setConfirmAccept}>
+        <DialogContent
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+          title={`Accept ${plural(selectedIds.length, "item", "items")}?`}
+          description={`${selectedDuplicates} of ${selectedIds.length} selected ${selectedDuplicates === 1 ? "looks" : "look"} like another item or a job you already track. Accepting may add the same opening twice.`}
+          footer={
+            <>
+              <Button asChild>
+                <Link href="/backlog/duplicates">Compare them first</Link>
+              </Button>
+              <Button variant="accent" loading={busy === "accept"} onClick={accept}>
+                Accept anyway
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
 
       <Dialog open={confirmReject} onOpenChange={(open) => idle && setConfirmReject(open)}>
         <DialogContent
