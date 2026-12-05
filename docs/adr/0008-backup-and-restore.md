@@ -155,3 +155,11 @@ Export and restore are disabled in the read-only demo (ADR 0002).
 - One committed backup per schema version lives in `apps/web/src/backup/fixtures/`, made by `scripts/make-backup-fixtures.ts` with an invented key and invented data. `fixtures.test.ts` fails until each version has one and restores each into a fresh install. Adding a migration means regenerating the fixtures and committing the new file.
 - `last_restore` is an install-specific setting (like `recovery_key_confirmed`: never exported, written into the staged database by the restore). The dashboard shows it as a dismissible notice for 14 days. The dashboard also reminds when there has never been a backup or the newest is over 30 days old.
 - While a restore runs, the page polls `GET /api/restore/status` and treats an unreachable server as the restart in progress, reloading itself when the server answers.
+
+## Amendment (2026-12-06): what a restore takes in, and when it copies first
+
+From the security review of restore.
+
+- **Restore applies the export's row filter on the way in.** A setting or lookup row that an export would leave out (a secret, an install-specific setting, a seeded lookup) is skipped, even when the file holds it. Before, a file made by someone holding its key could plant an API key or a clipper pairing code. Left-out columns (the vectors) are not filtered.
+- **The pre-restore copy is made whenever any exported table has a row after that filter.** Before, only a profile, a job or a file counted, so an install holding only Backlog items or settings was replaced with no copy.
+
