@@ -41,3 +41,12 @@ Nothing here needs Python. Its advantage is reading PDF tables, which is Phase 3
 - Only an article whose title calls to apply ("Apply Online", "Apply Offline", "Apply for", "Walkin") is opened, before the keywords are applied: results, admit cards and answer keys are passed over. In the sample, 304 of 412 titles did. If the site words its titles differently, a run finds nothing, which the breakage warning has to catch.
 - The posting's identifier is the site's own article number, not the notification's, so no reference is stored. Its time of day was always the end of the day, so only the date is kept.
 - The stored title drops "Recruitment 20xx" and a leading employer name or short form that the page itself gives. On the sample this brought one of three scraped jobs into line with the same post typed plainly, and added no false duplicate among 72 openings from the feed; a title that abbreviates the employer another way is still missed.
+
+## Amendment (2026-12-05): how a run behaves
+
+- **Once a day** means a new calendar day and at least 20 hours since the last finished run, checked by the run itself, whoever asks for it. After repeated failures it waits one more day each time, up to three, and always at least as long as a `Retry-After` asked.
+- **The fetcher does all retrying.** A failed run ends its task. A run that the app's closing interrupts records nothing and is queued again; it starts over, and articles already taken are not reopened. After a crash the runner's stale-task recovery does the same, at most five times.
+- **Time limit:** no request starts unless it could still end within 10 minutes. A run that reaches this or the 50 requests ends normally and the rest waits for the next one.
+- **Private addresses:** every request goes to one fixed https host, redirects included. A name pointed at a private address would fail the certificate check, so addresses are not inspected.
+- **Closed openings** are skipped on every run, not only the first. A page opened and not taken (closed, or without a `JobPosting`) is not remembered, so it can be opened again while the sitemap still lists it.
+- robots.txt is read at the start of each run and not kept longer.
