@@ -35,3 +35,9 @@ Nothing here needs Python. Its advantage is reading PDF tables, which is Phase 3
 - The sitemap reached back about two days. Posts are lost if the app is off longer.
 - The sitemap has no modification date, so a later change, such as an extended last date, is not noticed. The user checks the official notice.
 - Python returns, if at all, with Phase 3's PDF work and its own ADR.
+
+## Amendment (2026-12-05): what the readers settled
+
+- Only an article whose title calls to apply ("Apply Online", "Apply Offline", "Apply for", "Walkin") is opened, before the keywords are applied: results, admit cards and answer keys are passed over. In the sample, 304 of 412 titles did. If the site words its titles differently, a run finds nothing, which the breakage warning has to catch.
+- The posting's identifier is the site's own article number, not the notification's, so no reference is stored. Its time of day was always the end of the day, so only the date is kept.
+- The stored title drops "Recruitment 20xx" and a leading employer name or short form that the page itself gives. On the sample this brought one of three scraped jobs into line with the same post typed plainly, and added no false duplicate among 72 openings from the feed; a title that abbreviates the employer another way is still missed.
