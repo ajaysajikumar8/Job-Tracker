@@ -45,7 +45,8 @@ describe("makeDemoDb", () => {
     const client = createClient({ url: `file:${path}` });
     try {
       const settings = await client.execute("SELECT key FROM settings");
-      expect(settings.rows.map((r) => String(r[0]))).not.toContain("key_confirmed");
+      // None at all: no confirmed key, saved credential or preference of a real install.
+      expect(settings.rows.map((r) => String(r[0]))).toEqual([]);
       const files = await client.execute("SELECT count(*) FROM files");
       expect(Number(files.rows[0]?.[0])).toBe(0);
     } finally {

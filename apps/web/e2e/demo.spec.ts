@@ -48,15 +48,18 @@ test.describe("the demo", () => {
   });
 
   test("shows the invented tracker", async ({ page }) => {
+    // While a screen streams in, a second copy of its content can sit hidden outside <main> for
+    // a moment, so text on those screens is looked for inside it.
+    const main = page.getByRole("main");
     await page.goto("/");
-    await expect(page.getByText("14 government · 22 private")).toBeVisible();
+    await expect(main.getByText("14 government · 22 private")).toBeVisible();
 
     await page.goto("/private");
-    await expect(page.getByText("22 jobs")).toBeVisible();
-    await expect(page.locator("tbody tr")).toHaveCount(22);
+    await expect(main.getByText("22 jobs")).toBeVisible();
+    await expect(main.locator("tbody tr")).toHaveCount(22);
 
     await page.goto("/government");
-    await expect(page.getByText("14 jobs")).toBeVisible();
+    await expect(main.getByText("14 jobs")).toBeVisible();
 
     await page.goto("/profile");
     await expect(page.getByText("Karnataka")).toBeVisible();
@@ -80,13 +83,14 @@ test.describe("the demo", () => {
   });
 
   test("the Backlog holds invented items and shows the duplicate check", async ({ page }) => {
+    const main = page.getByRole("main");
     await page.goto("/backlog");
-    await expect(page.getByText("6 items waiting")).toBeVisible();
+    await expect(main.getByText("6 items waiting")).toBeVisible();
     await expect(page.getByRole("button", { name: /^(Accept|Reject)/ })).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: /^Select/ }).first()).toBeDisabled();
 
     await page.getByRole("link", { name: "Compare them" }).click();
-    await expect(page.getByText("1 group to decide")).toBeVisible();
+    await expect(main.getByText("1 group to decide")).toBeVisible();
     for (const name of [/^Reject/, /^Keep both/, /^Update job/]) {
       await expect(page.getByRole("button", { name })).toBeDisabled();
     }
