@@ -33,16 +33,18 @@ test("a clip reaches the tracker through the Backlog, once", async ({ page, requ
   };
   expect(await send()).toMatchObject({ status: "created" });
 
+  // Looked for inside <main>: while a screen streams in, a hidden copy can sit outside it.
+  const main = page.getByRole("main");
   await page.goto("/backlog");
   await page.getByRole("checkbox", { name: "Select Backend Developer" }).check();
   await page.getByRole("button", { name: "Accept 1" }).click();
-  await expect(page.getByText("The Backlog is empty")).toBeVisible();
+  await expect(main.getByText("The Backlog is empty")).toBeVisible();
 
   await page.goto("/private");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody")).toContainText("Copperleaf Software");
+  await expect(main.locator("tbody tr")).toHaveCount(1);
+  await expect(main.locator("tbody")).toContainText("Copperleaf Software");
 
   expect(await send()).toMatchObject({ status: "unchanged", target: "posting" });
   await page.goto("/backlog");
-  await expect(page.getByText("The Backlog is empty")).toBeVisible();
+  await expect(main.getByText("The Backlog is empty")).toBeVisible();
 });
