@@ -26,16 +26,3 @@ export function NavLink({ href, children }: { href: string; children: ReactNode 
     </Link>
   );
 }
-
-/** A nav entry for a screen that does not exist yet. */
-export function NavSoon({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <span className={cn(navItemClass, "cursor-default text-ink-3")}>
-      {icon}
-      {children}
-      <span className="ml-auto rounded-sm border border-dashed border-ink-3 px-1.5 py-px font-mono text-label tracking-[0.06em] uppercase">
-        Soon
-      </span>
-    </span>
-  );
-}

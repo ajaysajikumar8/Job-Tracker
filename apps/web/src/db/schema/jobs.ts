@@ -22,6 +22,7 @@ import {
   uuidPk,
   WORK_MODELS,
 } from "./columns";
+import { syllabusNodes } from "./syllabus";
 
 /** Dates are `YYYY-MM-DD` text, instants are epoch milliseconds in UTC (ADR 0004 amendment, 2026-11-16). */
 export const jobPostings = sqliteTable(
@@ -42,6 +43,8 @@ export const jobPostings = sqliteTable(
     title: text("title").notNull(),
     workModel: text("work_model", { enum: WORK_MODELS }),
     vacancies: integer("vacancies"),
+    /** Seats per category, keyed by `ref_categories` key, entered by hand. Null when not known. */
+    vacancyBreakdown: text("vacancy_breakdown", { mode: "json" }),
     deadlineOn: text("deadline_on"),
     /** `HH:mm` local; empty means end of day. */
     deadlineTime: text("deadline_time"),
@@ -57,6 +60,10 @@ export const jobPostings = sqliteTable(
     /** Hash of what an ingested source said, to spot a changed notification. Null for manual jobs. */
     contentHash: text("content_hash"),
     preparednessScore: real("preparedness_score"),
+    /** The syllabus (a root node) this job is prepared against; copied by Re-apply (ADR 0016). */
+    syllabusRootId: text("syllabus_root_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
     embedding: f32Vector768("embedding"),
     embeddingModel: text("embedding_model"),
     createdAt: createdAt(),

@@ -115,6 +115,12 @@ describe("jobInputSchema", () => {
       { sector_type: "OTHER" },
       { description_text: "x".repeat(50_001) },
       { source_url: `https://example.org/${"a".repeat(2000)}` },
+      { vacancy_breakdown: { "cat:obc": -1 } },
+      { vacancy_breakdown: { "cat:obc": 1.5 } },
+      { vacancy_breakdown: { "cat:obc": 10_000_001 } },
+      { vacancy_breakdown: { obc: 4 } },
+      { vacancy_breakdown: { "cat:OBC": 4 } },
+      { vacancy_breakdown: { "cat:obc": "4" } },
     ]) {
       expect(jobInputSchema.safeParse({ ...base, ...bad }).success).toBe(false);
     }
@@ -365,6 +371,118 @@ describe("listJobs", () => {
       eligibilityStatus: "not_evaluated",
     });
     expect((await listJobs(t.db, "PRIVATE")).map((r) => r.title)).toEqual(["Other sector"]);
+  });
+
+  it("shows the override in place of the engine's verdict", async () => {
+    await setProfile("1994-06-15");
+    const { applicationId } = await createJob(
+      t.db,
+      parse({ eligibility_criteria: ageCriteria(30) }),
+    );
+    const verdict = async () => (await listJobs(t.db, "GOVERNMENT"))[0]?.eligibilityStatus;
+
+    await setEligibilityOverride(t.db, applicationId, { override: "eligible", note: "Notice" });
+    expect(await verdict()).toBe("eligible");
+
+    await setEligibilityOverride(t.db, applicationId, { override: null });
+    expect(await verdict()).toBe("ineligible");
+  });
+});
+
+describe("vacancy breakdown", () => {
+  const breakdown = { "cat:gen": 3, "cat:obc": 2, "special:pwbd": 1 };
+  const stored = async (jobId: string) =>
+    (await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId)))[0]?.vacancyBreakdown;
+  const history = (jobId: string) =>
+    t.db.select().from(jobPostingHistory).where(eq(jobPostingHistory.jobId, jobId));
+
+  it("is stored with the job and read back as it was entered", async () => {
+    const { jobId } = await createJob(t.db, parse({ vacancy_breakdown: breakdown }));
+    expect(await stored(jobId)).toEqual(breakdown);
+  });
+
+  it("comes back from the job view and the list", async () => {
+    const { jobId } = await createJob(t.db, parse({ vacancy_breakdown: breakdown }));
+    expect((await getJob(t.db, jobId))?.vacancyBreakdown).toEqual(breakdown);
+    expect((await listJobs(t.db, "GOVERNMENT"))[0]?.vacancyBreakdown).toEqual(breakdown);
+  });
+
+  it("reads an unreadable stored value as none, and an edit leaves it in place", async () => {
+    const { jobId } = await createJob(t.db, parse());
+    const broken = { obc: "many" };
+    await t.db
+      .update(jobPostings)
+      .set({ vacancyBreakdown: broken })
+      .where(eq(jobPostings.id, jobId));
+    expect((await getJob(t.db, jobId))?.vacancyBreakdown).toBeNull();
+    await updateJob(t.db, jobId, parse({ title: "Another title" }));
+    expect(await stored(jobId)).toEqual(broken);
+  });
+
+  it("is null when none is given, and when an empty one is saved", async () => {
+    const { jobId } = await createJob(t.db, parse());
+    expect(await stored(jobId)).toBeNull();
+    const other = await createJob(t.db, parse({ vacancy_breakdown: {} }));
+    expect(await stored(other.jobId)).toBeNull();
+  });
+
+  it("is dropped on a private job", async () => {
+    const { jobId } = await createJob(
+      t.db,
+      parse({ sector_type: "PRIVATE", vacancy_breakdown: breakdown }),
+    );
+    expect(await stored(jobId)).toBeNull();
+  });
+
+  it("is kept when an edit leaves it out, as a source update does", async () => {
+    const { jobId } = await createJob(t.db, parse({ vacancy_breakdown: breakdown }), 1000);
+    const result = await updateJob(t.db, jobId, parse({ vacancies: 9 }), 2000);
+    expect(result).toEqual({ ok: true, changed: ["vacancies"] });
+    expect(await stored(jobId)).toEqual(breakdown);
+  });
+
+  it("is changed or cleared by an edit that sends it, with one history row", async () => {
+    const { jobId } = await createJob(t.db, parse({ vacancy_breakdown: breakdown }), 1000);
+    const changed = { ...breakdown, "cat:obc": 4 };
+    expect(await updateJob(t.db, jobId, parse({ vacancy_breakdown: changed }), 2000)).toEqual({
+      ok: true,
+      changed: ["vacancy_breakdown"],
+    });
+    expect(await stored(jobId)).toEqual(changed);
+
+    expect(await updateJob(t.db, jobId, parse({ vacancy_breakdown: {} }), 3000)).toEqual({
+      ok: true,
+      changed: ["vacancy_breakdown"],
+    });
+    expect(await stored(jobId)).toBeNull();
+    expect((await history(jobId)).map((row) => row.field)).toEqual([
+      "vacancy_breakdown",
+      "vacancy_breakdown",
+    ]);
+  });
+
+  it("does not count the same breakdown, in another key order, as a change", async () => {
+    const { jobId } = await createJob(t.db, parse({ vacancy_breakdown: breakdown }), 1000);
+    const reordered = { "special:pwbd": 1, "cat:obc": 2, "cat:gen": 3 };
+    expect(await updateJob(t.db, jobId, parse({ vacancy_breakdown: reordered }), 2000)).toEqual({
+      ok: true,
+      changed: [],
+    });
+  });
+
+  it("starts fresh on a re-apply, like the vacancy total", async () => {
+    const { jobId, applicationId } = await createJob(
+      t.db,
+      parse({ vacancies: 6, vacancy_breakdown: breakdown }),
+    );
+    await changeStage(
+      t.db,
+      applicationId,
+      stageChangeInputSchema.parse({ to: "REJECTED", rejection_reason: "rejected" }),
+    );
+    const result = await repostJob(t.db, jobId);
+    if (!result.ok) throw new Error("repost failed");
+    expect(await stored(result.jobId)).toBeNull();
   });
 });
 

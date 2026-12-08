@@ -48,9 +48,19 @@ export type AiConfig = {
   allowCloudPii: boolean;
 };
 
+/**
+ * Each stored field is checked on its own: a bad or unknown one is ignored and its default applies,
+ * so one damaged value never resets the rest (or is saved back over them).
+ */
 async function readOverrides(db: Executor): Promise<AiOverrides> {
-  const parsed = aiOverridesSchema.safeParse(await getSetting(db, AI_OVERRIDES));
-  return parsed.success ? parsed.data : {};
+  const stored = await getSetting(db, AI_OVERRIDES);
+  if (typeof stored !== "object" || stored === null) return {};
+  return Object.fromEntries(
+    Object.entries(aiOverridesSchema.shape).flatMap(([field, schema]) => {
+      const parsed = schema.safeParse((stored as Record<string, unknown>)[field]);
+      return parsed.success && parsed.data !== undefined ? [[field, parsed.data]] : [];
+    }),
+  );
 }
 
 async function readKeyOverride(db: Executor): Promise<string | undefined> {

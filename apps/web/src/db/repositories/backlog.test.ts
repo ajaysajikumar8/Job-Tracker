@@ -229,6 +229,19 @@ describe("a notification already in the tracker (corrigendum)", () => {
     expect(await t.db.select().from(jobPostingHistory)).toHaveLength(0);
   });
 
+  it("a hand-entered breakdown of seats survives a corrigendum that changes the vacancy count", async () => {
+    const { jobId } = await accepted();
+    const breakdown = { "cat:gen": 3, "cat:obc": 2 };
+    await t.db
+      .update(jobPostings)
+      .set({ vacancyBreakdown: breakdown })
+      .where(eq(jobPostings.id, jobId));
+    const result = await ingest({ vacancies: 40, deadline_on: "2027-04-30" });
+    expect(result).toMatchObject({ status: "updated", target: "posting" });
+    const [job] = await t.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(job).toMatchObject({ vacancies: 40, vacancyBreakdown: breakdown });
+  });
+
   it("a corrected title survives a deadline-only corrigendum", async () => {
     const { jobId } = await accepted();
     await t.db

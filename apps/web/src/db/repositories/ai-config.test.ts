@@ -16,7 +16,7 @@ import {
   saveByokApiKey,
   setAllowCloudPii,
 } from "./ai-config";
-import { setSetting } from "./settings";
+import { getSetting, setSetting } from "./settings";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -63,6 +63,28 @@ describe("getAiConfig", () => {
     expect((await getAiConfig(t.db)).mode).toBe("none");
     await setSetting(t.db, AI_BYOK_API_KEY, 42);
     expect((await getAiConfig(t.db)).byokApiKey).toBeUndefined();
+  });
+
+  it("keeps the usable fields when another is bad or unknown, and a later save does not wipe them", async () => {
+    await setSetting(t.db, AI_OVERRIDES, {
+      mode: "ollama",
+      extraction_model: "tiny",
+      embedding_model: "",
+      text_provider: "telepathy",
+      from_a_newer_version: true,
+    });
+    expect(await getAiConfig(t.db)).toMatchObject({
+      mode: "ollama",
+      extractionModel: "tiny",
+      embeddingModel: "nomic-embed-text",
+      textProvider: "byok",
+    });
+    await saveAiOverrides(t.db, { byok_model: "m" });
+    expect(await getSetting(t.db, AI_OVERRIDES)).toEqual({
+      mode: "ollama",
+      extraction_model: "tiny",
+      byok_model: "m",
+    });
   });
 
   it("takes consent from Settings, and not a value that names no server", async () => {

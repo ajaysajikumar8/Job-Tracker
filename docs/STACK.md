@@ -1,7 +1,7 @@
 # Tech Stack Reference
 
 > Current tools only, each with a one-line reason. The reasoning behind each decision is in the linked ADR.
-> Last updated: 2026-12-05
+> Last updated: 2026-12-08
 
 ---
 
@@ -99,7 +99,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | Tool | Why |
 |:---|:---|
 | **Vitest** | Unit tests, especially for the eligibility engine. |
-| **Playwright (TS)** | Seven smoke tests against a production build of the demo (`pnpm build && pnpm e2e`); drives the installed Google Chrome, so no browser download. |
+| **Playwright (TS)** | Fifteen browser tests (`pnpm build && pnpm e2e`): eleven against a production build of the demo, four against a throwaway install (clip → Backlog → Accept; build and edit a syllabus; tick, revise and undo; seats by category); drives the installed Google Chrome, so no browser download. |
 | **Biome** | Lint and format in one fast tool (replaces ESLint + Prettier). |
 | **GitHub Actions** | Install, typecheck, lint, test, build and the Playwright smoke tests on every pull request. |
 | **Docker (single image, optional)** | Self-host convenience: web app + worker, with `data/` mounted as a volume. Not built yet; the app runs as plain processes. |
@@ -116,7 +116,7 @@ apps/extension/      Browser clipper (MV3, Vite)      Phase 2
 packages/shared/     Clip contract and design tokens   Phase 2 (schema, limits, extension identity)
 docs/                PRD support, ADRs, STACK, DESIGN
 data/                Local DB, backups, restore staging (git-ignored)
-.env.local           Recovery key and optional data folder and port, repo root (git-ignored)
+.env.local           Recovery key and optional data folder, port and BACKUP_DIR, repo root (git-ignored)
 ```
 
 Rules: `apps → packages` only; a package exists only once it has two consumers; internal packages export TS source (no build step).
@@ -155,7 +155,10 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | [0008](adr/0008-backup-and-restore.md) | Encrypted, versioned ZIP backup keyed by the recovery key; stage the restore, swap the database in bootstrap |
 | [0009](adr/0009-recovery-key-storage.md) | Recovery key lives in the `RECOVERY_KEY` env var (root `.env.local`); app never writes env files; `pnpm keygen`; rotation via backup + restore |
 | [0010](adr/0010-eligibility-rule-model.md) | Age limits typed per job (highest matching row wins); seeded lookup lists keyed by stable text keys; pure eligibility engine with its own plain-date helpers |
-| [0011](adr/0011-phone-access-and-crash-recovery.md) | Scheduled encrypted backups to a synced folder; phone reaches the laptop over Tailscale (passcode mandatory, never public); VPS deferred |
+| [0011](adr/0011-phone-access-and-crash-recovery.md) | Scheduled encrypted backups to a synced folder (stage 1, built); phone reaches the laptop over Tailscale (passcode mandatory, never public); VPS deferred |
 | [0012](adr/0012-python-child-process.md) | Python as a child process of the worker (superseded by 0014) |
 | [0013](adr/0013-scraper-politeness.md) | Scraping rules: feeds preferred, low request limits, robots.txt, an honest user agent, per-site review |
 | [0014](adr/0014-scrapers-in-typescript.md) | Scrapers are TypeScript in the worker; one source, filtered by the user's keywords |
+| [0015](adr/0015-passcode.md) | Proposed, on hold: passcode set only through `PASSCODE_HASH`, built before any use off localhost, separate from the clip token |
+| [0016](adr/0016-syllabus-data-model.md) | Syllabus: one `syllabus_nodes` table with progress on the leaves, derived parent figures, `revision_log` for undoing a cascade, a job links by `syllabus_root_id` |
+| [0017](adr/0017-revision-schedule.md) | Revision counter with a fixed 1/3/7/21-day ladder on done leaves; reminders per subject derived at read time; undo of the latest revision |

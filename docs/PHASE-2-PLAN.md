@@ -10,6 +10,17 @@
 - [x] Phase 1 M1–M9 and M11 are done except the leftovers listed in `MEMORY.md` (Docker image, hosting, passcode, demo review). Nothing in Phase 2 needs those.
 - [x] Next free ADR number is 0012 (ADR 0011 is the phone access and crash recovery ADR).
 
+## Closing note (2026-12-07): Phase 2 cut short
+
+The build is complete and the user chose to start Phase 3 with these left over, to be fixed together later:
+
+- P2-M6 acceptance: the clipper has not been clicked on a real job page; real-page fixtures and the Firefox trial are owed.
+- P2-M2: the duplicate matcher (2a) has not been checked on real clips.
+- P2-M9: Docker (not installed). Firefox signing and store submission stay undecided.
+- Passcode: ADR 0015 is drafted (Proposed) and on hold.
+- The user's own steps: `BACKUP_DIR` in `.env.local` and a copy of that folder off the laptop; the demo-name review.
+- A sideways scroll of the Private page at 420px was reported once and could not be reproduced on the demo data.
+
 ## Phase 1 leftovers that touch Phase 2
 
 - [x] **Commit, back up, then apply migration `0004`.** Done 2026-12-02, but not in that order: `0004` was applied to the real `data/app.db` at 12:26 (pre-migrate copy `data/backups/pre-migrate-20261202T065638368Z.db`), and the commits and the full backup followed at about 21:08.
@@ -164,7 +175,7 @@ Already built in Phase 1: `applications.post_mortem_notes`, `rejection_reason`, 
 
 - [ ] **Docker (only if the Phase 1 image exists; it does not today):** one image; the Python and `uv` it was to hold lapsed with ADR 0014. No Compose is needed.
 - ~~**CI: Ruff and pytest.**~~ Lapsed with ADR 0014.
-- [ ] **Extension distribution:** include the three font licence texts (OFL) in any zip or signed build; unpacked-load instructions for Chrome; Firefox signing (see P2-M6); store submission is a separate decision.
+- [x] **Extension distribution:** **Done 2026-12-07.** The build copies the three OFL font licence texts into `dist/licenses/` (`vite.config.ts`), so any zip of `dist/` carries them; the Chrome unpacked-load steps are in the README (slice 6d). Firefox signing is not decided and not needed while Firefox stays a trial (P2-M6); store submission is a separate decision. No zip script exists; making one is only worth it if the extension is ever handed to someone else.
 - [x] **Tests:** a vitest integration test from an adapter fixture into `ingestToBacklog` (covered by `src/scraper/run.test.ts`); a Playwright test on a **temporary install** (temp `DATA_DIR`, test `RECOVERY_KEY`, test token) goes POST `/api/clips` → Backlog → Accept (the existing Playwright suite runs only on the read-only demo). Add `/backlog` to the demo e2e screens now. **Built 2026-12-06:** `/backlog` is in the demo screens, and `e2e/clip.spec.ts` runs on a throwaway install (port 4841, cleared at each start): first run, pairing in Settings, a clip, Accept, and the same clip again as `unchanged`. It posts as the extension would; the extension itself is not driven.
 - [x] **Security review** of the clip endpoint, the scraper's reading of outside pages and the extension permissions. **Done 2026-12-06:** framing forbidden, and four ways a hostile page or site could stall the app or end a run closed. Large request bodies held in memory stay a known limit (ADR 0003). Restore from backup files and the AI provider calls were not covered.
 - [x] **Security review, restore and AI calls** (the two areas the first one did not cover). Reviewed 2026-12-06.
@@ -173,7 +184,7 @@ Already built in Phase 1: `applications.post_mortem_notes`, `rejection_reason`, 
   - [x] Limits on reading an AI reply and a backup ZIP (ADR 0008 amendment, 2026-12-06). Known limits: the SDK reads a provider's whole reply into memory; a crafted payload can still be slow to decompress (needs its key).
   - [x] Consent: needed for anything off this computer, Ollama included, and tied to the server; moving the provider drops consent and the saved key (ADR 0005 amendment, 2026-12-06).
 - [x] **Demo:** sample Backlog rows and one duplicate group in `make-demo-db`/`demo-data.ts` (the demo's `/backlog` is empty today); clip endpoint and scraper controls stay disabled. **Built 2026-12-06:** six invented items, one of them a later notice for a tracked job; `/backlog/duplicates` is shown read-only (actions disabled, no Review link). A demo database built once loses the group when that job passes 120 days, and its last dates pass, so a hosted demo has to be rebuilt now and then.
-- [ ] **Update `MEMORY.md`, `docs/STACK.md`, the ADR index and backup fixtures.**
+- [x] **Update `MEMORY.md`, `docs/STACK.md`, the ADR index and backup fixtures.** Done 2026-12-07: STACK.md (browser test count, `BACKUP_DIR`, ADR 0011 stage 1 in the index); `schema-6.zip` already matches migration `0005`; test counts in `MEMORY.md` re-checked. ADR 0007's title still says Plasmo (the 2026-12-03 amendment covers it; titles are not rewritten).
 
 ---
 
@@ -204,7 +215,7 @@ Phase 2 work must keep these true so phone access over Tailscale needs no rework
 | A scrape blocks AI tasks (the runner takes one task at a time) and the 15-minute stale timeout re-queues long tasks | Per-source limit of 10 minutes or less |
 | Volatile page text makes every run an "update" and re-queues AI work | Stable fields only; test with a volatile-text fixture |
 | A source corrigendum overwrites the user's own corrections | D2: only dates and vacancies are applied; test "a corrected title survives a deadline-only corrigendum" |
-| A source moves a government deadline, but the eligibility cutoff date (`as_on`) is not moved (ADR 0010 asks the form to confirm it) | Decided: a dashboard reminder "deadline changed by the source, check the cutoff date"; never move `as_on` silently |
+| A source moves a government deadline, but the eligibility cutoff date (`as_on`) is not moved (ADR 0010 asks the form to confirm it) | Decided: a dashboard reminder "check the cutoff date"; never move `as_on` silently. **Built 2026-12-07** (ADR 0010 amendment): state-based, and the form's "Keep" now saves a custom cutoff |
 | Any web page can hit `localhost` | Pairing token, origin allow-list, create-only endpoint, no reads; the passcode does not exist yet |
 | Backlog grows without bound | Retention rules in P2-M4 |
 | Duplicate matcher flags real reposts or misses aliases | Date rule, level-word rule, accuracy numbers recorded, thresholds re-checked on real clips; aliases ("TCS") are a known miss |

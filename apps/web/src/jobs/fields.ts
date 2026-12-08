@@ -6,6 +6,7 @@ export type TrackedField =
   | "title"
   | "work_model"
   | "vacancies"
+  | "vacancy_breakdown"
   | "deadline_on"
   | "deadline_time"
   | "source_url"
@@ -19,6 +20,7 @@ export const TRACKED_FIELDS: Record<TrackedField, { label: string; long?: true }
   title: { label: "Job title" },
   work_model: { label: "Work model" },
   vacancies: { label: "Vacancies" },
+  vacancy_breakdown: { label: "Vacancies by category", long: true },
   deadline_on: { label: "Last date to apply" },
   deadline_time: { label: "Deadline time" },
   source_url: { label: "Link to the notification" },

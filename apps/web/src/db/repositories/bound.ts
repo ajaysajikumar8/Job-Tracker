@@ -61,6 +61,7 @@ import {
   saveProfileAndRequestRecompute,
 } from "./profile";
 import { getResumeInfo, removeResume, saveResume } from "./resume";
+import { getUndoableRevision, reviseTopics, setTopicDone, undoLatestRevision } from "./revision";
 import { getScrapeTask, requestScrape } from "./scraper";
 import {
   confirmRecoveryKey,
@@ -73,7 +74,6 @@ import {
   revokeClipToken,
   setScraperSettings,
 } from "./settings";
-
 /**
  * Repository functions bound to the app's database, for pages and Server Actions. They may not
  * import `db/client` (Biome), so this is the one place that does. It exposes functions, never `db`.
@@ -86,6 +86,14 @@ import {
   requestResumeParse,
   requestSkillExtraction,
 } from "./skills";
+import {
+  addSyllabusNode,
+  deleteSyllabusNode,
+  listSyllabusNodes,
+  moveSyllabusNode,
+  shiftSyllabusNode,
+  updateSyllabusNode,
+} from "./syllabus";
 
 export const loadProfile = async () => getProfile((await getDb()).db);
 export const storeProfile = async (data: Parameters<typeof saveProfileAndRequestRecompute>[1]) =>
@@ -223,3 +231,23 @@ export const storeScraper = async (settings: ScraperSettings) => {
   await setScraperSettings(db, settings);
   return requestScrape(db);
 };
+
+export const loadSyllabus = async () => listSyllabusNodes((await getDb()).db);
+export const storeSyllabusNode = async (
+  parentId: string | null,
+  data: Parameters<typeof addSyllabusNode>[2],
+) => addSyllabusNode((await getDb()).db, parentId, data);
+export const storeSyllabusEdit = async (
+  id: string,
+  data: Parameters<typeof updateSyllabusNode>[2],
+) => updateSyllabusNode((await getDb()).db, id, data);
+export const storeSyllabusShift = async (id: string, direction: "up" | "down") =>
+  shiftSyllabusNode((await getDb()).db, id, direction);
+export const storeSyllabusMove = async (id: string, newParentId: string | null) =>
+  moveSyllabusNode((await getDb()).db, id, newParentId);
+export const removeSyllabusNode = async (id: string) => deleteSyllabusNode((await getDb()).db, id);
+export const storeTick = async (id: string, done: boolean) =>
+  setTopicDone((await getDb()).db, id, done);
+export const storeRevision = async (id: string) => reviseTopics((await getDb()).db, id);
+export const storeUndoRevision = async () => undoLatestRevision((await getDb()).db);
+export const loadUndoableRevision = async () => getUndoableRevision((await getDb()).db);

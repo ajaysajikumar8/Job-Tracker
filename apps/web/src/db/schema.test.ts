@@ -15,7 +15,9 @@ import {
   jobPostings,
   profile,
   reminderDismissals,
+  revisionLog,
   stageHistory,
+  syllabusNodes,
   tasks,
 } from "./schema";
 
@@ -197,6 +199,54 @@ describe("backlog intake", () => {
     const first = await insertJob({ sourceUrl: "https://example.test/a" });
     await insertJob({ sourceUrl: "https://example.test/a", contentHash: "h" });
     expect(first.contentHash).toBeNull();
+  });
+});
+
+describe("syllabus", () => {
+  const node = async (title: string, parentId?: string) => {
+    const [row] = await db.insert(syllabusNodes).values({ title, parentId }).returning();
+    if (!row) throw new Error("insert failed");
+    return row;
+  };
+
+  it("starts open, unrevised and without a due date", async () => {
+    expect(await node("Maths")).toMatchObject({
+      parentId: null,
+      position: 0,
+      done: false,
+      revisionCount: 0,
+      dueOn: null,
+      templateKey: null,
+    });
+  });
+
+  it("deletes a node's whole subtree with it, and its revision log", async () => {
+    const root = await node("Maths");
+    const mid = await node("Calculus", root.id);
+    await node("Limits", mid.id);
+    await node("Physics");
+    await db.insert(revisionLog).values({ rootNodeId: root.id, entries: [] });
+    await db.delete(syllabusNodes).where(eq(syllabusNodes.id, root.id));
+    expect((await db.select().from(syllabusNodes)).map((n) => n.title)).toEqual(["Physics"]);
+    expect(await db.select().from(revisionLog)).toEqual([]);
+  });
+
+  it("clears a job's link when its syllabus is deleted, and keeps the job", async () => {
+    const root = await node("Maths");
+    const job = await insertJob({ syllabusRootId: root.id });
+    await db.delete(syllabusNodes).where(eq(syllabusNodes.id, root.id));
+    const [after] = await db.select().from(jobPostings).where(eq(jobPostings.id, job.id));
+    expect(after).toMatchObject({ id: job.id, syllabusRootId: null });
+  });
+
+  it("refuses a node that is its own parent, or a parent that does not exist", async () => {
+    const root = await node("Maths");
+    await expectRejected(
+      db.update(syllabusNodes).set({ parentId: root.id }).where(eq(syllabusNodes.id, root.id)),
+      /CHECK|constraint/i,
+    );
+    await expectRejected(node("Lost", "no-such-node"), /FOREIGN KEY/i);
+    await expectRejected(insertJob({ syllabusRootId: "no-such-node" }), /FOREIGN KEY/i);
   });
 });
 

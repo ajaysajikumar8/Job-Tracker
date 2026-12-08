@@ -11,13 +11,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildDemoTracker } from "../../scripts/demo-tracker";
 import { bootstrapDatabase } from "../db/bootstrap";
 import { type Database, openDatabase } from "../db/client";
 import { getAiConfig, saveAiOverrides, setAllowCloudPii } from "../db/repositories/ai-config";
 import { changeStage } from "../db/repositories/applications";
 import { ingestToBacklog } from "../db/repositories/backlog";
+import { dismissReminder, getDashboard } from "../db/repositories/dashboard";
 import {
   getEmbeddingStatus,
   getPin,
@@ -25,14 +27,20 @@ import {
   setPin,
   storeEmbedding,
 } from "../db/repositories/embeddings";
-import { createJob, repostJob } from "../db/repositories/jobs";
+import { createJob, getJob, repostJob, updateJob } from "../db/repositories/jobs";
 import { saveProfile } from "../db/repositories/profile";
+import {
+  getUndoableRevision,
+  listDueSubjects,
+  undoLatestRevision,
+} from "../db/repositories/revision";
 import {
   confirmRecoveryKey,
   getLastRestore,
   isRecoveryKeyConfirmed,
   setFollowUpThresholds,
 } from "../db/repositories/settings";
+import { addSyllabusNode, moveSyllabusNode } from "../db/repositories/syllabus";
 import {
   files,
   jobPostings,
@@ -41,17 +49,24 @@ import {
   refRegions,
   reminderDismissals,
   settings,
+  syllabusNodes,
   tasks,
 } from "../db/schema";
 import { seedLookups } from "../db/seed/seed";
 import { createTestDb } from "../db/testing";
-import { jobInputSchema, profileInputSchema, stageChangeInputSchema } from "../db/validation";
+import {
+  jobInputSchema,
+  profileInputSchema,
+  stageChangeInputSchema,
+  syllabusNodeInputSchema,
+} from "../db/validation";
 import { createBackup } from "./export";
 import { BACKUP_NAME, backupsDir, listPreRestore } from "./files";
 import { openBackup } from "./read";
+import { isExportableSetting } from "./registry";
 import { pendingPath, restoreDir, stageRestore, UPLOAD_NAME } from "./restore";
 import { readSchemaVersion } from "./schema-version";
-import { rewriteBackup } from "./testing";
+import { dropTablesNewerThan, rewriteBackup } from "./testing";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const SCHEMA_VERSION = readSchemaVersion(migrationsFolder);
@@ -453,8 +468,12 @@ describe("a complete restore", () => {
     await fill(source.db, "source");
     const older = rewriteBackup(await sourceBackup(), BACKUP_KEY, ({ tables, manifest }) => {
       manifest.schema_version = 2;
-      delete tables.backlog_items;
-      for (const row of tables.job_postings ?? []) delete row.contentHash;
+      dropTablesNewerThan(tables, 2);
+      for (const row of tables.job_postings ?? []) {
+        delete row.contentHash;
+        delete row.syllabusRootId;
+        delete row.vacancyBreakdown;
+      }
       for (const row of tables.applications ?? []) {
         delete row.previousEligibilityStatus;
         delete row.eligibilityChangedAt;
@@ -469,6 +488,132 @@ describe("a complete restore", () => {
     const applications = await snapshotOf(target.db);
     expect(applications.tables.applications).toHaveLength(3);
     expect(applications.tables.applications?.[0]).toHaveProperty("previousEligibilityStatus", null);
+  });
+});
+
+/**
+ * Every row of every table, read straight from SQLite so that a table or column the backup registry
+ * forgot shows up. Left out on purpose: the task queue, derived vectors, this install's settings and
+ * the built-in lookup rows, which every install seeds for itself.
+ */
+async function everyRow(db: Database["db"]) {
+  const names = await db.all<{ name: string }>(
+    sql`select name from sqlite_master where type = 'table' and substr(name, 1, 2) <> '__'
+        and name not like 'sqlite%' and name not like 'libsql%' and name <> 'tasks' order by name`,
+  );
+  const all: Record<string, string[]> = {};
+  for (const { name } of names) {
+    const rows = await db.all<Record<string, unknown>>(sql`select * from ${sql.identifier(name)}`);
+    all[name] = rows
+      .filter((row) => name !== "settings" || isExportableSetting(String(row.key)))
+      .filter((row) => !name.startsWith("ref_") || row.is_custom === 1)
+      .map(({ embedding, embedding_model, content, ...row }) =>
+        JSON.stringify({
+          ...row,
+          ...(content ? { content: Buffer.from(content as ArrayBuffer).toString("hex") } : {}),
+        }),
+      )
+      .sort();
+  }
+  return all;
+}
+
+describe("a tracker with Phase 3 data, restored into an empty install", () => {
+  const TODAY = new Date(2026, 11, 8, 12);
+
+  async function fillPhase3(db: Database["db"]) {
+    await buildDemoTracker(db, TODAY);
+    await fill(db, "source"); // a resume file, a custom category, settings and a dismissal
+
+    const add = async (title: string, parentId: string | null = null) => {
+      const result = await addSyllabusNode(db, parentId, syllabusNodeInputSchema.parse({ title }));
+      if (!result.ok) throw new Error(result.reason);
+      return result.id;
+    };
+    // The child's row is older than its parent's, as after any reorganising.
+    const older = await add("Moved topic");
+    const newer = await add("Newer subject");
+    expect(await moveSyllabusNode(db, older, newer)).toEqual({ ok: true });
+
+    const [job] = await db
+      .select()
+      .from(jobPostings)
+      .where(isNotNull(jobPostings.vacancyBreakdown));
+    const jobId = job?.id as string;
+    const [root] = await db
+      .select()
+      .from(syllabusNodes)
+      .where(eq(syllabusNodes.title, "Databases"));
+    await db.update(jobPostings).set({ syllabusRootId: root?.id }).where(eq(jobPostings.id, jobId));
+    const edited = jobInputSchema.parse({
+      sector_type: job?.sectorType,
+      organization: job?.organization,
+      title: `${job?.title} (revised notice)`,
+      vacancies: job?.vacancies ?? undefined,
+      keep_criteria: true,
+    });
+    await updateJob(db, jobId, edited, TODAY.getTime());
+    await db
+      .update(profile)
+      .set({ focusSkills: ["Kafka"] })
+      .where(eq(profile.id, 1));
+
+    await undoLatestRevision(db, TODAY); // so one log row is marked undone
+    const [due] = await listDueSubjects(db, TODAY);
+    await dismissReminder(db, {
+      type: "revision_due",
+      subject: due?.rootId as string,
+      trigger_key: due?.latestDue as string,
+    });
+    return { jobId, rootId: root?.id };
+  }
+
+  const revisionReminders = async (db: Database["db"]) =>
+    (await getDashboard(db, TODAY)).reminders.filter((r) => r.type === "revision_due");
+
+  it("loses nothing, and the syllabus, revisions and seats still work", async () => {
+    const { jobId, rootId } = await fillPhase3(source.db);
+    const expected = await everyRow(source.db);
+
+    const result = await stage(upload(await sourceBackup()));
+    expect(result.preRestore).toBeNull();
+    expect(await restart()).toEqual([]);
+
+    const restored = await everyRow(target.db);
+    expect(Object.keys(restored)).toEqual(Object.keys(expected));
+    for (const table of Object.keys(expected)) {
+      expect(restored[table], table).toEqual(expected[table]);
+    }
+    for (const table of [
+      "syllabus_nodes",
+      "revision_log",
+      "backlog_items",
+      "job_posting_history",
+    ]) {
+      expect(restored[table]?.length, table).toBeGreaterThan(0);
+    }
+
+    const job = await getJob(target.db, jobId);
+    expect(job?.vacancyBreakdown).toEqual((await getJob(source.db, jobId))?.vacancyBreakdown);
+    expect(job?.vacancyBreakdown).not.toBeNull();
+    const [row] = await target.db.select().from(jobPostings).where(eq(jobPostings.id, jobId));
+    expect(row?.syllabusRootId).toBe(rootId);
+
+    expect(await listDueSubjects(target.db, TODAY)).toEqual(
+      await listDueSubjects(source.db, TODAY),
+    );
+    const reminders = await revisionReminders(target.db);
+    expect(reminders).toEqual(await revisionReminders(source.db));
+    expect(reminders).toHaveLength(1); // two subjects are due and one was dismissed
+
+    const undoable = await getUndoableRevision(target.db);
+    expect(undoable).toEqual(await getUndoableRevision(source.db));
+    // The ids inside the log still point at the restored topics.
+    expect(await undoLatestRevision(target.db, TODAY)).toEqual({
+      ok: true,
+      restored: undoable?.topics,
+      skipped: 0,
+    });
   });
 });
 

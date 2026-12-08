@@ -126,6 +126,20 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
           <span className="font-mono tabular-nums">{row.original.vacancies ?? "—"}</span>
         ),
       },
+      {
+        id: "forYou",
+        header: "For you",
+        enableSorting: false,
+        meta: { numeric: true },
+        cell: ({ row }) => (
+          <span className="font-mono tabular-nums">
+            {row.original.forYou?.main ?? "—"}
+            {row.original.forYou?.sub && (
+              <span className="block text-caption text-ink-3">{row.original.forYou.sub}</span>
+            )}
+          </span>
+        ),
+      },
     );
   } else {
     columns.push(

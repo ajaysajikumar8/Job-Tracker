@@ -1,5 +1,6 @@
 import { parseDate } from "../eligibility/dates";
 import { STAGE_LINE } from "./lifecycle";
+import type { ForYou } from "./vacancies";
 
 // State and filtering for the applications table (PHASE-1-PLAN M7). Pure, so the URL handling and
 // the filters are tested without a browser. Rows are filtered here; TanStack Table sorts and pages.
@@ -10,6 +11,8 @@ export type TableRow = {
   title: string;
   deadlineOn: string | null;
   vacancies: number | null;
+  /** The "For you" cell of a government job; null when no seats by category were entered. */
+  forYou?: ForYou | null;
   recruiterName: string | null;
   fitScore: number | null;
   fitStale: boolean;

@@ -9,7 +9,9 @@ import { setEligibilityOverride } from "../src/db/repositories/eligibility";
 import type { Executor } from "../src/db/repositories/executor";
 import { createJob, repostJob } from "../src/db/repositories/jobs";
 import { saveProfile } from "../src/db/repositories/profile";
+import { reviseTopics, setTopicDone } from "../src/db/repositories/revision";
 import { storeJobSkills } from "../src/db/repositories/skills";
+import { addSyllabusNode } from "../src/db/repositories/syllabus";
 import { applications, profile } from "../src/db/schema";
 import {
   followUpInputSchema,
@@ -17,8 +19,17 @@ import {
   profileInputSchema,
   recruiterInputSchema,
   stageChangeInputSchema,
+  syllabusNodeInputSchema,
 } from "../src/db/validation";
-import { DEMO_BACKLOG, DEMO_JOBS, DEMO_PROFILE, DEMO_SOURCE, type DemoJob } from "./demo-data";
+import {
+  DEMO_BACKLOG,
+  DEMO_JOBS,
+  DEMO_PROFILE,
+  DEMO_SOURCE,
+  DEMO_SYLLABUS,
+  type DemoJob,
+  type DemoTopic,
+} from "./demo-data";
 
 const DAY_MS = 86_400_000;
 
@@ -62,7 +73,31 @@ function criteriaFor(job: DemoJob, deadlineOn: string | undefined) {
   };
 }
 
-/** Writes the demo profile, every demo job and the waiting Backlog items. Needs a migrated database with the lookups seeded. */
+async function addTopics(
+  db: Executor,
+  parentId: string | null,
+  topics: DemoTopic[],
+  at: (daysAgo: number) => number,
+) {
+  for (const topic of topics) {
+    const added = await addSyllabusNode(
+      db,
+      parentId,
+      syllabusNodeInputSchema.parse({ title: topic.title }),
+    );
+    if (!added.ok) throw new Error(`${topic.title}: not added (${added.reason})`);
+    if (topic.topics) await addTopics(db, added.id, topic.topics, at);
+    if (topic.doneDaysAgo !== undefined) {
+      const ticked = await setTopicDone(db, added.id, true, new Date(at(topic.doneDaysAgo)));
+      if (!ticked.ok) throw new Error(`${topic.title}: not ticked (${ticked.reason})`);
+    }
+    for (const daysAgo of topic.revisedDaysAgo ?? []) {
+      await reviseTopics(db, added.id, new Date(at(daysAgo)));
+    }
+  }
+}
+
+/** Writes the demo profile, every demo job, the study plan and the waiting Backlog items. Needs a migrated database with the lookups seeded. */
 export async function buildDemoTracker(
   db: Executor,
   today: Date,
@@ -108,6 +143,7 @@ export async function buildDemoTracker(
           title: job.title,
           work_model: job.workModel,
           vacancies: job.vacancies,
+          vacancy_breakdown: job.seats,
           deadline_on: deadlineOn,
           description_text: job.description,
           eligibility_criteria: criteriaFor(job, deadlineOn),
@@ -171,6 +207,8 @@ export async function buildDemoTracker(
       });
     }
   }
+
+  await addTopics(db, null, DEMO_SYLLABUS, at);
 
   for (const item of DEMO_BACKLOG) {
     const result = await ingestToBacklog(

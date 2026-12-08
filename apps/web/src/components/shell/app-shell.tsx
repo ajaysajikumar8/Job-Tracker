@@ -11,7 +11,7 @@ import {
 } from "../icons";
 import { BootstrapBanner } from "./bootstrap-banner";
 import { DemoBanner } from "./demo-banner";
-import { NavLink, NavSoon } from "./nav-link";
+import { NavLink } from "./nav-link";
 import { ThemeToggle } from "./theme-toggle";
 import { WorkerBanner } from "./worker-banner";
 
@@ -78,8 +78,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </NavLink>
           <Section>Intake</Section>
           <BacklogLink />
-          <Section>Coming soon</Section>
-          <NavSoon icon={<LearningIcon />}>Learning</NavSoon>
+          <Section>Study</Section>
+          <NavLink href="/learn">
+            <LearningIcon />
+            Learn
+          </NavLink>
         </nav>
         <div className="mt-auto flex flex-col gap-3 border-t border-line pt-3">
           <NavLink href="/profile">

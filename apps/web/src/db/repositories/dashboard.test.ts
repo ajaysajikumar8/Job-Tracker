@@ -9,15 +9,18 @@ import {
   jobInputSchema,
   profileInputSchema,
   recruiterInputSchema,
+  syllabusNodeInputSchema,
 } from "../validation";
 import { saveAiOverrides, saveByokApiKey } from "./ai-config";
 import { changeStage, recordFollowUp, setRecruiter } from "./applications";
 import { saveScheduledBackup } from "./backups";
 import { dismissReminder, getDashboard } from "./dashboard";
 import { recomputeAll, setEligibilityOverride } from "./eligibility";
-import { createJob } from "./jobs";
+import { createJob, updateJob } from "./jobs";
 import { saveProfile } from "./profile";
+import { reviseTopics, setTopicDone } from "./revision";
 import { LAST_RESTORE, setSetting } from "./settings";
+import { addSyllabusNode } from "./syllabus";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
 beforeEach(async () => {
@@ -169,6 +172,149 @@ describe("getDashboard", () => {
       const applicationId = await flipVerdict();
       await changeStage(t.db, applicationId, { to: "REJECTED", rejection_reason: "rejected" });
       expect((await getDashboard(t.db, now)).reminders).toEqual([]);
+    });
+  });
+
+  describe("stale cutoff reminders", () => {
+    const withCutoff = (deadline: string, basis?: "last_date" | "jan_1" | "custom") =>
+      ({
+        deadline_on: deadline,
+        eligibility_criteria: {
+          schema_version: 1 as const,
+          age: { max: 30, as_on: "2026-04-01", ...(basis && { as_on_basis: basis }) },
+        },
+      }) satisfies Partial<JobInput>;
+    const base = { sector_type: "GOVERNMENT", organization: "Org", title: "Clerk" } as const;
+    // What a corrigendum does: the deadline moves through updateJob and nothing else does.
+    const moveDeadline = (jobId: string, to: string, basis?: "last_date" | "jan_1" | "custom") =>
+      updateJob(t.db, jobId, jobInputSchema.parse({ ...base, ...withCutoff(to, basis) }));
+    const cutoffReminders = async () =>
+      (await getDashboard(t.db, now)).reminders.filter((r) => r.type === "cutoff_stale");
+
+    async function sourceMovesDeadline() {
+      const { jobId, applicationId } = await job("Clerk", withCutoff("2026-04-01", "last_date"));
+      expect(await cutoffReminders()).toEqual([]);
+      await moveDeadline(jobId, "2026-04-20", "last_date");
+      return { jobId, applicationId };
+    }
+
+    it("appears when a source moves the deadline and the cutoff follows the last date", async () => {
+      const { jobId, applicationId } = await sourceMovesDeadline();
+      expect(await cutoffReminders()).toEqual([
+        expect.objectContaining({
+          subject: applicationId,
+          triggerKey: "2026-04-20|2026-04-01",
+          href: `/jobs/${jobId}/edit`,
+          message:
+            "Clerk at Org: the last date is now 2026-04-20, but ages are counted on 2026-04-01. Check the cutoff date.",
+        }),
+      ]);
+    });
+
+    it("stays hidden once dismissed, and returns when the deadline moves again", async () => {
+      const { jobId, applicationId } = await sourceMovesDeadline();
+      await dismissReminder(t.db, {
+        type: "cutoff_stale",
+        subject: applicationId,
+        trigger_key: "2026-04-20|2026-04-01",
+      });
+      expect(await cutoffReminders()).toEqual([]);
+      await moveDeadline(jobId, "2026-05-02", "last_date");
+      expect((await cutoffReminders()).map((r) => r.triggerKey)).toEqual(["2026-05-02|2026-04-01"]);
+    });
+
+    it("goes away when the cutoff is moved to the deadline", async () => {
+      const { jobId } = await sourceMovesDeadline();
+      await updateJob(
+        t.db,
+        jobId,
+        jobInputSchema.parse({
+          ...base,
+          deadline_on: "2026-04-20",
+          eligibility_criteria: {
+            schema_version: 1,
+            age: { max: 30, as_on: "2026-04-20", as_on_basis: "last_date" },
+          },
+        }),
+      );
+      expect(await cutoffReminders()).toEqual([]);
+    });
+
+    it.each([
+      ["a custom cutoff (what Keep saves)", "custom"],
+      ["a Jan 1 cutoff", "jan_1"],
+      ["no stated basis", undefined],
+    ] as const)("is not made for %s", async (_name, basis) => {
+      const { jobId } = await job("Clerk", withCutoff("2026-04-01", basis));
+      await moveDeadline(jobId, "2026-04-20", basis);
+      expect(await cutoffReminders()).toEqual([]);
+    });
+
+    it("is not made for a rejected application, a job with no deadline or a private job", async () => {
+      const { applicationId } = await sourceMovesDeadline();
+      await changeStage(t.db, applicationId, { to: "REJECTED", rejection_reason: "rejected" });
+      expect(await cutoffReminders()).toEqual([]);
+
+      await job("Open-ended", { ...withCutoff("2026-04-01", "last_date"), deadline_on: undefined });
+      await createJob(
+        t.db,
+        jobInputSchema.parse({ sector_type: "PRIVATE", organization: "Org", title: "Dev" }),
+      );
+      expect(await cutoffReminders()).toEqual([]);
+    });
+  });
+
+  describe("revision reminders", () => {
+    const day = (d: number) => new Date(2026, 11, d, 12, 0);
+    const add = async (title: string, parentId: string | null = null) => {
+      const result = await addSyllabusNode(
+        t.db,
+        parentId,
+        syllabusNodeInputSchema.parse({ title }),
+      );
+      if (!result.ok) throw new Error(result.reason);
+      return result.id;
+    };
+    const revisions = async (on: number) =>
+      (await getDashboard(t.db, day(on))).reminders.filter((r) => r.type === "revision_due");
+
+    it("appears per subject once ticked topics fall due, and is dismissed until something new does", async () => {
+      const maths = await add("Maths");
+      const a = await add("Algebra", maths);
+      const b = await add("Calculus", maths);
+      await setTopicDone(t.db, a, true, day(1)); // due on the 2nd
+      await setTopicDone(t.db, b, true, day(1));
+      expect(await revisions(1)).toEqual([]);
+
+      const [reminder] = await revisions(2);
+      expect(reminder).toMatchObject({
+        subject: maths,
+        triggerKey: "2026-12-02",
+        message: "Maths: 2 topics are due for revision.",
+        href: "/learn",
+      });
+
+      await dismissReminder(t.db, {
+        type: "revision_due",
+        subject: maths,
+        trigger_key: "2026-12-02",
+      });
+      expect(await revisions(2)).toEqual([]);
+
+      // Revising Algebra puts it back on the ladder (due on the 5th); the dismissal still holds
+      // on the 4th, and the reminder returns on the 5th with a new latest due date.
+      await reviseTopics(t.db, a, day(2));
+      expect(await revisions(4)).toEqual([]);
+      expect((await revisions(5)).map((r) => r.triggerKey)).toEqual(["2026-12-05"]);
+    });
+
+    it("goes away when the topics are revised", async () => {
+      const maths = await add("Maths");
+      const a = await add("Algebra", maths);
+      await setTopicDone(t.db, a, true, day(1));
+      expect(await revisions(2)).toHaveLength(1);
+      await reviseTopics(t.db, maths, day(2));
+      expect(await revisions(2)).toEqual([]);
     });
   });
 

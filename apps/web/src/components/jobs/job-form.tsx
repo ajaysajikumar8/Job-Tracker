@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, type FieldPath, useForm } from "react-hook-form";
 import { acceptItemAction } from "../../app/(app)/backlog/actions";
 import { saveJobAction } from "../../app/(app)/jobs/actions";
@@ -10,13 +10,21 @@ import type { Lookups } from "../../db/repositories/lookups";
 import { type JobData, type JobInput, jobInputSchema } from "../../db/validation";
 import { criteriaToDraft, draftToCriteria, hasCriteria } from "../../eligibility/draft";
 import type { EligibilityCriteria } from "../../eligibility/types";
+import { canonical } from "../../jobs/fields";
+import {
+  breakdownFromDraft,
+  draftFromBreakdown,
+  type VacancyBreakdown,
+} from "../../jobs/vacancies";
 import { CriteriaFields } from "../eligibility/criteria-fields";
 import { FormSection as Section } from "../form-section";
 import { Button } from "../ui/button";
 import { Combobox } from "../ui/combobox";
+import { Dialog, DialogClose, DialogContent, useReturnFocus } from "../ui/dialog";
 import { Field, Input, Textarea } from "../ui/field";
 import { Select } from "../ui/select";
 import { useToast } from "../ui/toast";
+import { BreakdownFields } from "./breakdown-fields";
 
 type Props = {
   sector: "GOVERNMENT" | "PRIVATE";
@@ -28,6 +36,7 @@ type Props = {
     values: JobInput;
     criteria: EligibilityCriteria | null;
     criteriaUnreadable: boolean;
+    breakdown?: VacancyBreakdown | null;
   };
   lookups: Lookups;
   organizations: string[];
@@ -44,6 +53,91 @@ const WORK_MODELS = [
 
 const optionalNumber = (value: string) => (value === "" ? undefined : Number(value));
 
+/** An emptied box counts the same as one that was never filled. */
+const filled = (record: object) =>
+  Object.fromEntries(
+    Object.entries(record).filter(
+      ([, value]) => value !== undefined && value !== "" && !Number.isNaN(value),
+    ),
+  );
+
+/**
+ * Asks before unsaved input is lost to a link, Cancel, a reload or a closed tab. The browser's Back
+ * button is not covered: the App Router has no way to stop it.
+ */
+function useLeaveGuard(hasChanges: () => boolean) {
+  const router = useRouter();
+  const returnFocus = useReturnFocus();
+  const released = useRef(false);
+  const [exit, setExit] = useState<() => void>();
+  const unsaved = () => !released.current && hasChanges();
+
+  useEffect(() => {
+    // On the window, in the capture phase, so it runs before the link's own handler.
+    const onClick = (event: MouseEvent) => {
+      const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
+      if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
+      const link = (event.target as Element).closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download")) return;
+      if (link.target && link.target !== "_self") return;
+      // Another site is a page unload, which the browser's own warning covers.
+      if (link.origin !== location.origin) return;
+      if (link.pathname === location.pathname && link.search === location.search) return;
+      if (!unsaved()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      returnFocus.remember(link);
+      setExit(() => () => router.push(link.pathname + link.search + link.hash));
+    };
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (unsaved()) event.preventDefault();
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  });
+
+  return {
+    /** Call once the input is saved. */
+    release: () => {
+      released.current = true;
+    },
+    cancel: (opener: HTMLElement) => {
+      if (!unsaved()) return router.back();
+      returnFocus.remember(opener);
+      setExit(() => () => router.back());
+    },
+    dialog: (
+      <Dialog open={exit !== undefined} onOpenChange={(open) => !open && setExit(undefined)}>
+        <DialogContent
+          title="Leave without saving?"
+          description="What you have typed here will be lost."
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button>Keep editing</Button>
+              </DialogClose>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setExit(undefined);
+                  exit?.();
+                }}
+              >
+                Leave
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    ),
+  };
+}
+
 export function JobForm({
   sector,
   jobId,
@@ -56,25 +150,36 @@ export function JobForm({
   const router = useRouter();
   const toast = useToast();
   const government = sector === "GOVERNMENT";
+  const defaultValues = initial?.values ?? { sector_type: sector, organization: "", title: "" };
   const [draft, setDraft] = useState(() => criteriaToDraft(initial?.criteria));
   const [showCriteriaErrors, setShowCriteriaErrors] = useState(false);
   const [formError, setFormError] = useState<string>();
+  const [seats, setSeats] = useState(() => draftFromBreakdown(initial?.breakdown));
+  const [seatErrors, setSeatErrors] = useState<Record<string, string>>({});
   const {
     register,
     control,
     handleSubmit,
     setError,
     watch,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<JobInput, unknown, JobData>({
     resolver: zodResolver(jobInputSchema),
-    defaultValues: initial?.values ?? { sector_type: sector, organization: "", title: "" },
+    defaultValues,
   });
+  const snapshot = (values: object) => canonical([filled(values), draft, filled(seats)]);
+  // Taken on the first render, before anything can have been typed.
+  const [untouched] = useState(() => snapshot(defaultValues));
+  const leaveGuard = useLeaveGuard(() => snapshot(getValues()) !== untouched);
   const err = (field: Exclude<keyof JobInput, "eligibility_criteria">) =>
     (errors[field] as { message?: string } | undefined)?.message;
 
+  const typedTotal = watch("vacancies");
+
   const onSubmit = handleSubmit(async (values) => {
     setFormError(undefined);
+    setSeatErrors({});
     let criteria: Pick<JobInput, "eligibility_criteria" | "keep_criteria"> = {};
     if (government) {
       if (initial?.criteriaUnreadable) {
@@ -88,7 +193,21 @@ export function JobForm({
         if (hasCriteria(result.criteria)) criteria = { eligibility_criteria: result.criteria };
       }
     }
-    const input = { ...values, ...criteria };
+    // Sent only when it changed, so a save that does not touch it leaves what is stored.
+    let breakdown: Pick<JobInput, "vacancy_breakdown"> = {};
+    if (government) {
+      const typed = breakdownFromDraft(seats);
+      if (typed.invalid.length > 0) {
+        setSeatErrors(
+          Object.fromEntries(typed.invalid.map((key) => [key, "Enter a whole number"])),
+        );
+        return;
+      }
+      if (canonical(typed.breakdown) !== canonical(initial?.breakdown ?? {})) {
+        breakdown = { vacancy_breakdown: typed.breakdown };
+      }
+    }
+    const input = { ...values, ...criteria, ...breakdown };
     let saved: { ok: true; id: string } | { ok: false; errors: Record<string, string> };
     if (backlogItemId) {
       const accepted = await acceptItemAction(backlogItemId, input);
@@ -98,11 +217,15 @@ export function JobForm({
     }
     if (!saved.ok) {
       for (const [path, message] of Object.entries(saved.errors)) {
-        if (path === "root") setFormError(message);
+        const [field, key] = path.split(".");
+        if (field === "vacancy_breakdown" && key) {
+          setSeatErrors((current) => ({ ...current, [key]: message }));
+        } else if (path === "root") setFormError(message);
         else setError(path as FieldPath<JobInput>, { message });
       }
       return;
     }
+    leaveGuard.release();
     toast({ title: backlogItemId ? "Job added to your tracker" : "Job saved" });
     router.push(`/jobs/${saved.id}`);
   });
@@ -166,6 +289,16 @@ export function JobForm({
           </Field>
         </div>
       </Section>
+
+      {government && (
+        <BreakdownFields
+          value={seats}
+          onChange={setSeats}
+          categories={lookups.categories}
+          total={Number.isFinite(typedTotal) ? typedTotal : undefined}
+          errors={seatErrors}
+        />
+      )}
 
       <Section title="Dates and source" hint="The last date drives deadline reminders.">
         <div className="flex flex-wrap gap-4">
@@ -247,10 +380,11 @@ export function JobForm({
         <Button type="submit" variant="accent" loading={isSubmitting}>
           {jobId ? "Save changes" : backlogItemId ? "Accept into tracker" : "Add job"}
         </Button>
-        <Button onClick={() => router.back()} disabled={isSubmitting}>
+        <Button onClick={(event) => leaveGuard.cancel(event.currentTarget)} disabled={isSubmitting}>
           Cancel
         </Button>
       </div>
+      {leaveGuard.dialog}
     </form>
   );
 }

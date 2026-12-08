@@ -251,3 +251,12 @@ Many notifications say "born not earlier than X and not later than Y" instead of
 ## Amendment (2026-12-02): a source corrigendum can leave the cutoff date stale
 
 The cutoff-date rule above says that when a corrigendum moves the deadline on a job whose basis is `last_date`, the form asks whether to move `as_on` and never changes it silently. `ingestToBacklog` (ADR 0006 amendment, 2026-12-01) can change `deadline_on` of an accepted posting through `updateJob` with no form. `as_on` then stays as it was and the verdict is recomputed against the old date. Decided 2026-12-02 (`docs/PHASE-2-PLAN.md`, risks): a dashboard reminder "deadline changed by the source, check the cutoff date"; `as_on` is never moved silently. Until built, treat this as a known gap.
+
+## Amendment (2026-12-07): the stale-cutoff reminder is built, and "Keep" saves a custom cutoff
+
+The reminder decided on 2026-12-02 is built, with two differences from that text.
+
+- **The rule is state-based.** The app does not record who moved a deadline, so the dashboard reminder `cutoff_stale` (message "Check the cutoff date", action opens the job's edit form) is derived for a government application that is not `REJECTED`, has a `deadline_on`, and has `age.as_on_basis = last_date` with `as_on` different from `deadline_on`. Its trigger key is `deadline_on|as_on`, so a dismissal holds until either date changes. No migration and no stored marker. `as_on` is still never moved silently.
+- **"Keep" in the form now saves the basis as `custom`.** Before, it only hid the prompt for the open form, so a kept cutoff was saved as `last_date` with a different date: the prompt came back on every edit, and a state-based reminder would have contradicted a choice the user had just made. With `custom`, a `last_date` cutoff that differs from the deadline can only come from outside the form. A job saved by an earlier "Keep" shows the reminder once; one dismissal hides it for good.
+
+The known gap in the 2026-12-02 amendment is closed.
