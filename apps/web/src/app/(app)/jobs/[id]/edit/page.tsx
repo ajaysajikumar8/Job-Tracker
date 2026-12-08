@@ -65,6 +65,7 @@ export default async function EditJobPage({ params }: { params: Promise<{ id: st
           },
           criteria: job.criteria,
           criteriaUnreadable: job.criteriaUnreadable,
+          breakdown: job.vacancyBreakdown,
         }}
         lookups={data.lookups}
         organizations={data.organizations}

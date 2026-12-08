@@ -43,6 +43,20 @@
       "when": 1796476642528,
       "tag": "0005_focus_skills",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796645246758,
+      "tag": "0006_syllabus",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796648416638,
+      "tag": "0007_vacancy_breakdown",
+      "breakpoints": true
     }
   ]
 }

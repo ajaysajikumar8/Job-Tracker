@@ -13,6 +13,7 @@ import {
   loadJobFit,
   loadJobHistory,
   loadJobSkills,
+  loadLookups,
   loadProfile,
   loadSkillSuggestions,
   loadStageHistory,
@@ -28,6 +29,7 @@ import { JobSkills } from "./job-skills";
 import { OverridePanel } from "./override-panel";
 import { RepostButton } from "./repost-button";
 import { StagePanel } from "./stage-panel";
+import { VacancyBreakdownSection } from "./vacancy-breakdown";
 
 export const metadata = { title: "Job · Job Application Tracker" };
 
@@ -45,7 +47,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </>
     );
   }
-  const { job, deletion, history, stages, chain, skills, fit, profile, skillOptions } = data;
+  const { job, deletion, history, stages, chain, skills, fit, profile, skillOptions, lookups } =
+    data;
   if (!job || !deletion) notFound();
 
   const government = job.sector === "GOVERNMENT";
@@ -131,6 +134,17 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             </div>
           ))}
         </dl>
+
+        {job.vacancyBreakdown && (
+          <VacancyBreakdownSection
+            jobId={job.id}
+            breakdown={job.vacancyBreakdown}
+            total={job.vacancies}
+            categories={lookups.categories}
+            own={profile?.demographics?.category}
+            readOnly={isDemo()}
+          />
+        )}
 
         {(chain.earlier.length > 0 || chain.next) && (
           <section aria-labelledby="attempts" className="flex flex-col gap-3">
@@ -364,16 +378,18 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 }
 
 async function load(id: string) {
-  const [job, deletion, changes, chain, skills, fit, profile, skillOptions] = await Promise.all([
-    loadJob(id),
-    loadJobDeletion(id),
-    loadJobHistory(id),
-    loadJobChain(id),
-    loadJobSkills(id),
-    loadJobFit(id),
-    loadProfile(),
-    loadSkillSuggestions(),
-  ]);
+  const [job, deletion, changes, chain, skills, fit, profile, skillOptions, lookups] =
+    await Promise.all([
+      loadJob(id),
+      loadJobDeletion(id),
+      loadJobHistory(id),
+      loadJobChain(id),
+      loadJobSkills(id),
+      loadJobFit(id),
+      loadProfile(),
+      loadSkillSuggestions(),
+      loadLookups(),
+    ]);
   const stages = job ? await loadStageHistory(job.application.id) : [];
   // Rows of one save share a timestamp: show them together.
   const history = changes.reduce<{ changedAt: number; rows: typeof changes }[]>((groups, row) => {
@@ -382,5 +398,5 @@ async function load(id: string) {
     else groups.push({ changedAt: row.changedAt, rows: [row] });
     return groups;
   }, []);
-  return { job, deletion, history, stages, chain, skills, fit, profile, skillOptions };
+  return { job, deletion, history, stages, chain, skills, fit, profile, skillOptions, lookups };
 }

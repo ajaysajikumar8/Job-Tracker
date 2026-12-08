@@ -313,3 +313,7 @@ The rest of the small findings from the same review.
 - **Settings accepts only `http` and `https` addresses.** Stored values are read as before: the strict reader drops every override when one field fails.
 - **Plain `http` to another machine stays allowed**, so a server on a home network keeps working. It sends text and any key unencrypted; the README says so.
 
+
+## Amendment (2026-12-07): stored overrides are read one field at a time
+
+This replaces the sentence of 2026-12-06 that says the strict reader drops every override when one field fails. Each stored field of `ai_overrides` is now checked on its own: a value that fails, and a key the app does not know, are ignored and the built-in default applies to that field. The other fields keep working, and a later save from Settings writes back only what was usable, so one damaged value no longer wipes the rest. Every field that cannot be read falls back to a safe default (`mode` to `none`, an address to none), so nothing can start sending data because of a bad value. Writes are unchanged and still strict.

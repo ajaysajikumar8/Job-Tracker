@@ -70,6 +70,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 ### Epic 5: Vacancy Extraction
 - **Vacancy Tracking:**
   - Accurately extract the exact number of vacancies/openings from notifications (especially for government roles), including category-wise breakdowns if available.
+  - First version (decided 2026-12-07): the category breakdown is typed by hand and checked against the total. Automatic extraction from PDFs waits for real sample notifications.
 
 ### Epic 6: Interactive LMS, Revision Tracking ("Rewatches")
 - **Native Curriculum Engine (Starter Templates):**
@@ -156,13 +157,14 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 Single-user installation: there is exactly one profile, so entities do not carry `user_id` (see ADR `0004-data-storage.md`).
 
 ### Entity: `UserProfile` (single row)
-- `manual_demographics` (Object: DOB, category, flags, domicile region), `manual_professional_data` (Object: qualifications with level, discipline, status and completion date; skills; years of experience; CTC), `resume_corpus_text` (String), `resume_file_id` (reference to `File`)
+- `manual_demographics` (Object: DOB, category, flags, domicile region), `manual_professional_data` (Object: qualifications with level, discipline, status and completion date; skills; years of experience; CTC), `resume_corpus_text` (String), `resume_file_id` (reference to `File`), `focus_skills` (List of Strings, chosen on a post-mortem)
 - Category, flags, region, level and discipline are keys into the lookup tables below (ADR `0010-eligibility-rule-model.md`).
 
 ### Entity: `JobPosting`
 - `job_id` (UUID), `source_url_or_ref` (String), `source_type` (Enum: `MANUAL`, `SCRAPER`, `CLIPPER`), `sector_type` (Enum)
 - `organization`, `title`, `work_model`, `deadline_on` (Date, `YYYY-MM-DD`, indexed), `deadline_time` (optional `HH:mm`, local time; empty means end of day), `other_dates` (list of `{label, on}`, for example the exam date), `reposted_from_job_id` (optional, the earlier posting this one reposts)
-- `vacancies` (Integer), `preparedness_score` (Float)
+- `vacancies` (Integer), `vacancy_breakdown` (optional object: seats per category key, entered by hand)
+- `syllabus_root_id` (optional, the syllabus this job is prepared against), `preparedness_score` (Float; neither is used until the score is built)
 - `eligibility_criteria` (Object, versioned: age limits per category or flag, cutoff date, accepted qualifications, domicile, manual checks), `extracted_skills` (List of Strings)
 - `embedding` (Vector), `embedding_model` (String)
 - `content_hash` (optional, set for jobs that came from a source: detects a changed notification)
@@ -183,11 +185,12 @@ Single-user installation: there is exactly one profile, so entities do not carry
 - `next_action_due` (Date, `YYYY-MM-DD`, optional): user-chosen snooze or "remind me on" date. When set, it replaces the default follow-up threshold for this application.
 - `recruiter_name`, `recruiter_contact` (Text, optional)
 
-### Entity: `UserLearningRoadmap`
-- `roadmap_id` (UUID)
-- `current_focus_skills` (List of Strings)
-- `customized_nodes` (List of Objects)
-- `progress_tracking` (Map<String, Object>)
+### Entity: `SyllabusNode` (ADR `0016-syllabus-data-model.md`)
+- `parent_id` (optional, another node; a root is a subject), `position`, `title`, `notes`, `template_key` (optional)
+- Progress lives on leaves only: `done`, `revision_count`, `due_on` (Date). Parent figures are counted when read, never stored. The schedule is ADR `0017-revision-schedule.md`.
+
+### Entity: `RevisionLog`
+- What each topic held before a revision (`entries`), the node it was done on, `undone_at`. Only used to undo the latest revision.
 
 ### Entity: `Task` (background work queue)
 - `task_id`, `type`, `payload` (Object), `status`, `attempts`, `last_error`, `run_after` (DateTime)

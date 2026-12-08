@@ -2,6 +2,7 @@ import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { FIT_VERSION } from "../../ai/fit";
 import type { EligibilityCriteria } from "../../eligibility/types";
 import { canonical, type TrackedField } from "../../jobs/fields";
+import { normalizeBreakdown, type VacancyBreakdown } from "../../jobs/vacancies";
 import {
   applications,
   jobPostingHistory,
@@ -9,12 +10,23 @@ import {
   reminderDismissals,
   stageHistory,
 } from "../schema";
-import { eligibilityCriteriaSchema, eligibilityResultSchema, type JobData } from "../validation";
+import {
+  eligibilityCriteriaSchema,
+  eligibilityResultSchema,
+  type JobData,
+  vacancyBreakdownSchema,
+} from "../validation";
 import { aiResultsVisible } from "./ai-config";
 import { recomputeApplication } from "./eligibility";
 import { requestEmbedding } from "./embeddings";
 import type { Executor } from "./executor";
 import { requestSkillExtraction } from "./skills";
+
+/** A stored breakdown that no longer fits the schema reads as none; an edit then leaves it alone. */
+function readBreakdown(value: unknown): VacancyBreakdown | null {
+  const parsed = vacancyBreakdownSchema.safeParse(value);
+  return parsed.success ? normalizeBreakdown(parsed.data) : null;
+}
 
 /** The form fields as database columns. A field left blank is stored as null. */
 function jobColumns(data: JobData) {
@@ -52,6 +64,7 @@ export async function createJob(
         ...jobColumns(data),
         sourceType: source?.sourceType ?? "MANUAL",
         contentHash: source?.contentHash ?? null,
+        vacancyBreakdown: normalizeBreakdown(data.vacancy_breakdown),
         eligibilityCriteria: data.eligibility_criteria ?? null,
       })
       .returning({ id: jobPostings.id });
@@ -81,7 +94,7 @@ export type UpdateJobResult =
 /** The tracked values of a form submission, in the shape they are stored and compared. */
 function trackedValues(
   data: JobData,
-): Record<Exclude<TrackedField, "eligibility_criteria">, unknown> {
+): Record<Exclude<TrackedField, "eligibility_criteria" | "vacancy_breakdown">, unknown> {
   return {
     organization: data.organization,
     title: data.title,
@@ -124,6 +137,7 @@ export async function updateJob(
       title: job.title,
       work_model: job.workModel,
       vacancies: job.vacancies,
+      vacancy_breakdown: job.vacancyBreakdown,
       deadline_on: job.deadlineOn,
       deadline_time: job.deadlineTime,
       source_url: job.sourceUrl,
@@ -133,6 +147,10 @@ export async function updateJob(
     };
     const after: Record<TrackedField, unknown> = {
       ...trackedValues(data),
+      vacancy_breakdown:
+        data.vacancy_breakdown === undefined
+          ? job.vacancyBreakdown
+          : normalizeBreakdown(data.vacancy_breakdown),
       eligibility_criteria: data.keep_criteria
         ? job.eligibilityCriteria
         : (data.eligibility_criteria ?? null),
@@ -147,6 +165,9 @@ export async function updateJob(
         .set({
           ...jobColumns(data),
           ...(data.keep_criteria ? {} : { eligibilityCriteria: data.eligibility_criteria ?? null }),
+          ...(data.vacancy_breakdown === undefined
+            ? {}
+            : { vacancyBreakdown: normalizeBreakdown(data.vacancy_breakdown) }),
           updatedAt: now,
         })
         .where(eq(jobPostings.id, jobId));
@@ -199,6 +220,8 @@ export type JobView = {
   title: string;
   workModel: "onsite" | "hybrid" | "remote" | null;
   vacancies: number | null;
+  /** Null when none was entered, or when what is stored cannot be read. */
+  vacancyBreakdown: VacancyBreakdown | null;
   deadlineOn: string | null;
   deadlineTime: string | null;
   sourceUrl: string | null;
@@ -237,6 +260,7 @@ export async function getJob(db: Executor, jobId: string): Promise<JobView | und
         title: jobPostings.title,
         workModel: jobPostings.workModel,
         vacancies: jobPostings.vacancies,
+        vacancyBreakdown: jobPostings.vacancyBreakdown,
         deadlineOn: jobPostings.deadlineOn,
         deadlineTime: jobPostings.deadlineTime,
         sourceUrl: jobPostings.sourceUrl,
@@ -266,7 +290,7 @@ export async function getJob(db: Executor, jobId: string): Promise<JobView | und
     .where(eq(jobPostings.id, jobId));
   if (!row) return undefined;
 
-  const { eligibilityCriteria, ...job } = row.job;
+  const { eligibilityCriteria, vacancyBreakdown, ...job } = row.job;
   const criteria =
     eligibilityCriteria == null
       ? undefined
@@ -276,6 +300,7 @@ export async function getJob(db: Executor, jobId: string): Promise<JobView | und
     eligibilityResult == null ? undefined : eligibilityResultSchema.safeParse(eligibilityResult);
   return {
     ...job,
+    vacancyBreakdown: readBreakdown(vacancyBreakdown),
     criteria: criteria?.success ? criteria.data : null,
     criteriaUnreadable: criteria !== undefined && !criteria.success,
     application: { ...application, result: result?.success ? result.data : null },
@@ -459,6 +484,7 @@ export type JobListRow = {
   title: string;
   deadlineOn: string | null;
   vacancies: number | null;
+  vacancyBreakdown: VacancyBreakdown | null;
   recruiterName: string | null;
   /** Null when AI is off: no score is shown then (ADR 0005). */
   fitScore: number | null;
@@ -467,6 +493,7 @@ export type JobListRow = {
   /** When the application entered its current stage (epoch ms). */
   enteredAt: number | null;
   stage: (typeof applications.$inferSelect)["lifecycleStage"];
+  /** The user's override when there is one, otherwise the engine's verdict. */
   eligibilityStatus: (typeof applications.$inferSelect)["eligibilityStatus"];
 };
 
@@ -483,6 +510,7 @@ export async function listJobs(
       title: jobPostings.title,
       deadlineOn: jobPostings.deadlineOn,
       vacancies: jobPostings.vacancies,
+      vacancyBreakdown: jobPostings.vacancyBreakdown,
       recruiterName: applications.recruiterName,
       fitScore: applications.fitScore,
       fitStale: sql<number>`(${applications.fitScore} is not null and (
@@ -491,7 +519,9 @@ export async function listJobs(
       enteredAt: sql<number | null>`(select max(changed_at) from stage_history
         where application_id = ${applications.id} and (from_stage is null or from_stage <> to_stage))`,
       stage: applications.lifecycleStage,
-      eligibilityStatus: applications.eligibilityStatus,
+      eligibilityStatus: sql<
+        JobListRow["eligibilityStatus"]
+      >`coalesce(${applications.eligibilityOverride}, ${applications.eligibilityStatus})`,
     })
     .from(jobPostings)
     .innerJoin(applications, eq(applications.jobId, jobPostings.id))
@@ -501,8 +531,9 @@ export async function listJobs(
       asc(jobPostings.deadlineOn),
       desc(jobPostings.createdAt),
     );
-  return rows.map(({ fitScore, fitStale, ...row }) => ({
+  return rows.map(({ fitScore, fitStale, vacancyBreakdown, ...row }) => ({
     ...row,
+    vacancyBreakdown: readBreakdown(vacancyBreakdown),
     fitScore: aiOn ? fitScore : null,
     fitStale: aiOn && Boolean(fitStale),
   }));

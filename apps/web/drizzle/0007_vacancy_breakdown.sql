@@ -1,0 +1,1 @@
+ALTER TABLE `job_postings` ADD `vacancy_breakdown` text;

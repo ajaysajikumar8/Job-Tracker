@@ -23,9 +23,11 @@ import {
   refQualificationLevels,
   refRegions,
   reminderDismissals,
+  revisionLog,
   SECTOR_TYPES,
   settings,
   stageHistory,
+  syllabusNodes,
   tasks,
   WORK_MODELS,
 } from "./schema";
@@ -215,6 +217,16 @@ const httpUrl = z
   })
   .max(2000);
 
+/** Seats per category, keyed like `cat:obc`. Whether the keys exist is the form's concern: it only offers seeded ones. */
+export const vacancyBreakdownSchema = z.record(
+  z.string().regex(/^(cat|special):[a-z0-9_]{1,40}$/, "Not a category key"),
+  z
+    .number({ error: "Enter a whole number" })
+    .int("Enter a whole number")
+    .min(0, "Enter a whole number")
+    .max(10_000_000),
+);
+
 export const jobInputSchema = z
   .strictObject({
     sector_type: z.enum(SECTOR_TYPES),
@@ -231,6 +243,8 @@ export const jobInputSchema = z
       .min(0, "Enter a whole number")
       .max(10_000_000)
       .optional(),
+    /** Left out means "keep what is stored" (a source update never sends it); `{}` clears it. */
+    vacancy_breakdown: vacancyBreakdownSchema.optional(),
     deadline_on: blankToUndefined(dateOnly),
     deadline_time: blankToUndefined(timeOfDay),
     source_url: blankToUndefined(httpUrl),
@@ -248,10 +262,15 @@ export const jobInputSchema = z
     path: ["eligibility_criteria"],
     message: "Criteria cannot be both kept and replaced",
   })
-  // Only government jobs have eligibility criteria.
+  // Only government jobs have eligibility criteria or a breakdown of seats by category.
   .transform((job) =>
     job.sector_type === "PRIVATE"
-      ? { ...job, eligibility_criteria: undefined, keep_criteria: undefined }
+      ? {
+          ...job,
+          eligibility_criteria: undefined,
+          keep_criteria: undefined,
+          vacancy_breakdown: undefined,
+        }
       : job,
   );
 export type JobInput = z.input<typeof jobInputSchema>;
@@ -418,6 +437,31 @@ export const suggestedSkillsSchema = z.strictObject({
 });
 export type SuggestedSkills = z.infer<typeof suggestedSkillsSchema>;
 
+export const SYLLABUS_TITLE_MAX = 200;
+export const SYLLABUS_NOTES_MAX = 10_000;
+
+/** What the form sends for a syllabus node: an empty note means none. */
+export const syllabusNodeInputSchema = z.strictObject({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Give it a name")
+    .max(SYLLABUS_TITLE_MAX, "That name is too long"),
+  notes: z
+    .string()
+    .max(SYLLABUS_NOTES_MAX, "The notes are too long")
+    .nullish()
+    .transform((value) => (value?.trim() ? value : null)),
+});
+export type SyllabusNodeInput = z.input<typeof syllabusNodeInputSchema>;
+export type SyllabusNodeData = z.output<typeof syllabusNodeInputSchema>;
+
+/** `revision_log.entries`: what each node a cascade touched held before it (ADR 0016). */
+export const revisionEntriesSchema = z.array(
+  z.strictObject({ id: z.string().min(1), revisionCount: count, dueOn: dateOnly.nullable() }),
+);
+export type RevisionEntries = z.infer<typeof revisionEntriesSchema>;
+
 /** `tasks.payload`. Per-type payload shapes are added with their handlers (M3). */
 export const taskPayloadSchema = z.record(z.string(), z.json());
 
@@ -451,9 +495,14 @@ const jobPostingColumns = nullableColumns({
   deadlineOn: dateOnly,
   deadlineTime: timeOfDay,
   otherDates: otherDatesSchema,
+  vacancyBreakdown: vacancyBreakdownSchema,
   eligibilityCriteria: eligibilityCriteriaSchema,
   extractedSkills: skillsSchema,
   embedding: embeddingSchema,
+});
+const syllabusNodeColumns = nullableColumns({
+  notes: z.string().max(SYLLABUS_NOTES_MAX),
+  dueOn: dateOnly,
 });
 const backlogItemColumns = nullableColumns({ candidate: backlogCandidateSchema });
 const applicationColumns = nullableColumns({
@@ -474,6 +523,20 @@ export const schemas = {
   backlogItems: {
     select: createSelectSchema(backlogItems, backlogItemColumns.select),
     insert: createInsertSchema(backlogItems, backlogItemColumns.insert),
+  },
+  syllabusNodes: {
+    select: createSelectSchema(syllabusNodes, {
+      ...syllabusNodeColumns.select,
+      title: z.string().trim().min(1).max(SYLLABUS_TITLE_MAX),
+    }),
+    insert: createInsertSchema(syllabusNodes, {
+      ...syllabusNodeColumns.insert,
+      title: z.string().trim().min(1).max(SYLLABUS_TITLE_MAX),
+    }),
+  },
+  revisionLog: {
+    select: createSelectSchema(revisionLog, { entries: revisionEntriesSchema }),
+    insert: createInsertSchema(revisionLog, { entries: revisionEntriesSchema }),
   },
   jobPostingHistory: {
     select: createSelectSchema(jobPostingHistory),

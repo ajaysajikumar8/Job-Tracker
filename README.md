@@ -4,13 +4,15 @@ A local-first tracker for government and private job applications. It runs on yo
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** Phase 1 (the core tracker) is built. Phase 2 is in progress: the Backlog, where found jobs wait for your review, and a first version of the [browser clipper](#browser-clipper) that feeds it are built, but the clipper has not been tried on real job sites yet. Scrapers and learning tools are planned (see `docs/PHASE-2-PLAN.md` and `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
+> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built, but the [browser clipper](#browser-clipper) has not been tried on real job sites yet. Phase 3 is in progress: the [study plan](#study-plan) and vacancies by category are built; a preparedness score and ready-made syllabus templates are not (see `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
 
 ## What it does
 
 - **Tracks every application** through Discovered, Applied, Assessment, Interview, Offer and Rejected, with a history of each change, recruiter details, follow-up reminders, and a "re-apply" chain for roles you try again.
 - **Checks government eligibility by rules, never by AI.** You enter each notification's age, qualification, domicile and category criteria once. The app compares them with your profile and explains each verdict. Missing data shows as "needs info", never as a pass. You can override a verdict with a written reason.
 - **Scores private jobs for fit (optional).** With AI on, it reads skills from a job description and ranks jobs against your profile. With AI off, none of this appears.
+- **Shows seats by category** for a government job. You copy the rows from the notification; the app says when they do not add up to the total, and shows the seats for the category in your profile.
+- **Keeps a [study plan](#study-plan)**: subjects and topics you tick off and revise, with reminders when a revision is due.
 - **Shows a dashboard**: what needs attention, what closes next, where things stand, and the best match.
 - **Suggests the next skill to learn**: the focus skills you pick after a rejection, then what your open private jobs ask for that your profile lacks (the second list needs AI on).
 - **Clips jobs from web pages (optional, Chrome).** The [browser clipper](#browser-clipper) reads the page you are on and sends it to a Backlog, where you accept or reject it.
@@ -88,6 +90,15 @@ Off until you turn it on in **Settings → Job scraper** and give it keywords. O
 - **Waiting items clear themselves.** One the scraper found is rejected once its last date passes, or after 60 days if it has none; its details are dropped and only the address is kept, so it is not suggested again. Items you clipped, or clip afterwards, are left alone. Rejected records are deleted after 180 days.
 - A run can take ten minutes, and other background work (backups, restores, AI) waits for it.
 - It identifies itself as `JobTrackerBot/1.0`, follows robots.txt, waits between requests and runs at most once a day, or a few times three hours apart if the site could not be reached at all ([ADR 0013](docs/adr/0013-scraper-politeness.md)). Your keywords are matched on your computer and never sent.
+
+## Study plan
+
+Open **Learn**. Add your own subjects, then topics under them, as deep as eight levels. There are no ready-made syllabuses yet.
+
+- **Tick a topic** when you have learnt it. A topic with others under it has no box of its own: its figures are counted from the topics below.
+- **Revise it** the next day, then after 3 days, 7 days, and every 21 days from then on. Press **Revised** each time, or **Revise all** on a subject for every ticked topic under it.
+- **The dashboard** reminds you, once per subject, when revisions are due. A late revision is counted from the day you do it.
+- **Undo last revision** reverses the latest one, for a press by mistake.
 
 ## Your data and the recovery key
 
@@ -213,7 +224,8 @@ The code is a pnpm workspace: `apps/web` (Next.js 16, React, TypeScript, Tailwin
 | `docs/adr/` | Why each major technical choice was made |
 | `docs/DESIGN.md` | The visual design |
 | `docs/PHASE-1-PLAN.md` | The Phase 1 task list (done) |
-| `docs/PHASE-2-PLAN.md`, `docs/PHASE-3-PLAN.md` | The next phases: the clipper and scrapers; learning tools |
+| `docs/PHASE-2-PLAN.md` | The clipper and scraper task list, with what was left over |
+| `docs/PHASE-3-PLAN.md` | The learning tools task list (in progress) |
 | `MEMORY.md` | Current state of the project |
 
 Eligibility rules are plain code in `apps/web/src/eligibility/` and must never import anything from the AI layer (a test enforces it).

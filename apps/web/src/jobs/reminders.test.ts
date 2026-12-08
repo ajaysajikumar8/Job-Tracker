@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   BACKUP_STALE_DAYS,
   backupReminder,
+  cutoffReminder,
   deadlineInstant,
   deadlineReminder,
   dismissalKey,
   RESTORE_NOTICE_DAYS,
   restoreReminder,
+  revisionReminder,
   verdictReminder,
 } from "./reminders";
 
@@ -99,6 +101,60 @@ describe("verdictReminder", () => {
       status: "eligible",
     }).message;
     expect(message).toBe("Clerk at Kerala PSC: eligibility changed from mystery to Eligible.");
+  });
+});
+
+describe("cutoffReminder", () => {
+  const stale = {
+    applicationId: "app-1",
+    jobId: "job-1",
+    title: "Clerk",
+    organization: "Kerala PSC",
+    deadlineOn: "2026-04-20",
+    asOn: "2026-04-01",
+  };
+
+  it("names both dates, opens the edit form and keys on the pair", () => {
+    expect(cutoffReminder(stale)).toEqual({
+      type: "cutoff_stale",
+      subject: "app-1",
+      triggerKey: "2026-04-20|2026-04-01",
+      jobId: "job-1",
+      href: "/jobs/job-1/edit",
+      actionLabel: "Check cutoff",
+      severity: "warn",
+      message:
+        "Clerk at Kerala PSC: the last date is now 2026-04-20, but ages are counted on 2026-04-01. Check the cutoff date.",
+    });
+  });
+
+  it("comes back under a new key when either date moves", () => {
+    const key = (s: typeof stale) => cutoffReminder(s).triggerKey;
+    expect(key({ ...stale, deadlineOn: "2026-05-02" })).not.toBe(key(stale));
+    expect(key({ ...stale, asOn: "2026-04-10" })).not.toBe(key(stale));
+  });
+});
+
+describe("revisionReminder", () => {
+  const subject = { rootId: "root-1", title: "Maths", due: 6, latestDue: "2026-12-07" };
+
+  it("names the subject and how many topics are due, and keys on the latest due date", () => {
+    expect(revisionReminder(subject)).toEqual({
+      type: "revision_due",
+      subject: "root-1",
+      triggerKey: "2026-12-07",
+      jobId: null,
+      href: "/learn",
+      actionLabel: "Open",
+      severity: "warn",
+      message: "Maths: 6 topics are due for revision.",
+    });
+  });
+
+  it("says one topic in the singular", () => {
+    expect(revisionReminder({ ...subject, due: 1 }).message).toBe(
+      "Maths: 1 topic is due for revision.",
+    );
   });
 });
 

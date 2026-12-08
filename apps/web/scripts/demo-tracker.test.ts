@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { findDuplicateGroups } from "../src/db/repositories/backlog";
+import { listDueSubjects } from "../src/db/repositories/revision";
 import { applications, backlogItems, jobPostings, profile } from "../src/db/schema";
 import { seedLookups } from "../src/db/seed/seed";
 import { createTestDb } from "../src/db/testing";
+import { checkBreakdown, type VacancyBreakdown } from "../src/jobs/vacancies";
 import { DEMO_BACKLOG, DEMO_JOBS } from "./demo-data";
 import { buildDemoTracker } from "./demo-tracker";
 
@@ -43,6 +45,21 @@ describe("the demo tracker", () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  it("has seats by category on three jobs, one of them short of the total", async () => {
+    const rows = await t.db.select().from(jobPostings);
+    const checks = rows
+      .filter((row) => row.vacancyBreakdown !== null)
+      .map((row) => checkBreakdown(row.vacancies, row.vacancyBreakdown as VacancyBreakdown).status);
+    expect(checks.sort()).toEqual(["matches", "matches", "mismatch"]);
+  });
+
+  it("has a study plan with topics due in two subjects", async () => {
+    expect((await listDueSubjects(t.db, TODAY)).map(({ title, due }) => ({ title, due }))).toEqual([
+      { title: "Programming and data structures", due: 2 },
+      { title: "Databases", due: 1 },
+    ]);
   });
 
   it("shows every verdict, an override and a repost chain of three", async () => {

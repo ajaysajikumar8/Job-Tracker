@@ -26,6 +26,8 @@ export type DemoJob = {
   repostOf?: string;
   workModel?: "onsite" | "hybrid" | "remote";
   vacancies?: number;
+  /** Seats by category, copied (invented) from the notification. */
+  seats?: Record<string, number>;
   /** Days from the build day; negative = already closed. */
   deadlineInDays?: number;
   criteria?: GovCriteria;
@@ -77,6 +79,14 @@ export const DEMO_JOBS: DemoJob[] = [
     organization: "Coastal State Public Service Commission",
     title: "Junior Engineer (Computer Science)",
     vacancies: 42,
+    seats: {
+      "cat:gen": 17,
+      "cat:ews": 4,
+      "cat:obc": 11,
+      "cat:sc": 6,
+      "cat:st": 4,
+      "special:pwbd": 2,
+    },
     deadlineInDays: 21,
     criteria: {
       age: { max: 32, obc: 35 },
@@ -91,6 +101,7 @@ export const DEMO_JOBS: DemoJob[] = [
     organization: "Harbourline Port Authority",
     title: "Assistant Programmer (Grade II)",
     vacancies: 18,
+    seats: { "cat:gen": 8, "cat:ews": 1, "cat:obc": 5, "cat:sc": 3, "cat:st": 1 },
     deadlineInDays: 9,
     criteria: {
       age: { max: 30, obc: 33 },
@@ -119,6 +130,8 @@ export const DEMO_JOBS: DemoJob[] = [
     organization: "Meridian Municipal Corporation",
     title: "Data Entry Supervisor",
     vacancies: 25,
+    // One short of the total on purpose, so the demo shows the mismatch prompt.
+    seats: { "cat:gen": 11, "cat:ews": 2, "cat:obc": 6, "cat:sc": 4, "cat:st": 1 },
     deadlineInDays: 16,
     criteria: { age: { max: 24, obc: 27 }, qualification: { minLevel: "lvl:bachelor" } },
     createdDaysAgo: 8,
@@ -668,5 +681,45 @@ export const DEMO_BACKLOG: DemoBacklogItem[] = [
     workModel: "hybrid",
     description:
       "Tinroof Collective is a small team making budgeting software. The product engineer works in TypeScript and React, from the database to the screen.",
+  },
+];
+
+export type DemoTopic = {
+  title: string;
+  topics?: DemoTopic[];
+  /** Leaves only: ticked this many days before the build day. */
+  doneDaysAgo?: number;
+  /** When it was revised, in days before the build day, oldest first. */
+  revisedDaysAgo?: number[];
+};
+
+/** An invented study plan: some topics due for revision, some not yet, some untouched. */
+export const DEMO_SYLLABUS: DemoTopic[] = [
+  {
+    title: "Programming and data structures",
+    topics: [
+      { title: "Arrays and linked lists", doneDaysAgo: 40, revisedDaysAgo: [39, 36, 29] },
+      { title: "Trees and graphs", doneDaysAgo: 12, revisedDaysAgo: [11] },
+      { title: "Sorting and searching", doneDaysAgo: 5, revisedDaysAgo: [4, 1] },
+      { title: "Recursion" },
+    ],
+  },
+  {
+    title: "Databases",
+    topics: [
+      { title: "SQL queries", doneDaysAgo: 1 },
+      {
+        title: "Design",
+        topics: [
+          { title: "Normalisation", doneDaysAgo: 3, revisedDaysAgo: [2] },
+          { title: "Indexing" },
+        ],
+      },
+      { title: "Transactions" },
+    ],
+  },
+  {
+    title: "General aptitude",
+    topics: [{ title: "Number series" }, { title: "Reading comprehension" }],
   },
 ];

@@ -22,7 +22,14 @@ export default defineConfig({
   use: { channel: "chrome", headless: true },
   projects: [
     { name: "demo", testMatch: "demo.spec.ts", use: { baseURL: DEMO_URL } },
+    // The clip test checks the first-run screen, so it must be the first to touch the install.
     { name: "install", testMatch: "clip.spec.ts", use: { baseURL: INSTALL_URL } },
+    {
+      name: "install-screens",
+      testMatch: ["learn.spec.ts", "vacancies.spec.ts", "leave-guard.spec.ts"],
+      dependencies: ["install"],
+      use: { baseURL: INSTALL_URL },
+    },
   ],
   webServer: [
     {

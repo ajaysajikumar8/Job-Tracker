@@ -25,7 +25,7 @@ import { createBackup } from "./export";
 import { BACKUP_FORMAT_VERSION, type Manifest } from "./manifest";
 import { openBackup, readBackup } from "./read";
 import { readSchemaVersion } from "./schema-version";
-import { CURRENT_SCHEMA_VERSION, rewriteBackup } from "./testing";
+import { CURRENT_SCHEMA_VERSION, dropTablesNewerThan, rewriteBackup } from "./testing";
 
 /** A ZIP written by hand: entries may share a block of data and state any size. */
 function handMadeZip(
@@ -568,7 +568,7 @@ describe("a backup made before some tables existed", () => {
   const olderThanLookups = (bytes: Uint8Array, keepLookups = false) =>
     rewriteBackup(bytes, KEY, ({ tables, manifest }) => {
       manifest.schema_version = 1; // the lookup tables came with migration 0001
-      delete tables.backlog_items; // and the Backlog with 0004
+      dropTablesNewerThan(tables, 2); // everything added after the lookup tables
       if (!keepLookups) for (const name of LOOKUPS) delete tables[name];
     });
 

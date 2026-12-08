@@ -18,8 +18,10 @@ import {
   refQualificationLevels,
   refRegions,
   reminderDismissals,
+  revisionLog,
   settings,
   stageHistory,
+  syllabusNodes,
   tasks,
 } from "./schema";
 import {
@@ -27,6 +29,7 @@ import {
   eligibilityCriteriaSchema,
   eligibilityResultSchema,
   manualDemographicsSchema,
+  revisionEntriesSchema,
   schemas,
 } from "./validation";
 
@@ -252,6 +255,39 @@ describe("backlog items", () => {
     expect(backlogCandidateSchema.safeParse({ description_text: "x".repeat(50_001) }).success).toBe(
       false,
     );
+  });
+});
+
+describe("syllabus tables", () => {
+  it("survive insert → read → parse", async () => {
+    const root = await roundTrip("syllabusNodes", syllabusNodes, {
+      title: "Maths",
+      notes: "https://example.test/syllabus",
+      done: true,
+      revisionCount: 2,
+      dueOn: "2027-02-01",
+    });
+    await roundTrip("revisionLog", revisionLog, {
+      rootNodeId: root.id as string,
+      entries: [{ id: "n1", revisionCount: 1, dueOn: null }],
+    });
+  });
+
+  it("refuse an empty or overlong title, a bad due date and a log entry with extra keys", () => {
+    const insert = schemas.syllabusNodes.insert;
+    expect(insert.safeParse({ title: "  " }).success).toBe(false);
+    expect(insert.safeParse({ title: "x".repeat(201) }).success).toBe(false);
+    expect(insert.safeParse({ title: "Maths", dueOn: "01/02/2027" }).success).toBe(false);
+    expect(insert.safeParse({ title: "Maths", dueOn: null, notes: null }).success).toBe(true);
+    expect(
+      revisionEntriesSchema.safeParse([{ id: "n1", revisionCount: 1, dueOn: null }]).success,
+    ).toBe(true);
+    expect(
+      revisionEntriesSchema.safeParse([{ id: "n1", revisionCount: -1, dueOn: null }]).success,
+    ).toBe(false);
+    expect(
+      revisionEntriesSchema.safeParse([{ id: "n1", revisionCount: 1, dueOn: null, x: 1 }]).success,
+    ).toBe(false);
   });
 });
 

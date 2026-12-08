@@ -2,11 +2,13 @@ import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { deriveFollowUps, type FollowUpCandidate } from "../../jobs/followups";
 import {
   backupReminder,
+  cutoffReminder,
   deadlineInstant,
   deadlineReminder,
   dismissalKey,
   type Reminder,
   restoreReminder,
+  revisionReminder,
   scheduledBackupReminder,
   scraperReminder,
   verdictReminder,
@@ -14,8 +16,9 @@ import {
 import { applications, jobPostings, reminderDismissals } from "../schema";
 import type { ReminderDismissalInput } from "../validation";
 import { aiResultsVisible, getAiConfig } from "./ai-config";
-import { listVerdictChanges } from "./eligibility";
+import { listStaleCutoffs, listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
+import { listDueSubjects } from "./revision";
 import { isScraperOn } from "./scraper";
 import {
   getFollowUpThresholds,
@@ -125,7 +128,15 @@ export async function getDashboard(
       )
       .sort((a, b) => (b.fitScore ?? -1) - (a.fitScore ?? -1))[0] ?? null;
 
-  const [dismissed, changes, followUpCandidates, thresholds, lastRestore] = await Promise.all([
+  const [
+    dismissed,
+    changes,
+    staleCutoffs,
+    dueSubjects,
+    followUpCandidates,
+    thresholds,
+    lastRestore,
+  ] = await Promise.all([
     db
       .select({
         type: reminderDismissals.type,
@@ -134,6 +145,8 @@ export async function getDashboard(
       })
       .from(reminderDismissals),
     listVerdictChanges(db),
+    listStaleCutoffs(db),
+    listDueSubjects(db, now),
     listFollowUpCandidates(db),
     getFollowUpThresholds(db),
     getLastRestore(db),
@@ -144,6 +157,8 @@ export async function getDashboard(
   const verdicts = changes
     .filter((change) => change.stage !== "REJECTED")
     .map((change) => verdictReminder(change));
+  const cutoffs = staleCutoffs.map(cutoffReminder);
+  const revisions = dueSubjects.map(revisionReminder);
   const followUps = deriveFollowUps(followUpCandidates, thresholds, nowMs);
   // A backup never holds the API key, so a restored "your own provider" setting needs it entered again.
   const ai = lastRestore ? await getAiConfig(db) : undefined;
@@ -158,9 +173,14 @@ export async function getDashboard(
     scraperReminder(await getScraperRun(db), isScraperOn(await getScraperSettings(db))),
     restoreReminder(lastRestore, nowMs, needsApiKey),
   ].flatMap((reminder) => reminder ?? []);
-  const reminders = [...deadlines, ...followUps, ...verdicts, ...notices].filter(
-    (r) => !hidden.has(dismissalKey(r.type, r.subject, r.triggerKey)),
-  );
+  const reminders = [
+    ...deadlines,
+    ...followUps,
+    ...verdicts,
+    ...cutoffs,
+    ...revisions,
+    ...notices,
+  ].filter((r) => !hidden.has(dismissalKey(r.type, r.subject, r.triggerKey)));
 
   return { counts, upcoming, best, reminders };
 }

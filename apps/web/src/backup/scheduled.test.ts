@@ -19,6 +19,7 @@ import { jobInputSchema } from "../db/validation";
 import { KEEP_SCHEDULED, SCHEDULED_NAME } from "./files";
 import { openBackup } from "./read";
 import { runScheduledBackup } from "./scheduled";
+import { CURRENT_SCHEMA_VERSION } from "./testing";
 
 const KEY = "a".repeat(64);
 const DAY = 86_400_000;
@@ -56,7 +57,7 @@ const run = (now: number, into = folder) =>
     projectDir,
     folder: into,
     appVersion: "0.1.0",
-    schemaVersion: 6,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     now: new Date(now),
   });
 /** Asks whether one is due, then clears the queue so the next question is asked afresh. */

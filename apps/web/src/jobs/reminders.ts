@@ -1,5 +1,6 @@
 import type { ScheduledBackup, ScraperRun } from "../db/validation";
 import { parseDate } from "../eligibility/dates";
+import type { DueSubject } from "../syllabus/revision";
 
 // Reminders are derived from current data every time the dashboard loads, so a machine that was
 // asleep never misses one. Only a dismissal is stored (PHASE-1-PLAN M7). Pure, so the rules are
@@ -8,6 +9,8 @@ import { parseDate } from "../eligibility/dates";
 export const REMINDER_TYPES = [
   "deadline_24h",
   "verdict_changed",
+  "cutoff_stale",
+  "revision_due",
   "followup",
   "followup_group",
   "cold_applications",
@@ -96,6 +99,51 @@ export function verdictReminder(change: VerdictChange): Reminder {
     jobId: change.jobId,
     message: `${change.title} at ${change.organization}: eligibility changed from ${label(change.previousStatus)} to ${label(change.status)}.${reason}`,
     severity: "warn",
+  };
+}
+
+export type StaleCutoff = {
+  applicationId: string;
+  jobId: string;
+  title: string;
+  organization: string;
+  deadlineOn: string;
+  asOn: string;
+};
+
+/**
+ * A cutoff that is meant to follow the last date but does not: something other than the form moved
+ * the deadline (a corrigendum or a later notice, ADR 0010 amendment 2026-12-07). `as_on` is never
+ * moved silently, so the user is asked to look. Keyed on both dates, a dismissal lasts until one moves.
+ */
+export function cutoffReminder(stale: StaleCutoff): Reminder {
+  return {
+    type: "cutoff_stale",
+    subject: stale.applicationId,
+    triggerKey: `${stale.deadlineOn}|${stale.asOn}`,
+    jobId: stale.jobId,
+    href: `/jobs/${stale.jobId}/edit`,
+    actionLabel: "Check cutoff",
+    severity: "warn",
+    message: `${stale.title} at ${stale.organization}: the last date is now ${stale.deadlineOn}, but ages are counted on ${stale.asOn}. Check the cutoff date.`,
+  };
+}
+
+/**
+ * Topics of one subject that are due for revision (ADR 0017). Keyed on the latest due date, so a
+ * dismissal holds until something newly falls due.
+ */
+export function revisionReminder(subject: DueSubject): Reminder {
+  const topics = subject.due === 1 ? "1 topic is" : `${subject.due} topics are`;
+  return {
+    type: "revision_due",
+    subject: subject.rootId,
+    triggerKey: subject.latestDue,
+    jobId: null,
+    href: "/learn",
+    actionLabel: "Open",
+    severity: "warn",
+    message: `${subject.title}: ${topics} due for revision.`,
   };
 }
 

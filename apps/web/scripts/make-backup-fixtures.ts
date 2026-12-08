@@ -23,7 +23,16 @@ import { changeStage, recordFollowUp, setRecruiter } from "../src/db/repositorie
 import { createJob, repostJob } from "../src/db/repositories/jobs";
 import { saveProfile } from "../src/db/repositories/profile";
 import { setFollowUpThresholds } from "../src/db/repositories/settings";
-import { backlogItems, files, profile, refCategories, reminderDismissals } from "../src/db/schema";
+import {
+  backlogItems,
+  files,
+  jobPostings,
+  profile,
+  refCategories,
+  reminderDismissals,
+  revisionLog,
+  syllabusNodes,
+} from "../src/db/schema";
 import { seedLookups } from "../src/db/seed/seed";
 import { createTestDb } from "../src/db/testing";
 import {
@@ -144,6 +153,31 @@ async function sample() {
     },
   ]);
   await setFollowUpThresholds(db, { applied_days: 9, assessment_days: 4, cold_days: 50 });
+  const [root] = await db
+    .insert(syllabusNodes)
+    .values({ title: "Fixture Subject", templateKey: "fixture@1" })
+    .returning({ id: syllabusNodes.id });
+  const [leaf] = await db
+    .insert(syllabusNodes)
+    .values({
+      parentId: root?.id,
+      title: "Fixture Topic",
+      done: true,
+      revisionCount: 2,
+      dueOn: "2027-02-01",
+    })
+    .returning({ id: syllabusNodes.id });
+  await db.insert(revisionLog).values({
+    rootNodeId: root?.id as string,
+    entries: [{ id: leaf?.id as string, revisionCount: 1, dueOn: null }],
+  });
+  await db
+    .update(jobPostings)
+    .set({
+      syllabusRootId: root?.id,
+      vacancyBreakdown: { "cat:gen": 3, "cat:obc": 2, "special:pwbd": 1 },
+    })
+    .where(eq(jobPostings.id, first.jobId));
 
   const { bytes } = await createBackup({
     db,

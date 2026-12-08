@@ -64,7 +64,6 @@ export function AgeSection({
   deadline,
 }: AgeSectionProps) {
   const [year, setYear] = useState(draft.asOn.slice(0, 4));
-  const [keptFor, setKeptFor] = useState<string>();
   const preview = (path: string, label: string) =>
     result.stored[path] === undefined ? undefined : `→ stored as ${result.stored[path]} ${label}`;
 
@@ -105,8 +104,7 @@ export function AgeSection({
   }, [draft.ageEnabled, draft.basis, draft.asOn, deadline, set]);
 
   const basis = draft.basis ?? "custom";
-  const askToMove =
-    shouldOfferAsOnUpdate(draft.basis, draft.asOn, deadline) && keptFor !== deadline;
+  const askToMove = shouldOfferAsOnUpdate(draft.basis, draft.asOn, deadline);
   const uncovered = uncoveredOwnKeys(draft, profile);
   const confirmed = result.signature !== "" && draft.confirmedBounds === result.signature;
 
@@ -181,7 +179,7 @@ export function AgeSection({
                 <Button onClick={() => set({ asOn: deadline as string })}>
                   Move cutoff to {deadline}
                 </Button>
-                <Button onClick={() => setKeptFor(deadline)}>Keep {draft.asOn}</Button>
+                <Button onClick={() => set({ basis: "custom" })}>Keep {draft.asOn}</Button>
               </div>
             </div>
           )}

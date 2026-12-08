@@ -11,8 +11,10 @@ import {
   refQualificationLevels,
   refRegions,
   reminderDismissals,
+  revisionLog,
   settings,
   stageHistory,
+  syllabusNodes,
   tasks,
 } from "../db/schema";
 import type { schemas } from "../db/validation";
@@ -92,6 +94,15 @@ export const REGISTRY: readonly TableSpec[] = [
     exported: true,
     omit: ["embedding", "embeddingModel"],
   },
+  // Before `job_postings`, which links to a syllabus root (ADR 0016).
+  {
+    name: "syllabus_nodes",
+    table: syllabusNodes,
+    schema: "syllabusNodes",
+    since: 7,
+    exported: true,
+  },
+  { name: "revision_log", table: revisionLog, schema: "revisionLog", since: 7, exported: true },
   {
     name: "job_postings",
     table: jobPostings,

@@ -110,6 +110,18 @@ describe.each(versions)("restoring the schema-%i fixture", (version) => {
     expect(await count("reminder_dismissals")).toBe(1);
     // Focus skills came with schema 6.
     expect(await count("profile where focus_skills is not null")).toBe(version >= 6 ? 1 : 0);
+    // The syllabus came with schema 7: a root, its topic, one log row and a job linked to the root.
+    expect(await count("syllabus_nodes")).toBe(version >= 7 ? 2 : 0);
+    expect(await count("revision_log")).toBe(version >= 7 ? 1 : 0);
+    expect(
+      await count(
+        "job_postings where syllabus_root_id in (select id from syllabus_nodes where parent_id is null)",
+      ),
+    ).toBe(version >= 7 ? 1 : 0);
+    // Vacancies by category came with schema 8.
+    expect(await count("job_postings where vacancy_breakdown is not null")).toBe(
+      version >= 8 ? 1 : 0,
+    );
     // The lookup tables came with schema 2; seeding fills the seeded rows either way.
     expect(await count("ref_categories where is_custom = 1")).toBe(version >= 2 ? 1 : 0);
     expect(await count("ref_regions")).toBeGreaterThan(20);

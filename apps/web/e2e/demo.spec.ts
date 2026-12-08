@@ -5,6 +5,7 @@ const SCREENS = [
   { path: "/government", heading: "Government" },
   { path: "/private", heading: "Private / IT" },
   { path: "/backlog", heading: "Backlog" },
+  { path: "/learn", heading: "Learn" },
   { path: "/backlog/duplicates", heading: "Possible duplicates" },
   { path: "/profile", heading: "Profile" },
   { path: "/settings", heading: "Settings" },
@@ -75,6 +76,26 @@ test.describe("the demo", () => {
     await page.goto("/");
     const panel = page.locator("section[aria-labelledby=next-skill]");
     await expect(panel.getByRole("listitem").first()).toContainText("Needed by");
+  });
+
+  test("shows the study plan and the seats by category, neither of them editable", async ({
+    page,
+  }) => {
+    const main = page.getByRole("main");
+    await page.goto("/learn");
+    await expect(main.getByText("Programming and data structures")).toBeVisible();
+    await expect(main.getByText("3 / 4 done · 75% · 2 due")).toBeVisible();
+    await expect(main.getByRole("checkbox", { name: "Mark Recursion done" })).toBeDisabled();
+    await expect(main.getByRole("button", { name: /^(Add|Edit|Delete|Revise)/ })).toHaveCount(0);
+
+    await page.goto("/government");
+    await main.getByRole("link", { name: "Data Entry Supervisor" }).click();
+    const seats = main.getByRole("region", { name: "Vacancies by category" });
+    await expect(seats.getByRole("row", { name: /OBC your category 6/ })).toBeVisible();
+    await expect(
+      seats.getByText("The categories add up to 24, but the total is 25."),
+    ).toBeVisible();
+    await expect(seats.getByRole("link")).toHaveCount(0);
   });
 
   test("a government job shows its eligibility checks", async ({ page }) => {

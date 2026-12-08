@@ -4,12 +4,18 @@ import { zipSync } from "fflate";
 import { deriveBackupKey, encryptPayload } from "./crypto";
 import type { Manifest } from "./manifest";
 import { openBackup } from "./read";
+import { EXPORTED } from "./registry";
 import { readSchemaVersion } from "./schema-version";
 
 /** The schema version of this build, so a test never hardcodes one that the next migration makes stale. */
 export const CURRENT_SCHEMA_VERSION = readSchemaVersion(
   fileURLToPath(new URL("../../drizzle", import.meta.url)),
 );
+
+/** Removes the tables that did not exist yet at `version`, as a backup made then would lack them. */
+export function dropTablesNewerThan(tables: BackupDraft["tables"], version: number) {
+  for (const spec of EXPORTED) if (spec.since > version) delete tables[spec.name];
+}
 
 export type BackupDraft = {
   tables: Record<string, Record<string, unknown>[]>;

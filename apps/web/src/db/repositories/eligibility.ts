@@ -5,6 +5,7 @@ import type {
   EligibilityResult,
   Lookups as EngineLookups,
 } from "../../eligibility/types";
+import type { StaleCutoff } from "../../jobs/reminders";
 import {
   applications,
   jobPostings,
@@ -210,6 +211,37 @@ export async function listVerdictChanges(db: Executor): Promise<VerdictChange[]>
     .where(isNotNull(applications.eligibilityChangedAt))
     .orderBy(desc(applications.eligibilityChangedAt));
   return rows as VerdictChange[];
+}
+
+/**
+ * Government applications (not rejected) whose cutoff is set to follow the last date but no longer
+ * equals it. The form saves "keep this date" as a custom cutoff, so a mismatch here was not chosen.
+ */
+export async function listStaleCutoffs(db: Executor): Promise<StaleCutoff[]> {
+  const rows = await db
+    .select({
+      applicationId: applications.id,
+      jobId: jobPostings.id,
+      organization: jobPostings.organization,
+      title: jobPostings.title,
+      deadlineOn: jobPostings.deadlineOn,
+      criteria: jobPostings.eligibilityCriteria,
+    })
+    .from(applications)
+    .innerJoin(jobPostings, eq(applications.jobId, jobPostings.id))
+    .where(
+      and(
+        eq(jobPostings.sectorType, "GOVERNMENT"),
+        isNotNull(jobPostings.deadlineOn),
+        ne(applications.lifecycleStage, "REJECTED"),
+      ),
+    );
+  return rows.flatMap(({ criteria, deadlineOn, ...row }) => {
+    const age = eligibilityCriteriaSchema.safeParse(criteria).data?.age;
+    return deadlineOn !== null && age?.as_on_basis === "last_date" && age.as_on !== deadlineOn
+      ? [{ ...row, deadlineOn, asOn: age.as_on }]
+      : [];
+  });
 }
 
 /** Sets or clears the user's override. Recomputes never touch it. False when the application does not exist. */
