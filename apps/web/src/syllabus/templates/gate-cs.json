@@ -1,0 +1,148 @@
+{
+  "key": "gate-cs",
+  "version": "2027.1",
+  "title": "GATE CS core (2027)",
+  "sourceUrl": "https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf",
+  "nodes": [
+    {
+      "title": "Engineering Mathematics",
+      "children": [
+        {
+          "title": "Discrete Mathematics",
+          "children": [
+            { "title": "Propositional and first order logic" },
+            { "title": "Sets, relations, functions, partial orders and lattices" },
+            { "title": "Monoids, Groups" },
+            { "title": "Graphs: connectivity, matching, colouring" },
+            { "title": "Combinatorics: counting, recurrence relations, generating functions" }
+          ]
+        },
+        {
+          "title": "Linear Algebra",
+          "children": [
+            { "title": "Matrices, determinants" },
+            { "title": "System of linear equations" },
+            { "title": "Eigenvalues and eigenvectors" },
+            { "title": "LU decomposition" }
+          ]
+        },
+        {
+          "title": "Calculus",
+          "children": [
+            { "title": "Limits, continuity and differentiability" },
+            { "title": "Maxima and minima" },
+            { "title": "Mean value theorem" },
+            { "title": "Integration" }
+          ]
+        },
+        {
+          "title": "Probability and Statistics",
+          "children": [
+            { "title": "Random variables" },
+            { "title": "Uniform, normal, exponential, Poisson and binomial distributions" },
+            { "title": "Mean, median, mode and standard deviation" },
+            { "title": "Conditional probability and Bayes theorem" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Digital Logic",
+      "children": [
+        {
+          "title": "Boolean algebra and minimization (algebraic technique, Karnaugh map, tabular method)"
+        },
+        { "title": "Design of combinational and sequential circuits" },
+        { "title": "Number representation and arithmetic (fixed and floating point)" }
+      ]
+    },
+    {
+      "title": "Computer Organization and Architecture",
+      "children": [
+        { "title": "Instruction set and addressing modes" },
+        { "title": "Design of arithmetic and logic unit (ALU)" },
+        { "title": "Design of control unit (hardwired and microprogrammed)" },
+        { "title": "Memory interfacing and hierarchy (performance, cache memory mapping)" },
+        { "title": "I/O interface (interrupt and DMA)" },
+        { "title": "Instruction pipelining, pipeline hazards" }
+      ]
+    },
+    {
+      "title": "Programming and Data Structures",
+      "children": [
+        { "title": "Programming in C" },
+        { "title": "Recursion" },
+        {
+          "title": "Arrays, stacks, queues, linked lists, trees, binary search trees, binary heaps, graphs"
+        }
+      ]
+    },
+    {
+      "title": "Algorithms",
+      "children": [
+        { "title": "Searching, sorting, hashing" },
+        { "title": "Asymptotic worst case time and space complexity" },
+        {
+          "title": "Algorithm design techniques: greedy, dynamic programming and divide-and-conquer"
+        },
+        { "title": "Graph traversals, minimum spanning trees, shortest paths" }
+      ]
+    },
+    {
+      "title": "Theory of Computation",
+      "children": [
+        { "title": "Regular expressions and finite automata" },
+        { "title": "Context-free grammars and push-down automata" },
+        { "title": "Regular and context-free languages, pumping lemma" },
+        { "title": "Turing machines and undecidability" }
+      ]
+    },
+    {
+      "title": "Compiler Design",
+      "children": [
+        { "title": "Lexical analysis, parsing, syntax-directed translation" },
+        { "title": "Runtime environments" },
+        { "title": "Intermediate code generation" },
+        { "title": "Local optimisation" },
+        {
+          "title": "Data flow analyses: constant propagation, liveness analysis, common sub expression elimination"
+        }
+      ]
+    },
+    {
+      "title": "Operating System",
+      "children": [
+        { "title": "System calls, processes, threads, inter-process communication" },
+        { "title": "Concurrency and synchronization" },
+        { "title": "Deadlock" },
+        { "title": "CPU and I/O scheduling" },
+        { "title": "Memory management and virtual memory" },
+        { "title": "File systems" }
+      ]
+    },
+    {
+      "title": "Databases",
+      "children": [
+        { "title": "ER-model" },
+        { "title": "Relational model: relational algebra, tuple calculus, SQL" },
+        { "title": "Integrity constraints, normal forms" },
+        { "title": "File organization, indexing (e.g., B and B+ trees)" },
+        { "title": "Transactions and concurrency control" }
+      ]
+    },
+    {
+      "title": "Computer Networks",
+      "children": [
+        { "title": "Principles of Layering" },
+        {
+          "title": "Basics of switching (circuit, packet and virtual circuit) and performance metrics"
+        },
+        { "title": "Data link layer: error detection, Medium Access Control, Ethernet" },
+        { "title": "Distance vector and link state routing" },
+        { "title": "IPv4: Fragmentation, CIDR Notation, Network Address Translation" },
+        { "title": "TCP: flow control and congestion control, socket API" },
+        { "title": "DNS and HTTP" }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import {
   undoRevisionAction,
 } from "../../app/(app)/learn/actions";
 import { dueLeaves, type RevisionRow } from "../../syllabus/revision";
+import type { TemplateSummary } from "../../syllabus/templates";
 import { buildForest, pathOptions, subtreeIds, type TreeNode } from "../../syllabus/tree";
 import { cn } from "../cn";
 import { ChevronIcon } from "../icons";
@@ -17,6 +18,7 @@ import { Empty } from "../ui/data-states";
 import { Dialog, DialogClose, DialogContent, useReturnFocus } from "../ui/dialog";
 import { useToast } from "../ui/toast";
 import { NodeDialog, type NodeTarget } from "./node-dialog";
+import { TemplateDialog } from "./template-dialog";
 
 export type LearnRow = RevisionRow & { notes: string | null; revisionCount: number };
 type Node = TreeNode<LearnRow>;
@@ -33,17 +35,19 @@ const actionClass =
 type Props = {
   rows: LearnRow[];
   readOnly: boolean;
+  templates: TemplateSummary[];
   /** Today's local date, from the server, so the page and the browser agree on what is due. */
   today: string;
   /** The latest revision that can still be undone. */
   undoable: { topics: number } | undefined;
 };
 
-export function LearnTree({ rows, readOnly, today, undoable }: Props) {
+export function LearnTree({ rows, readOnly, templates, today, undoable }: Props) {
   const toast = useToast();
   const forest = useMemo(() => buildForest(rows), [rows]);
   const [open, setOpen] = useState<Set<string>>(() => new Set(forest.map((root) => root.row.id)));
   const [target, setTarget] = useState<NodeTarget | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [deleting, setDeleting] = useState<{ node: Node; topics: number } | null>(null);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
@@ -66,6 +70,10 @@ export function LearnTree({ rows, readOnly, today, undoable }: Props) {
       parentId: parent?.row.id ?? null,
       parentTitle: parent?.row.title ?? null,
     });
+  }
+  function openTemplates(opener: HTMLElement) {
+    returnFocus.remember(opener);
+    setChoosing(true);
   }
   function openEdit(node: Node, opener: HTMLElement) {
     returnFocus.remember(opener);
@@ -143,6 +151,16 @@ export function LearnTree({ rows, readOnly, today, undoable }: Props) {
     setDeleting(null);
   }
 
+  const templateDialog = (
+    <TemplateDialog
+      open={choosing}
+      templates={templates}
+      onClose={() => setChoosing(false)}
+      onForked={show}
+      onReturnFocus={returnFocus.onCloseAutoFocus}
+    />
+  );
+
   if (forest.length === 0) {
     return (
       <>
@@ -150,9 +168,14 @@ export function LearnTree({ rows, readOnly, today, undoable }: Props) {
           title="No syllabus yet"
           action={
             readOnly ? undefined : (
-              <Button variant="accent" onClick={(event) => openAdd(null, event.currentTarget)}>
-                Add a subject
-              </Button>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="accent" onClick={(event) => openTemplates(event.currentTarget)}>
+                  Start from a template
+                </Button>
+                <Button onClick={(event) => openAdd(null, event.currentTarget)}>
+                  Add a subject
+                </Button>
+              </div>
             )
           }
         >
@@ -165,6 +188,7 @@ export function LearnTree({ rows, readOnly, today, undoable }: Props) {
           onSaved={show}
           onReturnFocus={returnFocus.onCloseAutoFocus}
         />
+        {templateDialog}
       </>
     );
   }
@@ -176,9 +200,14 @@ export function LearnTree({ rows, readOnly, today, undoable }: Props) {
           {plural(forest.length, "subject", "subjects")} · {plural(rows.length, "node", "nodes")}
         </p>
         {!readOnly && (
-          <Button variant="accent" onClick={(event) => openAdd(null, event.currentTarget)}>
-            Add a subject
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={(event) => openTemplates(event.currentTarget)}>
+              Start from a template
+            </Button>
+            <Button variant="accent" onClick={(event) => openAdd(null, event.currentTarget)}>
+              Add a subject
+            </Button>
+          </div>
         )}
       </div>
       {!readOnly && undoable && (
@@ -222,6 +251,7 @@ export function LearnTree({ rows, readOnly, today, undoable }: Props) {
         onSaved={show}
         onReturnFocus={returnFocus.onCloseAutoFocus}
       />
+      {templateDialog}
       <Dialog open={deleting !== null} onOpenChange={(next) => !next && setDeleting(null)}>
         {deleting && (
           <DialogContent

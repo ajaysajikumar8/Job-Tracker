@@ -6,6 +6,7 @@ import { ErrorState, Loading } from "../../../components/ui/data-states";
 import { loadSyllabus, loadUndoableRevision } from "../../../db/repositories/bound";
 import { isDemo } from "../../../demo";
 import { localDate } from "../../../jobs/table";
+import { loadTemplates, summarise } from "../../../syllabus/templates";
 
 export const metadata = { title: "Learn · Job Application Tracker" };
 
@@ -28,7 +29,9 @@ export default async function LearnPage() {
 async function Syllabus() {
   let nodes: Awaited<ReturnType<typeof loadSyllabus>>;
   let undoable: Awaited<ReturnType<typeof loadUndoableRevision>>;
+  let templates: ReturnType<typeof summarise>[];
   try {
+    templates = loadTemplates().map(summarise);
     [nodes, undoable] = await Promise.all([loadSyllabus(), loadUndoableRevision()]);
   } catch {
     return <ErrorState>Your syllabus could not be read.</ErrorState>;
@@ -45,5 +48,13 @@ async function Syllabus() {
       dueOn,
     }),
   );
-  return <LearnTree rows={rows} readOnly={isDemo()} today={localDate()} undoable={undoable} />;
+  return (
+    <LearnTree
+      rows={rows}
+      readOnly={isDemo()}
+      templates={templates}
+      today={localDate()}
+      undoable={undoable}
+    />
+  );
 }

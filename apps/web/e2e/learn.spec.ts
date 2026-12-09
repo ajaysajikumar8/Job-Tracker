@@ -54,6 +54,48 @@ test("a syllabus can be built, reordered, moved and deleted", async ({ page }) =
   await expect(main.getByText("No syllabus yet")).toBeVisible();
 });
 
+test("a template can be used twice, and each copy edited and deleted on its own", async ({
+  page,
+}) => {
+  await page.goto("/learn");
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+  const aptitude = "General Aptitude (GATE 2027)";
+
+  await expect(main.getByText("No syllabus yet")).toBeVisible();
+  await main.getByRole("button", { name: "Start from a template" }).click();
+  await expect(dialog.getByRole("link", { name: "Official syllabus" })).toHaveCount(2);
+  await expect(dialog.getByText("GATE CS core (2027)")).toBeVisible();
+  await dialog.getByRole("button", { name: `Use ${aptitude}` }).click();
+  await expect(main.getByRole("button", { name: `Edit ${aptitude}`, exact: true })).toBeVisible();
+  await expect(main.getByText("Verbal Aptitude")).toBeVisible();
+
+  // The same template again is a second, labelled copy.
+  await main.getByRole("button", { name: "Start from a template" }).click();
+  await dialog.getByRole("button", { name: `Use ${aptitude}` }).click();
+  await expect(
+    main.getByRole("button", { name: `Edit ${aptitude} (copy 2)`, exact: true }),
+  ).toBeVisible();
+
+  // Changing one copy leaves the other alone.
+  await main.getByRole("button", { name: `Edit ${aptitude}`, exact: true }).click();
+  await dialog.getByLabel("Name").fill("My aptitude");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(main.getByRole("button", { name: "Edit My aptitude", exact: true })).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: `Edit ${aptitude} (copy 2)`, exact: true }),
+  ).toBeVisible();
+
+  // Leave nothing behind for the tests that follow.
+  for (const name of ["My aptitude", `${aptitude} (copy 2)`]) {
+    await main.getByRole("button", { name: `Delete ${name}`, exact: true }).click();
+    await expect(dialog).toContainText("17 topics under it");
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(main.getByText("No syllabus yet")).toBeVisible();
+});
+
 test("topics can be ticked and revised, and the latest revision undone", async ({ page }) => {
   await page.goto("/learn");
   const main = page.getByRole("main");
