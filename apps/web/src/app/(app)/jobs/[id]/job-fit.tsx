@@ -82,7 +82,7 @@ export function JobFit({
       {state === "not_scored" && (
         <p className="text-small text-ink-3">
           Not scored yet. Its embeddings are not made: see{" "}
-          <Link href="/settings" className="underline">
+          <Link href="/settings/ai" className="underline">
             Settings
           </Link>
           .

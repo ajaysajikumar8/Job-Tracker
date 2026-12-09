@@ -41,7 +41,7 @@ export function embedHandlers(makeClient: (config: AiConfig) => AIClient): Handl
     const { model } = await resolveEmbeddingModel(db, config.embeddingModel);
     if ((await getPause(db))?.model === model) {
       throw new DeferTaskError(
-        "Embedding is paused: the model is not available. Try again from Settings.",
+        "Embedding is paused: the model is not available. Try again from Settings → AI.",
         NEEDS_USER_RETRY_MS,
       );
     }

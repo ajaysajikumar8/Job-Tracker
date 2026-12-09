@@ -168,8 +168,8 @@ export function scheduledBackupReminder(
     // Keyed on the attempt, so a dismissed warning returns when the retry fails too.
     triggerKey: String(last.lastAttemptAt),
     jobId: null,
-    href: "/settings",
-    actionLabel: "Open Settings",
+    href: "/settings/backups",
+    actionLabel: "Open Backups",
     severity: "bad",
     message: `The scheduled backup failed: ${last.lastError}`,
   };
@@ -191,8 +191,8 @@ export function scraperReminder(
     // Retries while offline are one situation: dismissed once, until a run succeeds again.
     triggerKey: unreachable ? `unreachable-${last.lastOkAt}` : String(last.finishedAt),
     jobId: null,
-    href: "/settings",
-    actionLabel: "Open Settings",
+    href: "/settings/scraper",
+    actionLabel: "Open Job scraper",
     severity: unreachable ? "warn" : "bad",
     message: `The job scraper's last run in ${label} failed: ${last.error}`,
   };
@@ -204,7 +204,7 @@ export function backupReminder(lastBackupAt: number | null, now: number): Remind
     type: "backup_stale",
     subject: "backup",
     jobId: null,
-    href: "/settings",
+    href: "/settings/backups",
     actionLabel: "Back up now",
     severity: "warn",
   } as const;
@@ -239,7 +239,7 @@ export function restoreReminder(
   if (!restore || now - restore.at > RESTORE_NOTICE_DAYS * DAY_MS) return undefined;
   const made = restore.backup_created_at.slice(0, 10);
   const saved = restore.pre_restore
-    ? ` What was here before is saved as ${restore.pre_restore} (see Settings).`
+    ? ` What was here before is saved as ${restore.pre_restore} (see Settings → Restore).`
     : "";
   const key = needsApiKey
     ? " Your API key is not stored in backups: enter it again in Settings → AI."
@@ -249,9 +249,9 @@ export function restoreReminder(
     subject: "restore",
     triggerKey: String(restore.at),
     jobId: null,
-    href: "/settings",
-    actionLabel: "Open Settings",
-    message: `Your data was restored from a backup made on ${made}.${saved}${key} If you use the browser clipper, pair it again in Settings.`,
+    href: "/settings/restore",
+    actionLabel: "Open Restore",
+    message: `Your data was restored from a backup made on ${made}.${saved}${key} If you use the browser clipper, pair it again in Settings → Browser clipper.`,
     severity: "warn",
   };
 }

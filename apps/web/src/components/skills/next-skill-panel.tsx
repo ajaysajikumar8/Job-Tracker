@@ -61,7 +61,7 @@ function nothingNext(gap: SkillGapView) {
     return (
       <>
         This needs AI skill extraction.{" "}
-        <Link href="/settings" className="font-semibold underline">
+        <Link href="/settings/ai" className="font-semibold underline">
           Turn AI on in Settings
         </Link>{" "}
         and skills are read from your private job descriptions.

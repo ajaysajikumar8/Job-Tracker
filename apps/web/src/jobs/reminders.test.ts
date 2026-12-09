@@ -175,7 +175,7 @@ describe("backupReminder", () => {
       type: "backup_stale",
       subject: "backup",
       triggerKey: "never",
-      href: "/settings",
+      href: "/settings/backups",
       actionLabel: "Back up now",
       severity: "warn",
     });
@@ -199,7 +199,7 @@ describe("backupReminder", () => {
 });
 
 describe("restoreReminder", () => {
-  const pair = "If you use the browser clipper, pair it again in Settings.";
+  const pair = "If you use the browser clipper, pair it again in Settings → Browser clipper.";
   const day = 86_400_000;
   const now = at(2026, 12, 1, 12);
   const restore = {
@@ -213,8 +213,8 @@ describe("restoreReminder", () => {
       type: "restore_done",
       subject: "restore",
       triggerKey: String(restore.at),
-      href: "/settings",
-      message: `Your data was restored from a backup made on 2026-11-28. What was here before is saved as pre-restore-x.zip (see Settings). ${pair}`,
+      href: "/settings/restore",
+      message: `Your data was restored from a backup made on 2026-11-28. What was here before is saved as pre-restore-x.zip (see Settings → Restore). ${pair}`,
     });
   });
 
@@ -227,7 +227,7 @@ describe("restoreReminder", () => {
   it("adds the API key hint only when the restored settings need a key", () => {
     const hint = "Your API key is not stored in backups: enter it again in Settings → AI.";
     expect(restoreReminder(restore, now, true)?.message).toBe(
-      `Your data was restored from a backup made on 2026-11-28. What was here before is saved as pre-restore-x.zip (see Settings). ${hint} ${pair}`,
+      `Your data was restored from a backup made on 2026-11-28. What was here before is saved as pre-restore-x.zip (see Settings → Restore). ${hint} ${pair}`,
     );
     expect(restoreReminder(restore, now, false)?.message).not.toContain("API key");
     expect(restoreReminder(restore, now)?.message).not.toContain("API key");
