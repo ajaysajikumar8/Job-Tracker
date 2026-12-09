@@ -12,6 +12,7 @@ import {
 import { BootstrapBanner } from "./bootstrap-banner";
 import { DemoBanner } from "./demo-banner";
 import { NavLink } from "./nav-link";
+import { SidebarMenu } from "./sidebar-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { WorkerBanner } from "./worker-banner";
 
@@ -52,49 +53,57 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <aside className="flex w-full shrink-0 flex-col gap-0.5 border-b border-line bg-surface px-3.5 py-5 md:sticky md:top-0 md:h-screen md:w-58 md:overflow-y-auto md:border-r md:border-b-0">
-        <div className="flex items-center gap-2.5 px-2.5 pb-4">
-          <span aria-hidden="true" className="grid size-6 place-items-center rounded-nav bg-ink">
-            <span className="size-2 bg-accent" />
-          </span>
-          <span className="font-display text-brand font-extrabold tracking-[-0.02em]">
-            Job Tracker
-          </span>
-        </div>
-        <nav aria-label="Primary" className="flex flex-col gap-0.5">
-          <Section>Overview</Section>
-          <NavLink href="/">
-            <DashboardIcon />
-            Dashboard
-          </NavLink>
-          <Section>Tracks</Section>
-          <NavLink href="/government">
-            <GovernmentIcon />
-            Government
-          </NavLink>
-          <NavLink href="/private">
-            <PrivateIcon />
-            Private / IT
-          </NavLink>
-          <Section>Intake</Section>
-          <BacklogLink />
-          <Section>Study</Section>
-          <NavLink href="/learn">
-            <LearningIcon />
-            Learn
-          </NavLink>
-        </nav>
-        <div className="mt-auto flex flex-col gap-3 border-t border-line pt-3">
-          <NavLink href="/profile">
-            <ProfileIcon />
-            Profile
-          </NavLink>
-          <NavLink href="/settings">
-            <SettingsIcon />
-            Settings
-          </NavLink>
-          <ThemeToggle />
-        </div>
+      <aside className="sticky top-0 z-30 flex max-h-dvh w-full shrink-0 flex-col gap-0.5 overflow-y-auto border-b border-line bg-surface px-3.5 py-2 md:h-screen md:w-58 md:border-r md:border-b-0 md:py-5">
+        <SidebarMenu
+          brand={
+            <div className="flex items-center gap-2.5 px-2.5 md:pb-4">
+              <span
+                aria-hidden="true"
+                className="grid size-6 place-items-center rounded-nav bg-ink"
+              >
+                <span className="size-2 bg-accent" />
+              </span>
+              <span className="font-display text-brand font-extrabold tracking-[-0.02em]">
+                Job Tracker
+              </span>
+            </div>
+          }
+        >
+          <nav aria-label="Primary" className="flex flex-col gap-0.5">
+            <Section>Overview</Section>
+            <NavLink href="/">
+              <DashboardIcon />
+              Dashboard
+            </NavLink>
+            <Section>Tracks</Section>
+            <NavLink href="/government">
+              <GovernmentIcon />
+              Government
+            </NavLink>
+            <NavLink href="/private">
+              <PrivateIcon />
+              Private / IT
+            </NavLink>
+            <Section>Intake</Section>
+            <BacklogLink />
+            <Section>Study</Section>
+            <NavLink href="/learn">
+              <LearningIcon />
+              Learn
+            </NavLink>
+          </nav>
+          <div className="mt-auto flex flex-col gap-3 border-t border-line pt-3">
+            <NavLink href="/profile">
+              <ProfileIcon />
+              Profile
+            </NavLink>
+            <NavLink href="/settings">
+              <SettingsIcon />
+              Settings
+            </NavLink>
+            <ThemeToggle />
+          </div>
+        </SidebarMenu>
       </aside>
       <main id="main" className="min-w-0 flex-1 px-4 pt-7 pb-12 md:px-10">
         <DemoBanner />

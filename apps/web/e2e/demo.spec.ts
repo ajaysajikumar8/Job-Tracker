@@ -53,6 +53,20 @@ test.describe("the demo", () => {
     expect(problems).toEqual([]);
   });
 
+  test("on a phone the menu stays closed until opened, then closes after a choice", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const primary = page.getByRole("navigation", { name: "Primary" });
+    await expect(primary).toBeHidden();
+    await page.getByRole("button", { name: "Menu" }).click();
+    await expect(primary).toBeVisible();
+    await primary.getByRole("link", { name: "Backlog" }).click();
+    await expect(page).toHaveURL(/\/backlog$/);
+    await expect(primary).toBeHidden();
+  });
+
   test("shows the invented tracker", async ({ page }) => {
     // While a screen streams in, a second copy of its content can sit hidden outside <main> for
     // a moment, so text on those screens is looked for inside it.
