@@ -7,7 +7,7 @@ import { reconcileEmbeddings } from "./db/repositories/embeddings";
 import { requestScrape } from "./db/repositories/scraper";
 import { loadEnvOrExit } from "./load-env";
 import { handlers } from "./worker/handlers";
-import { touchHeartbeat } from "./worker/heartbeat";
+import { otherWorker, touchHeartbeat } from "./worker/heartbeat";
 import { scheduleMaintenance } from "./worker/maintenance";
 import { createRunner } from "./worker/runner";
 
@@ -28,6 +28,14 @@ async function main() {
       });
     }
     return;
+  }
+
+  const other = await otherWorker();
+  if (other !== null) {
+    console.error(
+      `[worker] Another worker (process ${other}) is already running on this data folder, and two would take each other's tasks. Stop it with: kill ${other}`,
+    );
+    process.exit(1);
   }
 
   const { db, client } = await getDb();
