@@ -62,3 +62,8 @@ Nothing here needs Python. Its advantage is reading PDF tables, which is Phase 3
 - The worker cleans the Backlog when it starts and then hourly, not on the 03:00 hook, which a sleeping laptop misses.
 - A waiting item the scraper found is rejected once its last date has passed, or 60 days after it arrived when it has none. Rejected records untouched for 180 days are deleted, whichever way they arrived.
 - Clipped items are never rejected automatically, and clipping an item the scraper found makes it a clipped one.
+
+## Amendment (2026-12-09): more than one source
+
+ADR 0018 supersedes two statements above: that there is one source, and, in the 2026-12-06 amendment, that there is no "run now" button (see the ADR 0013 amendment of the same date). The rest still describes FreeJobAlert's adapter.
+

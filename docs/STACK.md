@@ -162,3 +162,4 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | [0015](adr/0015-passcode.md) | Proposed, on hold: passcode set only through `PASSCODE_HASH`, built before any use off localhost, separate from the clip token |
 | [0016](adr/0016-syllabus-data-model.md) | Syllabus: one `syllabus_nodes` table with progress on the leaves, derived parent figures, `revision_log` for undoing a cascade, a job links by `syllabus_root_id`; starter templates are files, forked by copy (amendment 2026-12-09) |
 | [0017](adr/0017-revision-schedule.md) | Revision counter with a fixed 1/3/7/21-day ladder on done leaves; reminders per subject derived at read time; undo of the latest revision |
+| [0018](adr/0018-scraper-sources.md) | Scraper sources: a chosen list with shared keywords, run state per source, "Check now" for all; Himalayas (remote jobs, one page of 20 a keyword) and Technopark (on-site jobs, whole list matched locally) as further sources |

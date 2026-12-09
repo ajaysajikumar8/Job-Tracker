@@ -67,3 +67,12 @@ When nothing answered at all in a run (no response, not an error status), which 
 ## Amendment (2026-12-06): how much of robots.txt is read
 
 Only the first 500 KiB, ending at a whole line, is parsed, the least RFC 9309 (section 2.5) allows. Parsing all of a crafted 5 MB file would stall the worker.
+
+## Amendment (2026-12-09): a run the user asks for
+
+"At most one run per source per day" now means one *automatic* run. Settings has a "Check now" button that queues a run at any time, with no waiting period after the last one. Nothing else loosens: a run still makes at most 50 requests, 5 seconds apart, reads robots.txt, and stops on a repeated 403 or 429. A site's request to wait (`holdUntil`) also still applies: the button is disabled until it ends. A manual run counts toward the back-off like any other. It is refused while another run is queued or going.
+
+## Amendment (2026-12-09): more than one source
+
+Every limit above now applies to each source on its own: its own daily run, back-off, request of the site to wait, and 50 requests. Himalayas (ADR 0018) is read through its public API, with the same user agent. Its robots.txt disallows `page=` on `/jobs` paths, including `/jobs/api/search?…&page=2`, so only the first page of a search is requested. Technopark's robots.txt (disallowing only `/cgi-bin/`) and its policy pages were read on the same date (ADR 0018, amendment).
+
