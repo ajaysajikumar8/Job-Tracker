@@ -22,7 +22,7 @@ export type StartBackupResult = { ok: true; alreadyQueued: boolean };
 export async function startBackupAction(): Promise<StartBackupResult> {
   assertWritable();
   const queued = await startBackup();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true, alreadyQueued: !queued };
 }
 
@@ -49,7 +49,7 @@ export async function startRestoreAction(input: unknown): Promise<StartRestoreRe
   if ((await startRestore(parsed.data)) === "busy") {
     return { ok: false, error: "A restore is already in progress." };
   }
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -64,14 +64,14 @@ export async function dismissRestoreFailureAction(): Promise<void> {
 export async function createClipTokenAction(): Promise<{ token: string }> {
   assertWritable();
   const token = await storeClipToken();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { token };
 }
 
 export async function revokeClipTokenAction(): Promise<void> {
   assertWritable();
   await removeClipToken();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
 }
 
 export type SaveScraperResult =
@@ -107,7 +107,7 @@ const NOT_STARTED = {
 export async function runScraperNowAction(): Promise<RunScraperResult> {
   assertWritable();
   const result = await startScrape();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return result.status === "queued"
     ? { ok: true, queued: result.sources }
     : { ok: false, error: NOT_STARTED[result.status] };

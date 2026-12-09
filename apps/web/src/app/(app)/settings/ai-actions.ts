@@ -26,7 +26,7 @@ export async function saveAiSettingsAction(input: unknown): Promise<AiActionResu
   if (!parsed.ok) return parsed;
   await storeAiOverrides(parsed.patch);
   await syncEmbeddings(); // turning Ollama on queues what has no vector yet
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -47,7 +47,7 @@ export async function saveByokKeyAction(key: unknown): Promise<AiActionResult> {
     };
   }
   await storeByokApiKey(parsed.data);
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -69,7 +69,7 @@ export async function resetAiFieldAction(field: unknown): Promise<AiActionResult
   if (!parsed.success) return { ok: false, errors: { form: "That setting does not exist." } };
   await removeAiField(parsed.data);
   await syncEmbeddings();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -79,7 +79,7 @@ export async function setCloudConsentAction(allowed: unknown): Promise<AiActionR
   const parsed = z.boolean().safeParse(allowed);
   if (!parsed.success) return { ok: false, errors: { form: "That is not a valid choice." } };
   await storeCloudConsent(parsed.data);
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
 
@@ -122,6 +122,6 @@ export async function embeddingAction(which: unknown): Promise<AiActionResult> {
     if (!probe.ok) return { ok: false, errors: { form: probe.problem } };
   }
   await embedActions[parsed.data]();
-  revalidatePath("/settings");
+  revalidatePath("/settings", "layout");
   return { ok: true };
 }
