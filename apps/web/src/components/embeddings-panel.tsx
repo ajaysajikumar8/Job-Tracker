@@ -57,7 +57,7 @@ export function EmbeddingsPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className={label}>Embeddings</h3>
+      <h2 className={label}>Embeddings</h2>
       <p className="text-body text-ink-2">
         {done} of {plural(everything, "item", "items")} ready for matching (private jobs with a
         description, and your profile).

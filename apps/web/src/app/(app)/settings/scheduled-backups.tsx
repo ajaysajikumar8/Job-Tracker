@@ -11,9 +11,9 @@ export function ScheduledBackups({
   const failure = folder && last?.folder === folder ? last.lastError : null;
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="font-mono text-label tracking-widest text-ink-3 uppercase">
+      <h2 className="font-mono text-label tracking-widest text-ink-3 uppercase">
         Automatic backups
-      </h3>
+      </h2>
       {folder ? (
         <>
           <p className="text-body text-ink-2">

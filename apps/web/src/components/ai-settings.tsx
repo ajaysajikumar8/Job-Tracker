@@ -19,6 +19,7 @@ import { Field, Input } from "./ui/field";
 import { Select } from "./ui/select";
 import { Chip } from "./ui/status-chip";
 import { Switch } from "./ui/switch";
+import { useToast } from "./ui/toast";
 
 type TextField = Exclude<AiField, "mode" | "byok_api_key" | "text_provider">;
 
@@ -46,6 +47,7 @@ export function AiSettings({
   embeddings: EmbeddingStatus;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const initial = (field: TextField) => view.fields[field].value ?? "";
   const [mode, setMode] = useState(view.fields.mode.value as string);
   const [draft, setDraft] = useState<Draft>(
@@ -93,6 +95,7 @@ export function AiSettings({
 
   async function run(
     name: string,
+    done: string,
     action: () => Promise<{ ok: true } | { ok: false; errors: Record<string, string> }>,
   ) {
     setBusy(name);
@@ -100,6 +103,7 @@ export function AiSettings({
     const result = await action();
     if (result.ok) {
       setReports(null); // they described the settings as they were
+      toast({ title: done });
       router.refresh();
     } else setErrors(result.errors);
     setBusy(null);
@@ -107,7 +111,7 @@ export function AiSettings({
   }
 
   const save = () =>
-    run("save", () =>
+    run("save", "Saved", () =>
       saveAiSettingsAction({
         ...(modeChanged ? { mode } : {}),
         ...(readerChanged ? { text_provider: textProvider } : {}),
@@ -117,7 +121,12 @@ export function AiSettings({
 
   async function toggleConsent(next: boolean) {
     setConsent(next);
-    if (!(await run("consent", () => setCloudConsentAction(next)))) setConsent(!next);
+    if (
+      !(await run("consent", next ? "Consent given" : "Consent withdrawn", () =>
+        setCloudConsentAction(next),
+      ))
+    )
+      setConsent(!next);
   }
 
   async function test() {
@@ -139,7 +148,9 @@ export function AiSettings({
             type="button"
             className="cursor-pointer text-caption font-semibold text-ink underline disabled:opacity-50"
             disabled={busy !== null}
-            onClick={() => run(`reset:${field}`, () => resetAiFieldAction(field))}
+            onClick={() =>
+              run(`reset:${field}`, "Reset to default", () => resetAiFieldAction(field))
+            }
           >
             Reset to default
           </button>
@@ -210,7 +221,7 @@ export function AiSettings({
 
       {mode === "ollama" && (
         <div className="flex flex-col gap-4">
-          <h3 className={label}>Ollama, {where}</h3>
+          <h2 className={label}>Ollama, {where}</h2>
           <p className="text-small text-ink-2">
             {ollamaHere
               ? "Runs the models on this computer. Nothing is sent anywhere. Ollama must be installed, with the two models below pulled."
@@ -229,7 +240,7 @@ export function AiSettings({
 
       {own && (
         <div className="flex flex-col gap-4">
-          <h3 className={label}>Your own provider</h3>
+          <h2 className={label}>Your own provider</h2>
           <p className="text-small text-ink-2">
             Sends job descriptions to the provider you choose, with your own key. Your profile and
             resume are sent only if you allow it below.
@@ -258,7 +269,7 @@ export function AiSettings({
                 loading={busy === "key"}
                 disabled={busy !== null || key.trim() === "" || changed.includes("byok_base_url")}
                 onClick={async () => {
-                  if (await run("key", () => saveByokKeyAction(key))) setKey("");
+                  if (await run("key", "Key saved", () => saveByokKeyAction(key))) setKey("");
                 }}
               >
                 Save key
@@ -274,7 +285,7 @@ export function AiSettings({
           {consentSwitch}
           {providerReady && (
             <div className="flex flex-col gap-4 border-t border-line pt-4">
-              <h3 className={label}>If you also use Ollama {where}</h3>
+              <h2 className={label}>If you also use Ollama {where}</h2>
               <Field label="Read text first with" error={errors.text_provider}>
                 <Select
                   options={[
@@ -346,19 +357,11 @@ export function AiSettings({
           {testError}
         </p>
       )}
-      {embeddings.state !== "off" && (
-        <EmbeddingsPanel
-          status={embeddings}
-          cloud={view.fields.mode.value === "byok"}
-          ollamaWhere={where}
-        />
-      )}
-
       {reports && !dirty && (
         <div className="flex flex-col gap-4" role="status">
           {reports.map((report) => (
             <div key={report.provider} className="flex flex-col gap-2">
-              <h3 className={label}>{providers[report.provider]}</h3>
+              <h2 className={label}>{providers[report.provider]}</h2>
               {"setup" in report ? (
                 <Result tone="warn" name="Not set up" text={report.setup} />
               ) : (
@@ -381,6 +384,13 @@ export function AiSettings({
             </div>
           ))}
         </div>
+      )}
+      {embeddings.state !== "off" && (
+        <EmbeddingsPanel
+          status={embeddings}
+          cloud={view.fields.mode.value === "byok"}
+          ollamaWhere={where}
+        />
       )}
     </div>
   );

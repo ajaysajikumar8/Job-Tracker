@@ -51,7 +51,7 @@ export function ScraperRuns({ runs, latest, on, keywords, now }: Props) {
   if (runs.length === 0) return null;
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="font-mono text-label tracking-widest text-ink-3 uppercase">Runs</h3>
+      <h2 className="font-mono text-label tracking-widest text-ink-3 uppercase">Runs</h2>
       <ul className="flex flex-col border-b border-ink">
         {runs.map((row) => (
           <SourceRuns

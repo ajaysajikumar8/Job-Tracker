@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startRestoreAction } from "../app/(app)/settings/actions";
+import { formatSize } from "../backup/format-size";
 import { nextView, type RestoreView, startView } from "../backup/restore-poll";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent } from "./ui/dialog";
@@ -19,7 +20,6 @@ type Props = {
 const POLL_MS = 1500;
 const RECONNECT_MS = 1000;
 const KEY_PATTERN = /^[0-9a-fA-F]{64}$/;
-const formatSize = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** Choose a backup, type its recovery key, and replace everything with it. */
 export function RestoreSection(props: Props) {
@@ -112,9 +112,6 @@ export function RestoreSection(props: Props) {
 
   return (
     <div className="flex flex-col items-start gap-3">
-      <h3 className="font-mono text-label tracking-widest text-ink-3 uppercase">
-        Restore from a backup
-      </h3>
       <p className="text-body text-ink-2">
         Replaces everything here with the contents of a backup. A copy of your current data is saved
         first, and the app restarts to finish.
@@ -124,7 +121,7 @@ export function RestoreSection(props: Props) {
         type="file"
         accept=".zip,application/zip"
         aria-label="Backup file"
-        className="text-body"
+        className="text-body text-ink-2 file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-sm file:border file:border-ink file:bg-surface file:px-4 file:text-body file:font-semibold file:text-ink hover:file:bg-surface-2 disabled:opacity-50 disabled:file:cursor-not-allowed"
         disabled={running || pending || reconnecting}
         onChange={(event) => {
           setFile(event.target.files?.[0] ?? null);

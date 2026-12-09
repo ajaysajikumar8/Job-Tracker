@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "../../../components/ui/dialog";
+import { useToast } from "../../../components/ui/toast";
 import { createClipTokenAction, revokeClipTokenAction } from "./actions";
 
 type Props = {
@@ -28,6 +29,7 @@ const COPY = {
 
 export function ClipperPairing({ pairedSince }: Props) {
   const router = useRouter();
+  const toast = useToast();
   const [token, setToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,6 +54,7 @@ export function ClipperPairing({ pairedSince }: Props) {
   const revoke = () =>
     run(async () => {
       await revokeClipTokenAction();
+      toast({ title: "Pairing code revoked" });
       return null;
     });
 
