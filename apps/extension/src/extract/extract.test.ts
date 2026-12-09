@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import { extract } from "./extract";
 import governmentNotice from "./fixtures/government-notice.html?raw";
 import jobBoard from "./fixtures/job-board.html?raw";
+import linkedin from "./fixtures/linkedin-search.html?raw";
 import listing from "./fixtures/listing.html?raw";
+import naukri from "./fixtures/naukri-job.html?raw";
 
 function read(html: string, timeZone = "Asia/Kolkata") {
   const page = new DOMParser().parseFromString(html, "text/html");
@@ -54,6 +56,123 @@ describe("a job board with structured data", () => {
       deadline_on: "2027-03-16",
       deadline_time: "00:59",
     });
+  });
+});
+
+const happy = (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM;
+
+/** Reads a page as if it were open at `url`. */
+function readAt(url: string, html: string) {
+  happy.setURL(url);
+  try {
+    return read(html);
+  } finally {
+    happy.setURL("about:blank");
+  }
+}
+
+describe("a LinkedIn job page", () => {
+  const read_ = (html: string) =>
+    readAt("https://www.linkedin.com/jobs/search-results/?currentJobId=1", html);
+
+  it("takes the title, the company and only the description, not the whole page", () => {
+    const candidate = read_(linkedin);
+    expect(candidate.title).toBe("Software Engineer – Full Stack @Kochi");
+    expect(candidate.organization).toBe("Example Labs");
+    expect(candidate.sector_type).toBe("PRIVATE");
+    expect(candidate.work_model).toBe("onsite");
+    expect(candidate.description_text).toContain("Build APIs in TypeScript.");
+    expect(candidate.description_text).toContain("Own services end to end");
+    for (const other of ["About the job", "Determine your fit", "blurb", "Medical", "… more"]) {
+      expect(candidate.description_text).not.toContain(other);
+    }
+    expect(candidate.deadline_on).toBeUndefined();
+  });
+
+  it("keeps the whole description when it holds an ellipsis and 'more' of its own", () => {
+    const candidate = read_(linkedin.replace("Review code", "Learn … more about us"));
+    expect(candidate.description_text).toContain("Learn … more about us");
+    expect(candidate.description_text).toContain("Join a small team.");
+    expect(candidate.description_text).not.toMatch(/… more$/);
+  });
+
+  it.each([
+    ["Hybrid", "hybrid"],
+    ["Remote", "remote"],
+  ])("reads a %s chip", (label, model) => {
+    expect(read_(linkedin.replace(">On-site<", `>${label}<`)).work_model).toBe(model);
+  });
+
+  it("does not take the work model from the job list or from the description", () => {
+    const candidate = read_(
+      linkedin.replace('<span class="makpill">On-site</span>', "").replace("Review code", "Remote"),
+    );
+    expect(candidate.work_model).toBeUndefined();
+    expect(candidate.description_text).toContain("Remote");
+  });
+
+  it("falls back to the tab title for the company, and leaves the description out without its heading", () => {
+    const candidate = read_(
+      linkedin
+        .replace('aria-label="Company, Example Labs."', "")
+        .replace("About the job</h2>", "Overview</h2>"),
+    );
+    expect(candidate.organization).toBe("Example Labs");
+    expect(candidate.description_text).toBeUndefined();
+  });
+});
+
+describe("a Naukri job page", () => {
+  const read_ = (html: string) => readAt("https://www.naukri.com/job-listings-example-1", html);
+
+  it("takes the structured data, the header's work model and openings, and no deadline", () => {
+    expect(read_(naukri)).toEqual({
+      sector_type: "PRIVATE",
+      title: "Fullstack Developer",
+      organization: "Example Staffing",
+      description_text: [
+        "Build web applications.",
+        "",
+        "Role: Product Engineer",
+        "Industry Type: IT Services & Consulting",
+        "Education",
+        "UG: B.Tech / B.E.",
+        "",
+        "Key Skills: Fullstack Development, Node.js, React.js",
+      ].join("\n"),
+      reference: "081226000001",
+      work_model: "remote",
+      vacancies: 2,
+    });
+  });
+
+  it("keeps the structured description when the page has no job description section", () => {
+    const candidate = read_(naukri.replace("styles_job-desc-container__x", "styles_other__x"));
+    expect(candidate.description_text).toBe("Build web applications.");
+  });
+
+  it.each([
+    ["Hybrid", "hybrid"],
+    ["Work from office", "onsite"],
+  ])("reads a %s label", (label, model) => {
+    expect(read_(naukri.replace(">Remote<", `>${label}<`)).work_model).toBe(model);
+  });
+
+  it("leaves the work model empty when the header has no label, and ignores a label elsewhere", () => {
+    const candidate = read_(
+      naukri.replace('<span class="styles_jhc__wfhmode-link__x">Remote</span>', ""),
+    );
+    expect(candidate.work_model).toBeUndefined();
+  });
+
+  it("leaves the openings empty when they are not a plain number", () => {
+    expect(read_(naukri.replace("<span>2</span>", "<span>100+</span>")).vacancies).toBeUndefined();
+  });
+
+  it("does not take a deadline from the text of the page either", () => {
+    expect(
+      read_(naukri.replace("Apply to this job", "Last date to apply: 05/03/2027")),
+    ).not.toHaveProperty("deadline_on");
   });
 });
 

@@ -72,7 +72,9 @@ Clipping a page again updates a pending item. A job you accepted gets only a new
 ### What it reads
 
 - Structured job data when the page has it; otherwise the title, the visible text and an English application deadline that is stated once.
-- Without structured data the organisation, reference and vacancy count stay empty. The sector is always left for you.
+- On LinkedIn it reads the job's title, company, "About the job" text and work model (from the On-site, Hybrid or Remote label, not the text), in English, and sets the sector to Private. If LinkedIn changes its layout, a field it cannot find stays empty.
+- On Naukri it reads the structured data, plus the full job description section (the role details and the key skills, which come after the description as `Key Skills: …`), the work model (Remote, Hybrid or Work from office; an in-office job shows no label, so it stays empty) and the number of openings from the job header. It sets the sector to Private and ignores Naukri's "valid through" date, which is an automatic expiry, not a closing date. The organisation is the one in the structured data, which for a recruiter's post is the recruiter.
+- Without structured data the organisation, reference and vacancy count stay empty. Elsewhere the sector is left for you.
 - Numeric dates are read day first: `03/05/2027` becomes 3 May. Check dates on sites that write the month first.
 - Where Chrome does not let it read a page (for example the PDF viewer or the web store), it takes only the address and title. Browser pages and local files cannot be clipped.
 
