@@ -126,7 +126,7 @@ To use another folder or port, set `DATA_DIR` and `WEB_PORT` in `.env.local`. Se
 
 ## Backups and restore
 
-Open **Settings → Data and privacy**.
+Open **Settings → Backups** to back up and **Settings → Restore** to restore.
 
 - **Back up now** writes an encrypted `.zip` to `data/backups/` that you can download. It is encrypted with your recovery key (AES-256-GCM). Your API key (if any), the clipper's pairing code and the AI vectors are left out, so pair the extension again after a restore. After a restore the vectors are rebuilt: automatically with Ollama, and only after you confirm with a cloud provider (it can cost money).
 - **Restore** takes a backup file and asks for the recovery key that made it. Your current data is backed up first (`pre-restore-*.zip`, the latest three are kept), then the app restarts to swap the data in. You can also restore from the first-run screen on a fresh install.
@@ -166,7 +166,7 @@ Before any database migration the app copies your database to `data/backups/pre-
 
 ## Optional AI
 
-Settings → **AI (optional)** has three modes: **Off** (default), **Ollama** (a model on your computer) and **Your own provider** (any OpenAI-compatible endpoint with your key). Every field is set there (there are no AI environment variables) and has a **Reset to default**. **Test connection** checks the setup in plain words.
+Settings → **AI** has three modes: **Off** (default), **Ollama** (a model on your computer) and **Your own provider** (any OpenAI-compatible endpoint with your key). Every field is set there (there are no AI environment variables) and has a **Reset to default**. **Test connection** checks the setup in plain words.
 
 ### With Ollama
 

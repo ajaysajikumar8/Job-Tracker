@@ -10,9 +10,9 @@ test("a clip reaches the tracker through the Backlog, once", async ({ page, requ
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
-  await page.goto("/settings");
+  await page.goto("/settings/clipper");
   await page.getByRole("button", { name: "Create pairing code" }).click();
-  const code = await page.locator("section[aria-labelledby=clipper-heading] code").textContent();
+  const code = await page.locator("main code").textContent();
 
   const clip = {
     clip_id: randomUUID(),

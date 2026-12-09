@@ -79,6 +79,7 @@ All colours are CSS variables, exposed through the Tailwind theme. Light and dar
 
 - **Shell:** a fixed-flex sidebar (about 232px, `--sf`, right hairline) and a fluid main area (`padding: 28px 40px 48px`). Desktop-first per the PRD. Layouts reflow with `flex-wrap` but are not optimised for phones in Phases 1 and 2. This is a deliberate project override of the author's general mobile-first habit, made because of the dense tables, syllabus trees and the extension.
 - **Page header:** a mono `label`, then the `display` title, then one line of context, with the primary action on the right.
+- **Settings:** one page per setting under `/settings/<name>`, with a plain secondary nav in two groups (Data, Connections): a column from `md` up, wrapped rows below. Each page has its own header, a loading skeleton and an error state with Retry. No tabs and no index page.
 - **Panels:** `1px solid var(--ink)` for the main data container, `1px solid var(--line)` for secondary ones. No shadows, except dialogs and popovers.
 - **Dashboard:** asymmetric. Unequal flex columns (for example 7:5 and 4:7), not a uniform grid of identical cards.
 - **Texture:** the dot grid (`radial-gradient(var(--dot) 1px, transparent 1px)`, 14px) on empty states and background areas only. **Never inside a data table.**
@@ -152,7 +153,7 @@ Short and meaningful, CSS only: hover and state transitions at 150ms (`backgroun
 ## Mockup follow-ups (not blocking the build)
 
 - **Age limits** (`AddJob`, `Government`): the mockups pre-fill "standard central rules" and shows "18–32 +3". ADR 0010 stores final limits per category on each job and has no pre-filled rules. The form needs a General limit, rows for other categories or flags, and a line for the user's own category. The table should show the limit that applies to the user.
-- **Settings → Data & privacy:** use "encrypted backup", not "a ZIP (JSON + PDFs)", and state that the recovery key is not inside the backup (ADR 0008).
+- **Settings → Backups:** use "encrypted backup", not "a ZIP (JSON + PDFs)", and state that the recovery key is not inside the backup (ADR 0008).
 - **Loading, empty and error states** are drawn for six screens (Dashboard, Government, Private, Backlog, Revisions, Skill gaps). The other data views (Sources, Learning, Templates, Job detail, Preparedness) still need them.
 - **Onboarding:** domicile, degree and skills should be searchable comboboxes (no combobox found).
 - **In-flight progress** is drawn for Add job only. Onboarding, Settings, backup, restore and AI actions need it.

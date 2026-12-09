@@ -8,7 +8,12 @@ const SCREENS = [
   { path: "/learn", heading: "Learn" },
   { path: "/backlog/duplicates", heading: "Possible duplicates" },
   { path: "/profile", heading: "Profile" },
-  { path: "/settings", heading: "Settings" },
+  { path: "/settings/backups", heading: "Backups" },
+  { path: "/settings/restore", heading: "Restore" },
+  { path: "/settings/recovery-key", heading: "Recovery key" },
+  { path: "/settings/ai", heading: "AI" },
+  { path: "/settings/scraper", heading: "Job scraper" },
+  { path: "/settings/clipper", heading: "Browser clipper" },
 ];
 
 /** Collects what a page does wrong: console errors, uncaught errors and requests to other origins. */
@@ -132,7 +137,7 @@ test.describe("the demo", () => {
     await page.goto("/profile");
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeDisabled();
 
-    await page.goto("/settings");
+    await page.goto("/settings/scraper");
     await expect(page.getByText("The demo fetches nothing.")).toBeVisible();
 
     await page.goto("/jobs/new?sector=PRIVATE");

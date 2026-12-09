@@ -141,7 +141,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 **User Story:** As a user whose data lives only on my machine, I want to export everything to one file and restore it on a new machine, so a lost disk or a bad upgrade does not erase my job search.
 
 **Acceptance Criteria:**
-- Settings → Data & privacy has "Back up everything" and shows the last backup date. The dashboard reminds the user if there is no backup, or the last one is over 30 days old.
+- Settings → Backups has "Back up everything" and shows the last backup date. The dashboard reminds the user if there is no backup, or the last one is over 30 days old.
 - The export is a single `.zip` that cannot be read without the recovery key. It never contains the recovery key.
 - Restore works on first run (empty install) and from Settings (replacing existing data).
 - Restore asks for the recovery key. A wrong key or a damaged file is rejected with a clear message, and nothing changes.
