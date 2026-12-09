@@ -11,12 +11,10 @@ type Props = {
   open: boolean;
   templates: TemplateSummary[];
   onClose: () => void;
-  /** Called with the new subject's id, so the tree can open it. */
-  onForked: (id: string) => void;
   onReturnFocus: (event: Event) => void;
 };
 
-export function TemplateDialog({ open, templates, onClose, onForked, onReturnFocus }: Props) {
+export function TemplateDialog({ open, templates, onClose, onReturnFocus }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
@@ -28,7 +26,6 @@ export function TemplateDialog({ open, templates, onClose, onForked, onReturnFoc
     setBusy(undefined);
     if (!result.ok) return setError(result.error);
     toast({ title: "Template added", description: "It is your own copy now: change anything." });
-    onForked(result.id);
     onClose();
   }
 

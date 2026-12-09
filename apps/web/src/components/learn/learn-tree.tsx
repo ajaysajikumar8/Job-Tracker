@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   deleteNodeAction,
   reviseAction,
@@ -8,22 +9,28 @@ import {
   shiftNodeAction,
   undoRevisionAction,
 } from "../../app/(app)/learn/actions";
-import { dueLeaves, type RevisionRow } from "../../syllabus/revision";
 import type { TemplateSummary } from "../../syllabus/templates";
-import { buildForest, pathOptions, subtreeIds, type TreeNode } from "../../syllabus/tree";
+import { buildForest, pathOptions, subtreeIds } from "../../syllabus/tree";
 import { cn } from "../cn";
 import { ChevronIcon } from "../icons";
 import { Button } from "../ui/button";
 import { Empty } from "../ui/data-states";
 import { Dialog, DialogClose, DialogContent, useReturnFocus } from "../ui/dialog";
+import { Menu, MenuItem } from "../ui/menu";
 import { useToast } from "../ui/toast";
 import { NodeDialog, type NodeTarget } from "./node-dialog";
+import {
+  branchLine,
+  type LearnRow,
+  type Node,
+  NodeMenu,
+  Notes,
+  ProgressBar,
+  plural,
+} from "./node-parts";
+import { SubjectList } from "./subject-list";
 import { TemplateDialog } from "./template-dialog";
 
-export type LearnRow = RevisionRow & { notes: string | null; revisionCount: number };
-type Node = TreeNode<LearnRow>;
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** `2026-12-07` as "7 Dec". */
 const shortDate = (date: string) =>
@@ -40,12 +47,17 @@ type Props = {
   today: string;
   /** The latest revision that can still be undone. */
   undoable: { topics: number } | undefined;
+  /** Set on a subject's own page; without it, the list of subjects. */
+  subjectId?: string;
 };
 
-export function LearnTree({ rows, readOnly, templates, today, undoable }: Props) {
+export function LearnTree({ rows, readOnly, templates, today, undoable, subjectId }: Props) {
   const toast = useToast();
   const forest = useMemo(() => buildForest(rows), [rows]);
-  const [open, setOpen] = useState<Set<string>>(() => new Set(forest.map((root) => root.row.id)));
+  const subject = subjectId ? forest.find((root) => root.row.id === subjectId) : undefined;
+  const [open, setOpen] = useState<Set<string>>(
+    () => new Set(subject?.children.map((child) => child.row.id)),
+  );
   const [target, setTarget] = useState<NodeTarget | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [deleting, setDeleting] = useState<{ node: Node; topics: number } | null>(null);
@@ -156,7 +168,17 @@ export function LearnTree({ rows, readOnly, templates, today, undoable }: Props)
       open={choosing}
       templates={templates}
       onClose={() => setChoosing(false)}
-      onForked={show}
+      onReturnFocus={returnFocus.onCloseAutoFocus}
+    />
+  );
+
+  if (subjectId && !subject) return null;
+
+  const nodeDialog = (
+    <NodeDialog
+      target={target}
+      onClose={() => setTarget(null)}
+      onSaved={show}
       onReturnFocus={returnFocus.onCloseAutoFocus}
     />
   );
@@ -182,34 +204,14 @@ export function LearnTree({ rows, readOnly, templates, today, undoable }: Props)
           Lay out what you are studying as subjects, topics and sub-topics. Tick topics off as you
           learn them, and mark when you revise them.
         </Empty>
-        <NodeDialog
-          target={target}
-          onClose={() => setTarget(null)}
-          onSaved={show}
-          onReturnFocus={returnFocus.onCloseAutoFocus}
-        />
+        {nodeDialog}
         {templateDialog}
       </>
     );
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-mono text-label tracking-widest text-ink-3 uppercase">
-          {plural(forest.length, "subject", "subjects")} · {plural(rows.length, "node", "nodes")}
-        </p>
-        {!readOnly && (
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={(event) => openTemplates(event.currentTarget)}>
-              Start from a template
-            </Button>
-            <Button variant="accent" onClick={(event) => openAdd(null, event.currentTarget)}>
-              Add a subject
-            </Button>
-          </div>
-        )}
-      </div>
+  const status = (
+    <>
       {!readOnly && undoable && (
         <div
           role="status"
@@ -228,29 +230,62 @@ export function LearnTree({ rows, readOnly, templates, today, undoable }: Props)
           {error}
         </p>
       )}
-      <div className="rounded-sm border border-ink bg-surface p-2">
-        <Branch
-          nodes={forest}
+    </>
+  );
+
+  const actions = { onEdit: openEdit, onDelete: openDelete, onShift: shift };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {subject ? (
+        <SubjectView
+          subject={subject}
+          index={forest.indexOf(subject)}
+          count={forest.length}
           today={today}
-          open={open}
           readOnly={readOnly}
           busy={busy}
+          open={open}
+          status={status}
           onToggle={toggle}
           onAdd={openAdd}
-          onEdit={openEdit}
-          onDelete={openDelete}
-          onShift={shift}
           onTick={tick}
           onRevise={revise}
+          {...actions}
         />
-      </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-label tracking-widest text-ink-3 uppercase">
+              {plural(forest.length, "subject", "subjects")} ·{" "}
+              {plural(rows.length, "node", "nodes")}
+            </p>
+            {!readOnly && (
+              <Menu
+                trigger={
+                  <Button variant="accent">
+                    Add a subject
+                    <ChevronIcon />
+                  </Button>
+                }
+              >
+                <MenuItem onSelect={(opener) => openAdd(null, opener)}>Blank subject</MenuItem>
+                <MenuItem onSelect={openTemplates}>From a template…</MenuItem>
+              </Menu>
+            )}
+          </div>
+          {status}
+          <SubjectList
+            subjects={forest}
+            today={today}
+            readOnly={readOnly}
+            busy={busy}
+            {...actions}
+          />
+        </>
+      )}
 
-      <NodeDialog
-        target={target}
-        onClose={() => setTarget(null)}
-        onSaved={show}
-        onReturnFocus={returnFocus.onCloseAutoFocus}
-      />
+      {nodeDialog}
       {templateDialog}
       <Dialog open={deleting !== null} onOpenChange={(next) => !next && setDeleting(null)}>
         {deleting && (
@@ -312,16 +347,6 @@ function leafLine(row: LearnRow, today: string) {
   return `revised ${row.revisionCount}× · ${when}`;
 }
 
-/** "4 / 12 done · 33% · 3 due": the numbers come first; the bar only repeats them. */
-function branchLine(node: Node, today: string) {
-  const percent = Math.round((node.doneLeaves / node.leaves) * 100);
-  const due = dueLeaves(node, today).length;
-  return {
-    percent,
-    text: `${node.doneLeaves} / ${node.leaves} done · ${percent}%${due > 0 ? ` · ${due} due` : ""}`,
-  };
-}
-
 function Branch({ nodes, ...rest }: BranchProps) {
   const { today, open, readOnly, busy, onToggle, onAdd, onEdit, onDelete, onShift } = rest;
   const { onTick, onRevise } = rest;
@@ -365,14 +390,8 @@ function Branch({ nodes, ...rest }: BranchProps) {
               <div className="min-w-48 flex-1">
                 <p className="text-body font-semibold">{title}</p>
                 {meta && <p className="mt-0.5 font-mono text-small text-ink-3">{meta}</p>}
-                {line && (
-                  <div aria-hidden="true" className="mt-1 h-1 w-40 max-w-full bg-surface-2">
-                    <div className="h-full bg-ink" style={{ width: `${line.percent}%` }} />
-                  </div>
-                )}
-                {notes && (
-                  <p className="mt-0.5 text-small whitespace-pre-wrap text-ink-2">{notes}</p>
-                )}
+                {line && <ProgressBar percent={line.percent} className="mt-1 w-40 max-w-full" />}
+                {notes && <Notes text={notes} />}
               </div>
               {!readOnly && (
                 <div className="flex flex-wrap items-center gap-0.5">
@@ -387,48 +406,16 @@ function Branch({ nodes, ...rest }: BranchProps) {
                       {branch ? "Revise all" : "Revised"}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={actionClass}
-                    aria-label={`Add a topic under ${title}`}
-                    onClick={(event) => onAdd(node, event.currentTarget)}
-                  >
-                    Add
-                  </button>
-                  <button
-                    type="button"
-                    className={actionClass}
-                    aria-label={`Edit ${title}`}
-                    onClick={(event) => onEdit(node, event.currentTarget)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className={actionClass}
-                    aria-label={`Move ${title} up`}
-                    disabled={index === 0 || working}
-                    onClick={() => onShift(node, "up")}
-                  >
-                    Up
-                  </button>
-                  <button
-                    type="button"
-                    className={actionClass}
-                    aria-label={`Move ${title} down`}
-                    disabled={index === nodes.length - 1 || working}
-                    onClick={() => onShift(node, "down")}
-                  >
-                    Down
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(actionClass, "text-bad hover:border-bad hover:text-bad")}
-                    aria-label={`Delete ${title}`}
-                    onClick={(event) => onDelete(node, event.currentTarget)}
-                  >
-                    Delete
-                  </button>
+                  <NodeMenu
+                    node={node}
+                    index={index}
+                    count={nodes.length}
+                    working={working}
+                    onAdd={onAdd}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                    onShift={onShift}
+                  />
                 </div>
               )}
             </div>
@@ -441,5 +428,72 @@ function Branch({ nodes, ...rest }: BranchProps) {
         );
       })}
     </ul>
+  );
+}
+
+type SubjectViewProps = Omit<BranchProps, "nodes"> & {
+  subject: Node;
+  index: number;
+  count: number;
+  /** The undo banner and error line. */
+  status: ReactNode;
+};
+
+/** A subject's own page: its figures and actions, then its topics. */
+function SubjectView({ subject, index, count, status, ...rest }: SubjectViewProps) {
+  const { today, readOnly, busy, onAdd, onEdit, onDelete, onShift, onRevise } = rest;
+  const { title, notes } = subject.row;
+  const line = branchLine(subject, today);
+  const topics = subject.children.length > 0;
+  return (
+    <>
+      <Link href="/learn" className="w-fit text-small font-semibold underline">
+        ← All subjects
+      </Link>
+      <header className="mb-3 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="font-mono text-label tracking-widest text-ink-3 uppercase">Subject</p>
+          <h1 className="mt-1.5 font-display text-display font-extrabold tracking-[-0.03em]">
+            {title}
+          </h1>
+          {topics && (
+            <>
+              <p className="mt-2 font-mono text-small text-ink-3">{line.text}</p>
+              <ProgressBar percent={line.percent} className="mt-2 w-64 max-w-full" />
+            </>
+          )}
+          {notes && <Notes text={notes} />}
+        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-3">
+            {subject.doneLeaves > 0 && topics && (
+              <Button disabled={busy !== undefined} onClick={() => onRevise(subject)}>
+                Revise all
+              </Button>
+            )}
+            <Button variant="accent" onClick={(event) => onAdd(subject, event.currentTarget)}>
+              Add a topic
+            </Button>
+            <NodeMenu
+              node={subject}
+              index={index}
+              count={count}
+              working={busy === subject.row.id}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onShift={onShift}
+            />
+          </div>
+        )}
+      </header>
+      {status}
+      {topics ? (
+        <div className="rounded-sm border border-ink bg-surface p-2">
+          <Branch nodes={subject.children} {...rest} />
+        </div>
+      ) : (
+        <Empty title="No topics yet">Add the first topic to start laying this subject out.</Empty>
+      )}
+    </>
   );
 }
