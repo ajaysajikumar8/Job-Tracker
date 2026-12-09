@@ -14,16 +14,18 @@ const baseSchema = z.object({
       .optional(),
   ),
   TURSO_AUTH_TOKEN: optional(z.string().optional()),
+  SCRAPER_IGNORE_HOLD: optional(z.enum(["0", "1"]).optional()),
 });
 
 export type Env =
   | {
       DEMO_MODE: true;
       RECOVERY_KEY?: undefined;
+      SCRAPER_IGNORE_HOLD?: undefined;
       TURSO_DATABASE_URL: string;
       TURSO_AUTH_TOKEN?: string;
     }
-  | { DEMO_MODE: false; RECOVERY_KEY: string };
+  | { DEMO_MODE: false; RECOVERY_KEY: string; SCRAPER_IGNORE_HOLD?: true };
 
 const KEY_PATTERN = /^[0-9a-f]{64}$/i;
 
@@ -79,5 +81,9 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
         TURSO_DATABASE_URL: demoUrl as string,
         ...(demoToken !== undefined && { TURSO_AUTH_TOKEN: demoToken }),
       }
-    : { DEMO_MODE: false, RECOVERY_KEY: rawKey as string };
+    : {
+        DEMO_MODE: false,
+        RECOVERY_KEY: rawKey as string,
+        ...(parsed.data.SCRAPER_IGNORE_HOLD === "1" && { SCRAPER_IGNORE_HOLD: true as const }),
+      };
 }

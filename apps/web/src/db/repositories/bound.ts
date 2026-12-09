@@ -1,5 +1,6 @@
 import { receiveClip } from "../../clips/receive";
 import { backupFolder } from "../../data-dir";
+import { parseEnv } from "../../env";
 import { getDb } from "../client";
 import type { ScraperSettings } from "../validation";
 import {
@@ -62,7 +63,7 @@ import {
 } from "./profile";
 import { getResumeInfo, removeResume, saveResume } from "./resume";
 import { getUndoableRevision, reviseTopics, setTopicDone, undoLatestRevision } from "./revision";
-import { getScrapeTask, requestScrape } from "./scraper";
+import { getScrapeTasks, heldUntil, requestManualScrape, requestScrape } from "./scraper";
 import {
   confirmRecoveryKey,
   createClipToken,
@@ -219,13 +220,21 @@ export const handleClipRequest = async (request: Request) =>
   receiveClip((await getDb()).db, request);
 export const loadScraper = async () => {
   const { db } = await getDb();
-  const [settings, last, task] = await Promise.all([
-    getScraperSettings(db),
-    getScraperRun(db),
-    getScrapeTask(db),
-  ]);
-  return { settings, last, task };
+  const [settings, latest] = await Promise.all([getScraperSettings(db), getScrapeTasks(db)]);
+  const now = Date.now();
+  const runs = await Promise.all(
+    (settings?.sources ?? []).map(async (source) => {
+      const last = await getScraperRun(db, source);
+      return { source, last, held: heldUntil(last, now, ignoresHold()) };
+    }),
+  );
+  const holds = runs.flatMap(({ held }) => held ?? []);
+  // A run can still start while any one source is free; it is held only when every source is.
+  const heldUntilAll = runs.length > 0 && holds.length === runs.length ? Math.min(...holds) : null;
+  return { settings, runs, latest, heldUntil: heldUntilAll };
 };
+const ignoresHold = () => parseEnv(process.env).SCRAPER_IGNORE_HOLD === true;
+export const startScrape = async () => requestManualScrape((await getDb()).db, ignoresHold());
 /** Saves the switch and keywords, and queues a run at once if one is due. */
 export const storeScraper = async (settings: ScraperSettings) => {
   const { db } = await getDb();

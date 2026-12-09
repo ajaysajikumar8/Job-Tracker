@@ -9,10 +9,11 @@ import {
   removeClipToken,
   startBackup,
   startRestore,
+  startScrape,
   storeClipToken,
   storeScraper,
 } from "../../../db/repositories/bound";
-import { scraperSettingsSchema } from "../../../db/validation";
+import { type ScraperSource, scraperSettingsSchema } from "../../../db/validation";
 import { assertWritable } from "../../../write-guard";
 
 export type StartBackupResult = { ok: true; alreadyQueued: boolean };
@@ -73,7 +74,9 @@ export async function revokeClipTokenAction(): Promise<void> {
   revalidatePath("/settings");
 }
 
-export type SaveScraperResult = { ok: true; queued: boolean } | { ok: false; error: string };
+export type SaveScraperResult =
+  | { ok: true; queued: ScraperSource[] }
+  | { ok: false; error: string };
 
 export async function saveScraperAction(input: unknown): Promise<SaveScraperResult> {
   assertWritable();
@@ -84,7 +87,28 @@ export async function saveScraperAction(input: unknown): Promise<SaveScraperResu
   if (parsed.data.enabled && parsed.data.keywords.length === 0) {
     return { ok: false, error: "Add at least one keyword before switching it on." };
   }
+  if (parsed.data.enabled && parsed.data.sources.length === 0) {
+    return { ok: false, error: "Choose at least one place to look before switching it on." };
+  }
   const queued = await storeScraper(parsed.data);
   revalidatePath("/", "layout");
   return { ok: true, queued };
+}
+
+export type RunScraperResult = { ok: true; queued: ScraperSource[] } | { ok: false; error: string };
+
+const NOT_STARTED = {
+  off: "Switch the scraper on and add a keyword first.",
+  busy: "A run is already queued or going for every place you chose.",
+  held: "Every place you chose asked us to wait. Try again later.",
+} as const;
+
+/** Queues a run now, outside the daily limit. The page watches the task until it ends. */
+export async function runScraperNowAction(): Promise<RunScraperResult> {
+  assertWritable();
+  const result = await startScrape();
+  revalidatePath("/settings");
+  return result.status === "queued"
+    ? { ok: true, queued: result.sources }
+    : { ok: false, error: NOT_STARTED[result.status] };
 }

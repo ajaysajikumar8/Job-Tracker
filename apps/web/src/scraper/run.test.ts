@@ -1,11 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isExportableSetting } from "../backup/registry";
+import { acceptBacklogItem } from "../db/repositories/backlog";
 import { getDashboard } from "../db/repositories/dashboard";
-import { isDue, nextDueAt, requestScrape } from "../db/repositories/scraper";
-import { getScraperRun, SCRAPER, SCRAPER_RUN, setSetting } from "../db/repositories/settings";
+import {
+  anyActive,
+  getScrapeTasks,
+  heldUntil,
+  isDue,
+  isStalled,
+  nextDueAt,
+  requestManualScrape,
+  requestScrape,
+  STALLED_AFTER_MS,
+  scrapeState,
+  whyNotRun,
+} from "../db/repositories/scraper";
+import {
+  getScraperRun,
+  getScraperSettings,
+  SCRAPER,
+  SCRAPER_RUN,
+  scraperRunKey,
+  setSetting,
+} from "../db/repositories/settings";
 import { backlogItems, jobPostings, tasks } from "../db/schema";
 import { createTestDb } from "../db/testing";
-import type { ScraperRun } from "../db/validation";
+import { jobInputSchema, type ScraperRun, type ScraperSource } from "../db/validation";
 import { ORIGIN } from "./freejobalert";
 import { runScraper } from "./run";
 import { fakeClock, fakeSite, reply } from "./testing";
@@ -50,11 +70,21 @@ const article = (title: string, validThrough = "2027-04-30") =>
 
 const switchOn = (keywords = ["clerk"]) => setSetting(t.db, SCRAPER, { enabled: true, keywords });
 
-async function start(routes: Parameters<typeof fakeSite>[0]) {
+async function start(
+  routes: Parameters<typeof fakeSite>[0],
+  source: ScraperSource = "freejobalert",
+) {
   site = await fakeSite({ "/robots.txt": reply(404), ...routes });
   const clock = fakeClock();
   const run = (signal = new AbortController().signal) =>
-    runScraper({ db: t.db, signal, origin: site?.origin, now: clock.now, pause: clock.pause });
+    runScraper({
+      db: t.db,
+      signal,
+      source,
+      origin: site?.origin,
+      now: clock.now,
+      pause: clock.pause,
+    });
   return { clock, run };
 }
 
@@ -114,7 +144,7 @@ describe("runScraper", () => {
       `${ORIGIN}/articles/newer`,
       `${ORIGIN}/articles/older`,
     ]);
-    expect(await getScraperRun(t.db)).toEqual(result);
+    expect(await getScraperRun(t.db, "freejobalert")).toEqual(result);
   });
 
   it("counts, and does not add, closed openings, pages without details and missing pages", async () => {
@@ -285,7 +315,7 @@ describe("runScraper", () => {
       [SITEMAP]: () => stop.abort(new Error("shutting down")),
     });
     await expect(run(stop.signal)).rejects.toThrow("shutting down");
-    expect(await getScraperRun(t.db)).toBeUndefined();
+    expect(await getScraperRun(t.db, "freejobalert")).toBeUndefined();
   });
 });
 
@@ -305,21 +335,59 @@ describe("isDue", () => {
   });
 });
 
+describe("heldUntil", () => {
+  const held = { holdUntil: 5_000 } as ScraperRun;
+
+  it("applies only while the site's wait lasts, unless the developer switch is set", () => {
+    expect(heldUntil(undefined, 0)).toBeNull();
+    expect(heldUntil({ holdUntil: null } as ScraperRun, 0)).toBeNull();
+    expect(heldUntil(held, 4_000)).toBe(5_000);
+    expect(heldUntil(held, 5_000)).toBeNull();
+    expect(heldUntil(held, 4_000, true)).toBeNull();
+  });
+});
+
 it("backs up the keywords and keeps the run state with the installation", () => {
   expect(isExportableSetting(SCRAPER)).toBe(true);
   expect(isExportableSetting(SCRAPER_RUN)).toBe(false);
+  expect(isExportableSetting(scraperRunKey("freejobalert"))).toBe(false);
+  expect(isExportableSetting("scraper_run_himalayas")).toBe(false);
+});
+
+describe("the sources", () => {
+  it("read as FreeJobAlert alone in settings saved before there were sources", async () => {
+    await setSetting(t.db, SCRAPER, { enabled: true, keywords: ["clerk"] });
+    expect(await getScraperSettings(t.db)).toEqual({
+      enabled: true,
+      keywords: ["clerk"],
+      sources: ["freejobalert"],
+    });
+  });
+
+  it("keep FreeJobAlert's run under the key it always had", () => {
+    expect(scraperRunKey("freejobalert")).toBe(SCRAPER_RUN);
+  });
+
+  it("are not looked in once none is selected", async () => {
+    await setSetting(t.db, SCRAPER, { enabled: true, keywords: ["clerk"], sources: [] });
+    const { run } = await start({});
+    expect(await run()).toBeNull();
+    expect(await requestScrape(t.db)).toEqual([]);
+    expect(await requestManualScrape(t.db)).toEqual({ status: "off" });
+    expect(site?.asked).toEqual([]);
+  });
 });
 
 describe("requestScrape", () => {
   const queued = async () => (await t.db.select().from(tasks)).length;
 
   it("queues one run, only while the scraper is on and due", async () => {
-    expect(await requestScrape(t.db)).toBe(false);
+    expect(await requestScrape(t.db)).toEqual([]);
     await switchOn([]);
-    expect(await requestScrape(t.db)).toBe(false);
+    expect(await requestScrape(t.db)).toEqual([]);
     await switchOn();
-    expect(await requestScrape(t.db)).toBe(true);
-    expect(await requestScrape(t.db)).toBe(false);
+    expect(await requestScrape(t.db)).toEqual(["freejobalert"]);
+    expect(await requestScrape(t.db)).toEqual([]);
     expect(await queued()).toBe(1);
   });
 
@@ -327,8 +395,83 @@ describe("requestScrape", () => {
     await switchOn();
     const { run, clock } = await start({ [SITEMAP]: listing([]) });
     await run();
-    expect(await requestScrape(t.db, clock.now())).toBe(false);
-    expect(await requestScrape(t.db, clock.now() + 3 * 86_400_000)).toBe(true);
+    expect(await requestScrape(t.db, clock.now())).toEqual([]);
+    expect(await requestScrape(t.db, clock.now() + 3 * 86_400_000)).toEqual(["freejobalert"]);
+  });
+});
+
+describe("the keywords of a run", () => {
+  it("are kept with it, and a run stored without them still reads", async () => {
+    await switchOn(["clerk", "Nurse"]);
+    const { run } = await start({ [SITEMAP]: listing([]) });
+    const finished = await run();
+    expect(finished?.keywords).toEqual(["clerk", "Nurse"]);
+    expect((await getScraperRun(t.db, "freejobalert"))?.keywords).toEqual(["clerk", "Nurse"]);
+
+    const { keywords: _kept, ...older } = finished as ScraperRun;
+    await setSetting(t.db, SCRAPER_RUN, older);
+    expect((await getScraperRun(t.db, "freejobalert"))?.keywords).toEqual([]);
+  });
+});
+
+describe("a manual run", () => {
+  it("runs inside the daily limit, but not while the site asked us to wait", async () => {
+    await switchOn();
+    const { clock } = await start({ [SITEMAP]: listing([]) });
+    const go = (manual: { ignoreHold: boolean }) =>
+      runScraper({
+        db: t.db,
+        signal: new AbortController().signal,
+        source: "freejobalert",
+        origin: site?.origin,
+        now: clock.now,
+        pause: clock.pause,
+        manual,
+      });
+    expect(await go({ ignoreHold: false })).not.toBeNull();
+    expect(
+      await runScraper({ db: t.db, signal: new AbortController().signal, source: "freejobalert" }),
+    ).toBeNull();
+    expect(await go({ ignoreHold: false })).not.toBeNull();
+
+    const last = await getScraperRun(t.db, "freejobalert");
+    await setSetting(t.db, SCRAPER_RUN, { ...last, holdUntil: clock.now() + 3_600_000 });
+    expect(await go({ ignoreHold: false })).toBeNull();
+    expect(await go({ ignoreHold: true })).not.toBeNull();
+  });
+});
+
+describe("requestManualScrape", () => {
+  const queued = async () => (await t.db.select().from(tasks)).length;
+
+  it("queues one run whenever the scraper is on, even right after a run", async () => {
+    expect(await requestManualScrape(t.db)).toEqual({ status: "off" });
+    await switchOn();
+    const { run, clock } = await start({ [SITEMAP]: listing([]) });
+    await run();
+    expect(await requestScrape(t.db, clock.now())).toEqual([]);
+    expect(await requestManualScrape(t.db, false, clock.now())).toEqual({
+      status: "queued",
+      sources: ["freejobalert"],
+    });
+    expect(await requestManualScrape(t.db, false, clock.now())).toEqual({ status: "busy" });
+    expect(await queued()).toBe(1);
+    const [task] = await t.db.select().from(tasks);
+    expect(task?.payload).toEqual({ source: "freejobalert", manual: true, ignoreHold: false });
+  });
+
+  it("is refused while the site asked us to wait, unless the switch is set", async () => {
+    await switchOn();
+    const { run, clock } = await start({ [SITEMAP]: listing([]) });
+    await run();
+    const last = await getScraperRun(t.db, "freejobalert");
+    await setSetting(t.db, SCRAPER_RUN, { ...last, holdUntil: clock.now() + 3_600_000 });
+    expect(await requestManualScrape(t.db, false, clock.now())).toEqual({ status: "held" });
+    expect(await queued()).toBe(0);
+    expect(await requestManualScrape(t.db, true, clock.now())).toEqual({
+      status: "queued",
+      sources: ["freejobalert"],
+    });
   });
 });
 
@@ -342,5 +485,371 @@ describe("the dashboard", () => {
     expect(await warnings()).toEqual(["scraper_failed"]);
     await setSetting(t.db, SCRAPER, { enabled: false, keywords: ["clerk"] });
     expect(await warnings()).toEqual([]);
+  });
+});
+
+describe("a Himalayas run", () => {
+  const HIMALAYAS = "https://himalayas.app";
+  const search = (keyword: string) => `/jobs/api/search?q=${keyword}&country=IN&sort=recent`;
+  const job = (slug: string, extra: Record<string, unknown> = {}) => ({
+    title: `Engineer ${slug}`,
+    companyName: "Example Works",
+    excerpt: "A short summary.",
+    expiryDate: Date.parse("2027-04-01T12:00:00") / 1000,
+    applicationLink: `${HIMALAYAS}/companies/example-works/jobs/${slug}?utm_source=api`,
+    guid: `${HIMALAYAS}/companies/example-works/jobs/${slug}`,
+    ...extra,
+  });
+  const jobs = (...list: unknown[]) => reply(200, JSON.stringify({ jobs: list }));
+  const switchOnHimalayas = (keywords = ["react"]) =>
+    setSetting(t.db, SCRAPER, { enabled: true, keywords, sources: ["himalayas"] });
+
+  it("searches once for each keyword and adds each job once, under its own page", async () => {
+    await switchOnHimalayas(["react", "vue"]);
+    const { run } = await start(
+      {
+        [search("react")]: jobs(
+          job("a"),
+          job("b"),
+          job("old", { expiryDate: Date.parse("2027-03-01T12:00:00") / 1000 }),
+        ),
+        [search("vue")]: jobs(job("b"), job("c"), { title: 5 }),
+      },
+      "himalayas",
+    );
+    const result = await run();
+    expect(site?.paths()).toEqual(["/robots.txt", search("react"), search("vue")]);
+    expect(result).toMatchObject({ error: null, stoppedBy: "done", keywords: ["react", "vue"] });
+    expect(result?.counts).toMatchObject({
+      listed: 4,
+      matched: 4,
+      opened: 2,
+      created: 3,
+      expired: 1,
+      invalid: 1,
+    });
+    const items = await t.db.select().from(backlogItems);
+    expect(items.map((item) => item.sourceUrl).sort()).toEqual(
+      ["a", "b", "c"].map((slug) => `${HIMALAYAS}/companies/example-works/jobs/${slug}`),
+    );
+    expect(items[0]).toMatchObject({
+      sourceType: "SCRAPER",
+      candidate: { sector_type: "PRIVATE", work_model: "remote", deadline_on: "2027-04-01" },
+    });
+  });
+
+  it("leaves an item the job form accepts, with the listing's last day as its last date", async () => {
+    await switchOnHimalayas();
+    const { run } = await start({ [search("react")]: jobs(job("a")) }, "himalayas");
+    await run();
+    const [item] = await t.db.select().from(backlogItems);
+    const data = jobInputSchema.parse({
+      ...(item?.candidate as object),
+      source_url: item?.sourceUrl,
+    });
+    const accepted = await acceptBacklogItem(t.db, item?.id as string, data);
+    expect(accepted.ok).toBe(true);
+    const [posting] = await t.db.select().from(jobPostings);
+    expect(posting).toMatchObject({
+      sectorType: "PRIVATE",
+      workModel: "remote",
+      deadlineOn: "2027-04-01",
+      sourceUrl: `${HIMALAYAS}/companies/example-works/jobs/a`,
+    });
+  });
+
+  it("finding nothing is an ordinary run, not a failure", async () => {
+    await switchOnHimalayas(["ssc"]);
+    const { run } = await start({ [search("ssc")]: jobs() }, "himalayas");
+    expect(await run()).toMatchObject({
+      error: null,
+      failures: 0,
+      counts: { listed: 0, opened: 1 },
+    });
+  });
+
+  it("fails, and says the site may have changed, when the reply is not a job list", async () => {
+    await switchOnHimalayas();
+    const { run } = await start(
+      { [search("react")]: reply(200, "<html>moved</html>") },
+      "himalayas",
+    );
+    expect(await run()).toMatchObject({
+      stoppedBy: "error",
+      failures: 1,
+      error: expect.stringMatching(/may have changed/),
+    });
+    expect(await t.db.select().from(backlogItems)).toEqual([]);
+  });
+
+  it("fails when no search could be answered", async () => {
+    await switchOnHimalayas(["react", "vue"]);
+    const { run } = await start(
+      { [search("react")]: reply(404), [search("vue")]: reply(404) },
+      "himalayas",
+    );
+    expect(await run()).toMatchObject({
+      error: expect.stringMatching(/^No search could be fetched/),
+    });
+  });
+
+  it("is limited and recorded on its own, apart from FreeJobAlert", async () => {
+    await setSetting(t.db, SCRAPER, {
+      enabled: true,
+      keywords: ["react"],
+      sources: ["freejobalert", "himalayas"],
+    });
+    const { run, clock } = await start({ [search("react")]: jobs(job("a")) }, "himalayas");
+    await run();
+    expect(await getScraperRun(t.db, "himalayas")).not.toBeUndefined();
+    expect(await getScraperRun(t.db, "freejobalert")).toBeUndefined();
+    // Himalayas has run today; FreeJobAlert, which has not, is still due.
+    expect(await requestScrape(t.db, clock.now())).toEqual(["freejobalert"]);
+    const queued = (await t.db.select().from(tasks)).filter(
+      (task) => task.type === "scrape_source",
+    );
+    expect(queued.map((task) => task.payload)).toEqual([{ source: "freejobalert" }]);
+  });
+});
+
+describe("a Technopark run", () => {
+  const TECHNOPARK = "https://technopark.in";
+  const list = (page: number) => `/api/paginated-jobs?page=${page}&search=&type=`;
+  const job = (id: number, title: string, company = "Example Soft Pvt Ltd", extra = {}) => ({
+    id,
+    job_title: title,
+    company: { company },
+    closing_date: "2027-03-20",
+    is_walk_in: 0,
+    walk_in_start_date: null,
+    ...extra,
+  });
+  const listPage = (jobs: unknown[], current: number, last: number) =>
+    reply(200, JSON.stringify({ current_page: current, last_page: last, data: jobs }));
+  const switchOnTechnopark = (keywords = ["java"]) =>
+    setSetting(t.db, SCRAPER, { enabled: true, keywords, sources: ["technopark"] });
+
+  it("reads every page and adds the jobs whose title or company holds a keyword, each once", async () => {
+    await switchOnTechnopark(["java", "UST"]);
+    const { run } = await start(
+      {
+        [list(1)]: listPage([job(1, "Senior Java Developer"), job(2, "Accountant")], 1, 2),
+        [list(2)]: listPage(
+          [
+            job(1, "Senior Java Developer"),
+            job(3, "Tester", "UST Global"),
+            job(4, "Old Java Role", "Example", { closing_date: "2027-03-01" }),
+            job(5, "Javascript Lead"),
+            { id: "bad" },
+          ],
+          2,
+          2,
+        ),
+      },
+      "technopark",
+    );
+    const result = await run();
+    expect(site?.paths()).toEqual(["/robots.txt", list(1), list(2)]);
+    expect(result).toMatchObject({ error: null, stoppedBy: "done", keywords: ["java", "UST"] });
+    expect(result?.counts).toMatchObject({
+      listed: 5,
+      openings: 5,
+      matched: 3,
+      opened: 2,
+      created: 2,
+      expired: 1,
+      invalid: 1,
+    });
+    const items = await t.db.select().from(backlogItems);
+    expect(items.map((item) => item.sourceUrl).sort()).toEqual([
+      `${TECHNOPARK}/job-details/1`,
+      `${TECHNOPARK}/job-details/3`,
+    ]);
+    expect(items[0]).toMatchObject({
+      sourceType: "SCRAPER",
+      candidate: { sector_type: "PRIVATE", work_model: "onsite" },
+    });
+  });
+
+  it("sends no keyword to the site", async () => {
+    await switchOnTechnopark(["secretword"]);
+    const { run } = await start({ [list(1)]: listPage([job(1, "Nurse")], 1, 1) }, "technopark");
+    expect(await run()).toMatchObject({ error: null });
+    expect(site?.paths().join(" ")).not.toContain("secretword");
+  });
+
+  it("leaves an item the job form accepts, with a walk-in drive's day in its description", async () => {
+    await switchOnTechnopark();
+    const { run } = await start(
+      {
+        [list(1)]: listPage(
+          [job(7, "Java Walk-in", "Example", { is_walk_in: 1, walk_in_start_date: "2027-03-19" })],
+          1,
+          1,
+        ),
+      },
+      "technopark",
+    );
+    await run();
+    const [item] = await t.db.select().from(backlogItems);
+    const data = jobInputSchema.parse({
+      ...(item?.candidate as object),
+      source_url: item?.sourceUrl,
+    });
+    expect((await acceptBacklogItem(t.db, item?.id as string, data)).ok).toBe(true);
+    const [posting] = await t.db.select().from(jobPostings);
+    expect(posting).toMatchObject({
+      sectorType: "PRIVATE",
+      workModel: "onsite",
+      deadlineOn: "2027-03-20",
+      descriptionText: expect.stringContaining("Walk-in drive on 2027-03-19"),
+    });
+  });
+
+  it("keeps the jobs read before a page it could not get, and says so", async () => {
+    await switchOnTechnopark();
+    const { run } = await start(
+      { [list(1)]: listPage([job(1, "Java Developer")], 1, 3), [list(2)]: reply(500) },
+      "technopark",
+    );
+    const result = await run();
+    expect(result?.counts).toMatchObject({ created: 1, opened: 2, failed: 1 });
+    expect(result?.error).toBeNull();
+  });
+
+  it("fails, saying the site may have changed, when the reply is not a job list", async () => {
+    await switchOnTechnopark();
+    const { run } = await start({ [list(1)]: reply(200, "<html>moved</html>") }, "technopark");
+    expect(await run()).toMatchObject({
+      stoppedBy: "error",
+      failures: 1,
+      error: expect.stringMatching(/may have changed/),
+    });
+  });
+
+  it("fails when the list holds no job, which is not a quiet day", async () => {
+    await switchOnTechnopark();
+    const { run } = await start({ [list(1)]: listPage([], 1, 1) }, "technopark");
+    expect(await run()).toMatchObject({
+      stoppedBy: "done",
+      failures: 1,
+      error: "The list held no jobs. The site may have changed.",
+    });
+  });
+
+  it("fails when not even the first page could be fetched", async () => {
+    await switchOnTechnopark();
+    const { run } = await start({ [list(1)]: reply(404) }, "technopark");
+    expect(await run()).toMatchObject({
+      error: expect.stringMatching(/^No page could be fetched/),
+    });
+  });
+});
+
+describe("a run that is already active", () => {
+  const sources = ["freejobalert", "himalayas"] as const;
+  const switchOnBoth = () =>
+    setSetting(t.db, SCRAPER, { enabled: true, keywords: ["clerk"], sources: [...sources] });
+  const taskOf = async (source: (typeof sources)[number], status: "queued" | "running" | "done") =>
+    t.db.insert(tasks).values({
+      type: "scrape_source",
+      payload: { source },
+      status,
+      runAfter: 0,
+      dedupeKey: source === "freejobalert" ? "scrape_source" : `scrape_source:${source}`,
+    });
+
+  it("is not queued again, while the other source still is", async () => {
+    await switchOnBoth();
+    await taskOf("himalayas", "running");
+    expect(await requestScrape(t.db)).toEqual(["freejobalert"]);
+    expect(await requestScrape(t.db)).toEqual([]);
+    expect(await requestManualScrape(t.db)).toEqual({ status: "busy" });
+  });
+
+  it("leaves a manual run to the sources that are free", async () => {
+    await switchOnBoth();
+    await taskOf("freejobalert", "queued");
+    expect(await requestManualScrape(t.db)).toEqual({ status: "queued", sources: ["himalayas"] });
+  });
+});
+
+describe("getScrapeTasks", () => {
+  it("gives each source its latest task, FreeJobAlert's under the key it always had", async () => {
+    const make = (source: string, status: "done" | "failed", dedupeKey: string, at: number) =>
+      t.db.insert(tasks).values({
+        type: "scrape_source",
+        payload: { source },
+        status,
+        runAfter: 0,
+        dedupeKey,
+        createdAt: at,
+        updatedAt: at,
+        lastError: status === "failed" ? "Not run: x" : null,
+      });
+    await make("freejobalert", "done", "scrape_source", 1_000);
+    await make("himalayas", "done", "scrape_source:himalayas", 2_000);
+    await make("himalayas", "failed", "scrape_source:himalayas", 3_000);
+    const latest = await getScrapeTasks(t.db);
+    expect(latest.freejobalert).toMatchObject({ status: "done", createdAt: 1_000 });
+    expect(latest.himalayas).toMatchObject({ status: "failed", lastError: "Not run: x" });
+    expect(latest.technopark).toBeUndefined();
+  });
+});
+
+describe("scrapeState", () => {
+  const task = (status: "queued" | "running" | "done", createdAt = 0) => ({
+    status,
+    createdAt,
+    updatedAt: createdAt,
+    lastError: null,
+  });
+
+  it("says what a source's run is doing, and warns of a missing worker only when none is running", () => {
+    expect(scrapeState("himalayas", {}, 0)).toBeNull();
+    expect(scrapeState("himalayas", { himalayas: task("done") }, 0)).toBeNull();
+    expect(scrapeState("himalayas", { himalayas: task("running") }, 0)).toEqual({
+      tone: "neutral",
+      label: "Running",
+    });
+    expect(scrapeState("himalayas", { himalayas: task("queued") }, 5_000)).toEqual({
+      tone: "neutral",
+      label: "Queued",
+    });
+    const behind = { freejobalert: task("running"), himalayas: task("queued") };
+    expect(scrapeState("himalayas", behind, 600_000)).toEqual({
+      tone: "neutral",
+      label: "Queued, after FreeJobAlert",
+    });
+    expect(isStalled(behind, 600_000)).toBe(false);
+    const alone = { himalayas: task("queued") };
+    expect(scrapeState("himalayas", alone, STALLED_AFTER_MS + 1)).toEqual({
+      tone: "warn",
+      label: "Waiting for the worker",
+    });
+    expect(isStalled(alone, STALLED_AFTER_MS + 1)).toBe(true);
+    expect(anyActive(alone)).toBe(true);
+    expect(anyActive({ himalayas: task("done") })).toBe(false);
+  });
+});
+
+describe("whyNotRun", () => {
+  it("names why a run was not made, and has no reason when it was merely not due", async () => {
+    expect(await whyNotRun(t.db, "himalayas", false)).toMatch(/switched off/);
+    await setSetting(t.db, SCRAPER, {
+      enabled: true,
+      keywords: ["clerk"],
+      sources: ["freejobalert"],
+    });
+    expect(await whyNotRun(t.db, "himalayas", false)).toBe("Himalayas is no longer selected.");
+    expect(await whyNotRun(t.db, "freejobalert", false)).toBeNull();
+    const { run, clock } = await start({ [SITEMAP]: listing([]) });
+    await run();
+    const last = await getScraperRun(t.db, "freejobalert");
+    await setSetting(t.db, SCRAPER_RUN, { ...last, holdUntil: clock.now() + 3_600_000 });
+    expect(await whyNotRun(t.db, "freejobalert", false, clock.now())).toMatch(
+      /FreeJobAlert asked us to wait until/,
+    );
+    expect(await whyNotRun(t.db, "freejobalert", true, clock.now())).toBeNull();
   });
 });

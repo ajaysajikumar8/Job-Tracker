@@ -14,7 +14,7 @@ import {
   verdictReminder,
 } from "../../jobs/reminders";
 import { applications, jobPostings, reminderDismissals } from "../schema";
-import type { ReminderDismissalInput } from "../validation";
+import { type ReminderDismissalInput, SOURCE_LABELS } from "../validation";
 import { aiResultsVisible, getAiConfig } from "./ai-config";
 import { listStaleCutoffs, listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
@@ -59,6 +59,18 @@ const UPCOMING = 3;
  * Everything the dashboard shows, from current data. Reminders are derived here on every load, so
  * a sleeping machine never misses one; only dismissals are stored.
  */
+/** A warning for each selected source whose last run failed. */
+async function scraperReminders(db: Executor) {
+  const settings = await getScraperSettings(db);
+  const on = isScraperOn(settings);
+  const found = await Promise.all(
+    (settings?.sources ?? []).map(async (source) =>
+      scraperReminder(source, SOURCE_LABELS[source], await getScraperRun(db, source), on),
+    ),
+  );
+  return found.flatMap((reminder) => reminder ?? []);
+}
+
 export async function getDashboard(
   db: Executor,
   now = new Date(),
@@ -170,7 +182,7 @@ export async function getDashboard(
   const notices = [
     lastBackupAt === undefined ? undefined : backupReminder(newest, nowMs),
     scheduledBackupReminder(scheduled, backupFolder),
-    scraperReminder(await getScraperRun(db), isScraperOn(await getScraperSettings(db))),
+    ...(await scraperReminders(db)),
     restoreReminder(lastRestore, nowMs, needsApiKey),
   ].flatMap((reminder) => reminder ?? []);
   const reminders = [

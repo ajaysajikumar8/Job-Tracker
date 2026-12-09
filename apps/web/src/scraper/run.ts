@@ -1,18 +1,32 @@
 import { ingestToBacklog, knownSourceUrls } from "../db/repositories/backlog";
 import type { Executor } from "../db/repositories/executor";
-import { isDue, isScraperOn, retriesSoon } from "../db/repositories/scraper";
+import { heldUntil, isDue, isScraperOn, retriesSoon } from "../db/repositories/scraper";
 import {
   getScraperRun,
   getScraperSettings,
-  SCRAPER_RUN,
+  scraperRunKey,
   setSetting,
 } from "../db/repositories/settings";
-import type { ScraperRun } from "../db/validation";
+import type { ScraperRun, ScraperSource } from "../db/validation";
 import { normalizeSourceUrl } from "../jobs/intake";
 import { skillsNamedIn } from "../jobs/skills-in-text";
 import { localDate } from "../jobs/table";
 import { createFetcher, type FetcherOptions, FetchFailed, RunStopped } from "./fetcher";
 import { ORIGIN, openingTitle, readArticle, readSitemap, SITEMAP_URL } from "./freejobalert";
+import {
+  candidateOf,
+  ORIGIN as HIMALAYAS_ORIGIN,
+  isJobPage,
+  readJobs,
+  searchUrl,
+} from "./himalayas";
+import {
+  jobPage,
+  listUrl,
+  readPage,
+  ORIGIN as TECHNOPARK_ORIGIN,
+  candidateOf as technoparkCandidate,
+} from "./technopark";
 
 const MAX_ERROR_LENGTH = 300;
 /** A sitemap this long with no opening in it points to changed wording, not a quiet day. */
@@ -22,6 +36,10 @@ export type ScrapeOptions = Omit<FetcherOptions, "origin"> & {
   db: Executor;
   /** Another origin only in tests. Stored addresses are the real site's either way. */
   origin?: string;
+  /** Which source to look in. */
+  source: ScraperSource;
+  /** The user asked for this run: only a site's request to wait can stop it, not the daily limit. */
+  manual?: { ignoreHold: boolean };
 };
 
 const noCounts = (): ScraperRun["counts"] => ({
@@ -42,7 +60,7 @@ const noCounts = (): ScraperRun["counts"] => ({
 });
 
 /** Why a run that went through still points to a broken scraper. Never judged by what matched. */
-function breakage(counts: ScraperRun["counts"]) {
+function freeJobAlertBreakage(counts: ScraperRun["counts"]) {
   const { listed, openings, opened, noPosting, invalid } = counts;
   if (listed === 0) return "The sitemap listed no articles. The site may have changed.";
   if (listed >= MANY_POSTS && openings === 0) {
@@ -55,7 +73,50 @@ function breakage(counts: ScraperRun["counts"]) {
   return null;
 }
 
-async function collect(
+type Collector = (
+  options: ScrapeOptions,
+  fetcher: ReturnType<typeof createFetcher>,
+  keywords: string[],
+  counts: ScraperRun["counts"],
+) => Promise<{ stoppedBy: ScraperRun["stoppedBy"]; failure: string }>;
+
+/** What differs between sources: where they are, how they are read, what a broken one looks like. */
+const SOURCES: Record<
+  ScraperSource,
+  {
+    origin: string;
+    collect: Collector;
+    breakage: (counts: ScraperRun["counts"]) => string | null;
+    /** What `opened` counts, for "no … could be fetched". */
+    fetched: string;
+  }
+> = {
+  freejobalert: {
+    origin: ORIGIN,
+    collect: collectFreeJobAlert,
+    breakage: freeJobAlertBreakage,
+    fetched: "article",
+  },
+  // Nothing found is not a sign of breakage here: a keyword that no job names is an ordinary day.
+  // Only a reply that is not a job list stops a run (readJobs).
+  himalayas: {
+    origin: HIMALAYAS_ORIGIN,
+    collect: collectHimalayas,
+    breakage: () => null,
+    fetched: "search",
+  },
+  // The whole list is read and matched here, so no keyword leaves this computer. A list with no
+  // job in it is not a quiet day: it means the front end changed.
+  technopark: {
+    origin: TECHNOPARK_ORIGIN,
+    collect: collectTechnopark,
+    breakage: ({ listed }) =>
+      listed === 0 ? "The list held no jobs. The site may have changed." : null,
+    fetched: "page",
+  },
+};
+
+async function collectFreeJobAlert(
   options: ScrapeOptions,
   fetcher: ReturnType<typeof createFetcher>,
   keywords: string[],
@@ -118,19 +179,131 @@ async function collect(
   return { stoppedBy: "done" as const, failure };
 }
 
+/** Every page of the list, oldest last; a job is kept when a keyword is a whole word in its title or company. */
+async function collectTechnopark(
+  options: ScrapeOptions,
+  fetcher: ReturnType<typeof createFetcher>,
+  keywords: string[],
+  counts: ScraperRun["counts"],
+) {
+  const { db, origin = TECHNOPARK_ORIGIN, now = Date.now } = options;
+  const today = localDate(new Date(now()));
+  const seen = new Set<number>();
+  for (let page = 1; ; page++) {
+    let body: string;
+    try {
+      const { pathname, search } = new URL(listUrl(page));
+      body = await fetcher.get(origin + pathname + search);
+    } catch (error) {
+      if (error instanceof RunStopped && error.reason !== "site") {
+        return { stoppedBy: error.reason, failure: "" };
+      }
+      if (!(error instanceof FetchFailed)) throw error;
+      // The jobs of the pages before it are kept; the rest wait for the next run.
+      counts.opened++;
+      counts.failed++;
+      return { stoppedBy: "done" as const, failure: error.message };
+    }
+    counts.opened++;
+    const { jobs, invalid, currentPage, lastPage } = readPage(body);
+    counts.invalid += invalid;
+    for (const job of jobs) {
+      // A job added while the pages are read moves the others down one place.
+      if (seen.has(job.id)) continue;
+      seen.add(job.id);
+      counts.listed++;
+      counts.openings++;
+      if (skillsNamedIn(`${job.job_title} ${job.company?.company ?? ""}`, keywords).length === 0) {
+        continue;
+      }
+      counts.matched++;
+      if (job.closing_date && job.closing_date < today) {
+        counts.expired++;
+        continue;
+      }
+      const result = await ingestToBacklog(
+        db,
+        { sourceType: "SCRAPER", sourceUrl: jobPage(job.id), candidate: technoparkCandidate(job) },
+        now(),
+      );
+      counts[result.status]++;
+    }
+    if (currentPage >= lastPage || jobs.length + invalid === 0) {
+      return { stoppedBy: "done" as const, failure: "" };
+    }
+  }
+}
+
+/** One search a keyword. The site does the matching, so every job it returns counts as matched. */
+async function collectHimalayas(
+  options: ScrapeOptions,
+  fetcher: ReturnType<typeof createFetcher>,
+  keywords: string[],
+  counts: ScraperRun["counts"],
+) {
+  const { db, origin = HIMALAYAS_ORIGIN, now = Date.now } = options;
+  const seen = new Set<string>();
+  let failure = "";
+  for (const keyword of keywords) {
+    let body: string;
+    try {
+      const { pathname, search } = new URL(searchUrl(keyword));
+      body = await fetcher.get(origin + pathname + search);
+    } catch (error) {
+      if (error instanceof RunStopped && error.reason !== "site") {
+        return { stoppedBy: error.reason, failure };
+      }
+      if (!(error instanceof FetchFailed)) throw error;
+      counts.opened++;
+      counts.failed++;
+      failure = error.message;
+      continue;
+    }
+    counts.opened++;
+    const { jobs, invalid } = readJobs(body);
+    counts.invalid += invalid;
+    for (const job of jobs) {
+      // The same job answers several keywords.
+      if (seen.has(job.guid)) continue;
+      seen.add(job.guid);
+      counts.listed++;
+      counts.openings++;
+      counts.matched++;
+      if (!isJobPage(job.applicationLink)) {
+        counts.invalid++;
+        continue;
+      }
+      if (job.expiryDate && job.expiryDate * 1000 < now()) {
+        counts.expired++;
+        continue;
+      }
+      const result = await ingestToBacklog(
+        db,
+        { sourceType: "SCRAPER", sourceUrl: job.applicationLink, candidate: candidateOf(job) },
+        now(),
+      );
+      counts[result.status]++;
+    }
+  }
+  return { stoppedBy: "done" as const, failure };
+}
+
 /**
- * One run, recorded when it ends. Null when the scraper is off, has no keywords or is not due, and
+ * One run, recorded when it ends. Null when the scraper is off, has no keywords or is not due (a
+ * manual run is not due only while the site asked us to wait), and
  * then nothing is requested. Throws only when the worker is shutting down, recording nothing.
  */
 export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | null> {
-  const { db, signal, now = Date.now } = options;
+  const { db, signal, now = Date.now, manual, source } = options;
   const settings = await getScraperSettings(db);
-  if (!isScraperOn(settings)) return null;
-  const last = await getScraperRun(db);
-  if (!isDue(last, now())) return null;
+  if (!isScraperOn(settings) || !settings.sources.includes(source)) return null;
+  const { origin, collect, breakage, fetched } = SOURCES[source];
+  const last = await getScraperRun(db, source);
+  const blocked = manual ? heldUntil(last, now(), manual.ignoreHold) !== null : !isDue(last, now());
+  if (blocked) return null;
 
   const counts = noCounts();
-  const fetcher = createFetcher({ ...options, origin: options.origin ?? ORIGIN });
+  const fetcher = createFetcher({ ...options, origin: options.origin ?? origin });
   let stoppedBy: ScraperRun["stoppedBy"] = "done";
   let error: string | null = null;
   let holdUntil: number | null = null;
@@ -139,7 +312,7 @@ export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | n
     stoppedBy = collected.stoppedBy;
     error =
       counts.failed > 0 && counts.failed === counts.opened
-        ? `No article could be fetched. ${collected.failure}`
+        ? `No ${fetched} could be fetched. ${collected.failure}`
         : breakage(counts);
   } catch (thrown) {
     signal.throwIfAborted();
@@ -162,9 +335,10 @@ export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | n
       error === null ? 0 : (last?.failures ?? 0) + (retriesSoon(stoppedBy, unreachable) ? 0 : 1),
     unreachable,
     holdUntil,
+    keywords: settings.keywords,
     stoppedBy,
     counts,
   };
-  await setSetting(db, SCRAPER_RUN, run, finishedAt);
+  await setSetting(db, scraperRunKey(source), run, finishedAt);
   return run;
 }

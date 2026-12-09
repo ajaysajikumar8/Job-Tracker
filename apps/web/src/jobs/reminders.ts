@@ -1,4 +1,4 @@
-import type { ScheduledBackup, ScraperRun } from "../db/validation";
+import type { ScheduledBackup, ScraperRun, ScraperSource } from "../db/validation";
 import { parseDate } from "../eligibility/dates";
 import type { DueSubject } from "../syllabus/revision";
 
@@ -175,20 +175,26 @@ export function scheduledBackupReminder(
   };
 }
 
-/** Shown while the scraper is on and its last run failed (ADR 0014). */
-export function scraperReminder(last: ScraperRun | undefined, on: boolean): Reminder | undefined {
+/** Shown while the scraper is on and a source's last run failed (ADR 0014). */
+export function scraperReminder(
+  source: ScraperSource,
+  label: string,
+  last: ScraperRun | undefined,
+  on: boolean,
+): Reminder | undefined {
   if (!on || !last?.error) return undefined;
   const unreachable = last.stoppedBy === "unreachable";
   return {
     type: "scraper_failed",
-    subject: "scraper",
+    // FreeJobAlert's keeps the subject it had, so a warning already dismissed stays dismissed.
+    subject: source === "freejobalert" ? "scraper" : `scraper:${source}`,
     // Retries while offline are one situation: dismissed once, until a run succeeds again.
     triggerKey: unreachable ? `unreachable-${last.lastOkAt}` : String(last.finishedAt),
     jobId: null,
     href: "/settings",
     actionLabel: "Open Settings",
     severity: unreachable ? "warn" : "bad",
-    message: `The job scraper's last run failed: ${last.error}`,
+    message: `The job scraper's last run in ${label} failed: ${last.error}`,
   };
 }
 

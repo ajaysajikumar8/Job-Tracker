@@ -11,8 +11,9 @@ import { getAiConfig } from "../db/repositories/ai-config";
 import { recomputeAll } from "../db/repositories/eligibility";
 import { FIT_SCORE, scoreAllJobs } from "../db/repositories/fit";
 import { getResumeFile, setResumeText } from "../db/repositories/resume";
-import { SCRAPE_SOURCE } from "../db/repositories/scraper";
+import { SCRAPE_SOURCE, whyNotRun } from "../db/repositories/scraper";
 import { scrubPayload } from "../db/repositories/tasks";
+import { SCRAPER_SOURCES } from "../db/validation";
 import { parseEnv } from "../env";
 import { findRepoRoot } from "../repo-root";
 import { extractResumeText } from "../resume/extract";
@@ -70,20 +71,36 @@ export const handlers: HandlerRegistry = {
   // One run of the scraper (ADR 0014). The fetcher does the retrying, so a failed run ends the task:
   // a task retried by the runner would visit the site again. Only a shutdown puts it back.
   [SCRAPE_SOURCE]: defineHandler({
-    payload: z.object({}),
-    run: async (_payload, { db, signal }) => {
+    // Runs queued before there were sources carry no `source`: they were FreeJobAlert's.
+    payload: z.object({
+      source: z.enum(SCRAPER_SOURCES).default("freejobalert"),
+      manual: z.boolean().optional(),
+      ignoreHold: z.boolean().optional(),
+    }),
+    run: async ({ source, manual, ignoreHold }, { db, signal }) => {
       if (parseEnv(process.env).DEMO_MODE) {
         throw new PermanentTaskError("Scraping is not available in the demo.");
       }
-      const run = await runScraper({ db, signal }).catch((error: unknown) => {
+      const run = await runScraper({
+        db,
+        signal,
+        source,
+        manual: manual ? { ignoreHold: !!ignoreHold } : undefined,
+      }).catch((error: unknown) => {
         if (signal.aborted) throw error;
         throw new PermanentTaskError(error instanceof Error ? error.message : String(error));
       });
-      if (!run) return;
+      if (!run) {
+        // A run the user asked for must say why it did not happen; an automatic one that was not
+        // due is an ordinary race and ends quietly.
+        const why = manual && (await whyNotRun(db, source, !!ignoreHold));
+        if (why) throw new PermanentTaskError(`Not run: ${why}`);
+        return;
+      }
       if (run.error) throw new PermanentTaskError(run.error);
       const { listed, matched, opened, created, left } = run.counts;
       console.log(
-        `[worker] scrape_source: ${listed} listed, ${matched} matched, ${opened} opened, ${created} added, ${left} left`,
+        `[worker] scrape_source ${source}: ${listed} listed, ${matched} matched, ${opened} opened, ${created} added, ${left} left`,
       );
     },
   }),

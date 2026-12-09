@@ -336,10 +336,27 @@ export const scheduledBackupSchema = z.strictObject({
 });
 export type ScheduledBackup = z.infer<typeof scheduledBackupSchema>;
 
-/** `settings` key `scraper`: the switch and the words a title must contain (ADR 0014). */
+/** The places the scraper can look (ADR 0014, ADR 0018). */
+export const SCRAPER_SOURCES = ["freejobalert", "himalayas", "technopark"] as const;
+export type ScraperSource = (typeof SCRAPER_SOURCES)[number];
+export const SOURCE_LABELS: Record<ScraperSource, string> = {
+  freejobalert: "FreeJobAlert",
+  himalayas: "Himalayas",
+  technopark: "Technopark",
+};
+
+/**
+ * `settings` key `scraper`: the switch, the words to look for, and which sources to look in. A
+ * value saved before there were sources reads as FreeJobAlert alone.
+ */
 export const scraperSettingsSchema = z.strictObject({
   enabled: z.boolean(),
   keywords: z.array(z.string().trim().min(1).max(60)).max(50).transform(dedupeIgnoringCase),
+  sources: z
+    .array(z.enum(SCRAPER_SOURCES))
+    .max(SCRAPER_SOURCES.length)
+    .transform((list) => [...new Set(list)])
+    .default(["freejobalert"]),
 });
 export type ScraperSettings = z.infer<typeof scraperSettingsSchema>;
 
@@ -354,6 +371,8 @@ export const scraperRunSchema = z.strictObject({
   /** Runs in a row that nothing answered. Absent from runs stored before it was counted. */
   unreachable: count.default(0),
   holdUntil: z.number().int().nullable(),
+  /** What the run looked for. Empty for runs stored before it was kept. */
+  keywords: z.array(z.string()).default([]),
   /** `unreachable`: nothing answered at all, so the source was not really visited. */
   stoppedBy: z.enum(["done", "time", "requests", "site", "unreachable", "error"]),
   counts: z.strictObject({

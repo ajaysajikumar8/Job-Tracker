@@ -62,8 +62,13 @@ export const INSTALL_SPECIFIC_SETTINGS = new Set([
   "scraper_run",
 ]);
 
+/** Run state of the scraper's other sources: `scraper_run_<source>`. */
+const SCRAPER_RUN_PREFIX = "scraper_run_";
+
 export const isExportableSetting = (key: string) =>
-  !SECRET_SETTING.test(key) && !INSTALL_SPECIFIC_SETTINGS.has(key);
+  !SECRET_SETTING.test(key) &&
+  !INSTALL_SPECIFIC_SETTINGS.has(key) &&
+  !key.startsWith(SCRAPER_RUN_PREFIX);
 
 const customOnly = (row: Row) => row.isCustom === true;
 

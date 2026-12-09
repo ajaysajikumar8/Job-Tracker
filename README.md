@@ -16,7 +16,7 @@ It is built for one person. There are no accounts and no hosting: you run your o
 - **Shows a dashboard**: what needs attention, what closes next, where things stand, and the best match.
 - **Suggests the next skill to learn**: the focus skills you pick after a rejection, then what your open private jobs ask for that your profile lacks (the second list needs AI on).
 - **Clips jobs from web pages (optional, Chrome).** The [browser clipper](#browser-clipper) reads the page you are on and sends it to a Backlog, where you accept or reject it.
-- **Looks for openings (optional).** The [job scraper](#job-scraper) checks FreeJobAlert once a day for titles that hold your keywords.
+- **Looks for openings (optional).** The [job scraper](#job-scraper) checks FreeJobAlert, and Himalayas and Technopark if you choose them, once a day for your keywords.
 - **Flags likely duplicates** in the Backlog, without AI: compare them side by side, reject one, keep both, or copy a later last date to a job you already track. An item with no organisation is not checked.
 - **Backs up and restores** everything as one encrypted file.
 
@@ -82,14 +82,14 @@ It reads a page only when you click it. The pairing code can only add to the Bac
 
 ## Job scraper
 
-Off until you turn it on in **Settings → Job scraper** and give it keywords. Once a day, while the app runs, your computer reads [FreeJobAlert](https://www.freejobalert.com)'s list of new posts and opens only the openings whose titles hold a keyword. Each lands in the Backlog with the employer, post, last date and the page's short summary, for you to accept or reject. Check the details against the official notice.
+Off until you turn it on in **Settings → Job scraper**, give it keywords and choose where to look. Once a day, while the app runs, or when you choose **Check now**, your computer looks in each place you chose. **FreeJobAlert** (Indian government jobs, on by default) is read through its list of new posts, and only the openings whose titles hold a keyword are opened. **[Himalayas](https://himalayas.app)** (remote jobs open to people in India, off until you choose it) is searched once for each keyword, and the 20 newest results are read. **[Technopark](https://technopark.in/job-search)** (on-site jobs at companies in Technopark, Thiruvananthapuram, off until you choose it) is read page by page, about 16 requests. Each lands in the Backlog with the employer, post, last date and the page's short summary, for you to accept or reject. Check the details against the official notice.
 
-- **Titles only, whole words.** `Nurse` does not match `Nurses`, and a place named only inside an article is not seen.
+- **FreeJobAlert: titles only, whole words.** `Nurse` does not match `Nurses`, and a place named only inside an article is not seen. Technopark: a whole word in the title or company name. Himalayas matches a keyword on its own site, in a job's text as well as its title.
 - **Run the app about every two days.** The list reaches back roughly that far; older posts are missed.
 - **Later changes are not followed**, such as an extended last date.
 - **Waiting items clear themselves.** One the scraper found is rejected once its last date passes, or after 60 days if it has none; its details are dropped and only the address is kept, so it is not suggested again. Items you clipped, or clip afterwards, are left alone. Rejected records are deleted after 180 days.
 - A run can take ten minutes, and other background work (backups, restores, AI) waits for it.
-- It identifies itself as `JobTrackerBot/1.0`, follows robots.txt, waits between requests and runs at most once a day, or a few times three hours apart if the site could not be reached at all ([ADR 0013](docs/adr/0013-scraper-politeness.md)). Your keywords are matched on your computer and never sent.
+- It identifies itself as `JobTrackerBot/1.0`, follows robots.txt, waits between requests and runs at most once a day, or a few times three hours apart if the site could not be reached at all ([ADR 0013](docs/adr/0013-scraper-politeness.md)). FreeJobAlert and Technopark only receive requests for their lists and pages: your keywords are matched on your computer. **Himalayas is sent each keyword**, as a search, because it does the matching ([ADR 0018](docs/adr/0018-scraper-sources.md)).
 
 ## Study plan
 

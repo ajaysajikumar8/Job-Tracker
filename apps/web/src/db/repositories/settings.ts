@@ -9,6 +9,7 @@ import {
   lastRestoreSchema,
   type ScheduledBackup,
   type ScraperSettings,
+  type ScraperSource,
   scheduledBackupSchema,
   scraperRunSchema,
   scraperSettingsSchema,
@@ -83,10 +84,14 @@ export async function setScraperSettings(
   await setSetting(db, SCRAPER, scraperSettingsSchema.parse(value), now);
 }
 
+/** FreeJobAlert's run state kept its first key, so nothing stored before there were sources moves. */
 export const SCRAPER_RUN = "scraper_run";
 
-export async function getScraperRun(db: Executor) {
-  return scraperRunSchema.safeParse(await getSetting(db, SCRAPER_RUN)).data;
+export const scraperRunKey = (source: ScraperSource) =>
+  source === "freejobalert" ? SCRAPER_RUN : `${SCRAPER_RUN}_${source}`;
+
+export async function getScraperRun(db: Executor, source: ScraperSource) {
+  return scraperRunSchema.safeParse(await getSetting(db, scraperRunKey(source))).data;
 }
 
 export const LAST_RESTORE = "last_restore";

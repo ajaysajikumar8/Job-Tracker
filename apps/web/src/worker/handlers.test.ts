@@ -175,6 +175,42 @@ describe("scrape_source", () => {
     );
     await expect(task).rejects.toBeInstanceOf(PermanentTaskError);
     expect(answer).toHaveBeenCalledTimes(1);
-    expect(await getScraperRun(t.db)).toMatchObject({ stoppedBy: "site", failures: 1 });
+    expect(await getScraperRun(t.db, "freejobalert")).toMatchObject({
+      stoppedBy: "site",
+      failures: 1,
+    });
+  });
+
+  it("ends a manual run that did not happen with the reason, and an automatic one quietly", async () => {
+    vi.stubEnv("DEMO_MODE", "0");
+    vi.stubEnv("RECOVERY_KEY", "a".repeat(64));
+    const answer = vi.fn();
+    vi.stubGlobal("fetch", answer);
+    await setSetting(t.db, SCRAPER, {
+      enabled: false,
+      keywords: ["clerk"],
+      sources: ["freejobalert"],
+    });
+    const run = (payload: unknown) =>
+      handlers.scrape_source?.execute(payload, {
+        db: t.db,
+        signal: new AbortController().signal,
+        taskId: "task",
+        requestRestart: () => {},
+      });
+
+    await expect(run({ source: "freejobalert", manual: true })).rejects.toThrow(
+      /^Not run: .*switched off/,
+    );
+    await expect(run({ source: "freejobalert" })).resolves.toBeUndefined();
+    await setSetting(t.db, SCRAPER, {
+      enabled: true,
+      keywords: ["clerk"],
+      sources: ["freejobalert"],
+    });
+    await expect(run({ source: "himalayas", manual: true })).rejects.toThrow(
+      "Not run: Himalayas is no longer selected.",
+    );
+    expect(answer).not.toHaveBeenCalled();
   });
 });

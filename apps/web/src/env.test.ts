@@ -100,4 +100,16 @@ describe("loadEnvOrExit", () => {
     expect(output).toContain("pnpm keygen");
     expect(output).not.toContain(bad);
   });
+
+  it("reads the scraper switch only when it is 1", () => {
+    expect(parseEnv({ RECOVERY_KEY: KEY, SCRAPER_IGNORE_HOLD: "1" })).toEqual({
+      DEMO_MODE: false,
+      RECOVERY_KEY: KEY,
+      SCRAPER_IGNORE_HOLD: true,
+    });
+    expect(parseEnv({ RECOVERY_KEY: KEY, SCRAPER_IGNORE_HOLD: "0" })).toEqual({
+      DEMO_MODE: false,
+      RECOVERY_KEY: KEY,
+    });
+  });
 });

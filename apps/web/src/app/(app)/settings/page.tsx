@@ -17,17 +17,21 @@ import {
   loadScheduledBackup,
   loadScraper,
 } from "../../../db/repositories/bound";
-import { isScraperOn } from "../../../db/repositories/scraper";
+import {
+  anyActive,
+  isScraperOn,
+  isStalled,
+  STALLED_AFTER_MS,
+} from "../../../db/repositories/scraper";
 import { isDemo } from "../../../demo";
 import { BackupButton } from "./backup-button";
 import { ClipperPairing } from "./clipper-pairing";
 import { ScheduledBackups } from "./scheduled-backups";
 import { ScraperForm } from "./scraper-form";
-import { ScraperStatus } from "./scraper-status";
+import { ScraperRuns } from "./scraper-status";
 
 export const metadata = { title: "Settings · Job Application Tracker" };
 
-const STALLED_AFTER_MS = 20_000;
 const DAY_MS = 86_400_000;
 
 const formatSize = (bytes: number) =>
@@ -118,25 +122,36 @@ async function ScraperSection() {
   } catch {
     return frame(<ErrorState>The scraper's settings could not be read.</ErrorState>);
   }
-  const { settings = { enabled: false, keywords: [] }, last, task } = scraper;
+  const {
+    settings = { enabled: false, keywords: [], sources: ["freejobalert"] },
+    runs,
+    latest,
+    heldUntil,
+  } = scraper;
   const now = Date.now();
-  const running = task?.status === "queued" || task?.status === "running";
   return frame(
     <>
       <p className="text-body text-ink-2">
-        Once a day this computer asks FreeJobAlert for its list of new posts, opens the openings
-        whose titles hold one of your keywords and puts them in the Backlog. It is off until you
+        Once a day, or when you choose Check now, this computer looks in the places you choose below
+        for openings that match your keywords and puts them in the Backlog. It is off until you
         switch it on. A found item you leave waiting is rejected once its last date has passed, or
         after 60 days if it has none.
       </p>
       <ScraperForm
         key={JSON.stringify(settings)}
         saved={settings}
-        running={running}
-        // Only a task nobody has taken up points to a missing worker: a run itself takes minutes.
-        stalled={task?.status === "queued" && now - task.createdAt > STALLED_AFTER_MS}
+        running={anyActive(latest)}
+        heldUntil={heldUntil}
+        // Only a run nobody has taken up points to a missing worker: a run itself takes minutes.
+        stalled={isStalled(latest, now)}
       />
-      <ScraperStatus on={isScraperOn(scraper.settings)} last={last} running={running} now={now} />
+      <ScraperRuns
+        runs={runs}
+        latest={latest}
+        on={isScraperOn(scraper.settings)}
+        keywords={settings.keywords}
+        now={now}
+      />
     </>,
   );
 }
