@@ -288,13 +288,14 @@ export function JobsTable({ sector, rows, today }: Props) {
           : `${filtered.length} of ${rows.length} jobs`}
       </p>
 
+      {/* One scroller, the page: a box that scrolls on its own also stops the header sticking to it. Only a narrow screen gets one, for sideways scrolling. */}
       {filtered.length === 0 ? (
         <div className="dots rounded-sm border border-dashed border-ink-3 p-8">
           <p className="text-body font-semibold">No jobs match these filters.</p>
           <p className="mt-1 text-body text-ink-2">Change or clear them to see the rest.</p>
         </div>
       ) : (
-        <div className="max-h-[70vh] overflow-auto rounded-sm border border-ink">
+        <div className="relative overflow-x-auto rounded-sm border border-ink lg:overflow-visible">
           <table className="w-full border-collapse text-table">
             <caption className="sr-only">
               {sector === "GOVERNMENT" ? "Government jobs" : "Private and IT jobs"}, sortable by

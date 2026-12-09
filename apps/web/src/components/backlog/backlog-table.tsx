@@ -360,13 +360,14 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
         </div>
       )}
 
+      {/* One scroller, the page: a box that scrolls on its own also stops the header sticking to it. Only a narrow screen gets one, for sideways scrolling. */}
       {filtered.length === 0 ? (
         <div className="dots rounded-sm border border-dashed border-ink-3 p-8">
           <p className="text-body font-semibold">No items match this search.</p>
           <p className="mt-1 text-body text-ink-2">Clear it to see the rest.</p>
         </div>
       ) : (
-        <div className="max-h-[70vh] overflow-auto rounded-sm border border-ink">
+        <div className="relative overflow-x-auto rounded-sm border border-ink lg:overflow-visible">
           <table className="w-full border-collapse text-table">
             <caption className="sr-only">
               Jobs found by the clipper or a scraper, waiting for you to accept or reject them
