@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_DEPTH } from "../../syllabus/tree";
+import { loadTemplates, parseTemplates } from "../../syllabus/templates";
+import { buildForest, MAX_DEPTH } from "../../syllabus/tree";
 import { syllabusNodes } from "../schema";
 import { createTestDb } from "../testing";
 import { type SyllabusNodeInput, syllabusNodeInputSchema } from "../validation";
 import {
   addSyllabusNode,
   deleteSyllabusNode,
+  forkTemplate,
   listSyllabusNodes,
   moveSyllabusNode,
   shiftSyllabusNode,
@@ -183,5 +185,79 @@ describe("deleting", () => {
     for (let level = 2; level <= MAX_DEPTH; level++) parent = await add(`l${level}`, parent);
     await deleteSyllabusNode(t.db, root);
     expect(await listSyllabusNodes(t.db)).toEqual([]);
+  });
+});
+
+describe("forkTemplate", () => {
+  const [template] = parseTemplates([
+    {
+      key: "sample",
+      version: "3",
+      title: "Sample",
+      sourceUrl: "https://example.org/s.pdf",
+      nodes: [
+        { title: "Algebra", children: [{ title: "Groups" }, { title: "Rings" }] },
+        { title: "Calculus" },
+      ],
+    },
+  ]);
+  if (!template) throw new Error("template did not parse");
+
+  it("copies the tree in order under a new subject that records its source and version", async () => {
+    const { id, title } = await forkTemplate(t.db, template);
+    expect(title).toBe("Sample");
+    const rows = await listSyllabusNodes(t.db);
+    const root = rows.find((row) => row.id === id);
+    expect(root).toMatchObject({
+      parentId: null,
+      templateKey: "sample@3",
+      notes: "Source: https://example.org/s.pdf",
+      done: false,
+      revisionCount: 0,
+    });
+    expect(await titlesUnder(id)).toEqual(["Algebra", "Calculus"]);
+    const algebra = rows.find((row) => row.title === "Algebra");
+    expect(await titlesUnder(algebra?.id ?? null)).toEqual(["Groups", "Rings"]);
+    expect(rows).toHaveLength(5);
+  });
+
+  it("makes a second fork a separate, labelled copy, placed after the first", async () => {
+    await add("Mine");
+    const first = await forkTemplate(t.db, template);
+    const second = await forkTemplate(t.db, template);
+    const third = await forkTemplate(t.db, template);
+    expect([second.title, third.title]).toEqual(["Sample (copy 2)", "Sample (copy 3)"]);
+    expect(second.id).not.toBe(first.id);
+    expect(await titlesUnder(null)).toEqual([
+      "Mine",
+      "Sample",
+      "Sample (copy 2)",
+      "Sample (copy 3)",
+    ]);
+    expect((await listSyllabusNodes(t.db)).length).toBe(1 + 3 * 5);
+  });
+
+  it("leaves a copy free to change: editing or deleting one never touches another", async () => {
+    const first = await forkTemplate(t.db, template);
+    const second = await forkTemplate(t.db, template);
+    await updateSyllabusNode(t.db, first.id, data("Renamed"));
+    await deleteSyllabusNode(t.db, first.id);
+    const rows = await listSyllabusNodes(t.db);
+    expect(rows).toHaveLength(5);
+    expect(rows.find((row) => row.id === second.id)?.title).toBe("Sample (copy 2)");
+  });
+
+  it("forks each shipped template into the tree with every topic, within the depth limit", async () => {
+    for (const shipped of loadTemplates()) {
+      const { id } = await forkTemplate(t.db, shipped);
+      const rows = await listSyllabusNodes(t.db);
+      const forest = buildForest(rows);
+      const root = forest.find((node) => node.row.id === id);
+      expect(root?.row.templateKey).toBe(`${shipped.key}@${shipped.version}`);
+      const count = (n: { children: unknown[] }): number =>
+        1 + (n.children as { children: unknown[] }[]).reduce((sum, c) => sum + count(c), 0);
+      const topics = (root ? count(root) : 0) - 1;
+      expect(topics).toBeGreaterThan(10);
+    }
   });
 });

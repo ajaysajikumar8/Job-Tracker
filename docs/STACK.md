@@ -160,5 +160,5 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | [0013](adr/0013-scraper-politeness.md) | Scraping rules: feeds preferred, low request limits, robots.txt, an honest user agent, per-site review |
 | [0014](adr/0014-scrapers-in-typescript.md) | Scrapers are TypeScript in the worker; one source, filtered by the user's keywords |
 | [0015](adr/0015-passcode.md) | Proposed, on hold: passcode set only through `PASSCODE_HASH`, built before any use off localhost, separate from the clip token |
-| [0016](adr/0016-syllabus-data-model.md) | Syllabus: one `syllabus_nodes` table with progress on the leaves, derived parent figures, `revision_log` for undoing a cascade, a job links by `syllabus_root_id` |
+| [0016](adr/0016-syllabus-data-model.md) | Syllabus: one `syllabus_nodes` table with progress on the leaves, derived parent figures, `revision_log` for undoing a cascade, a job links by `syllabus_root_id`; starter templates are files, forked by copy (amendment 2026-12-09) |
 | [0017](adr/0017-revision-schedule.md) | Revision counter with a fixed 1/3/7/21-day ladder on done leaves; reminders per subject derived at read time; undo of the latest revision |

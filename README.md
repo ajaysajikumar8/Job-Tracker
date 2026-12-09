@@ -4,7 +4,7 @@ A local-first tracker for government and private job applications. It runs on yo
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built, but the [browser clipper](#browser-clipper) has not been tried on real job sites yet. Phase 3 is in progress: the [study plan](#study-plan) and vacancies by category are built; a preparedness score and ready-made syllabus templates are not (see `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
+> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built, but the [browser clipper](#browser-clipper) has not been tried on real job sites yet. Phase 3 is in progress: the [study plan](#study-plan) and vacancies by category are built; a preparedness score is not (see `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
 
 ## What it does
 
@@ -93,7 +93,9 @@ Off until you turn it on in **Settings → Job scraper** and give it keywords. O
 
 ## Study plan
 
-Open **Learn**. Add your own subjects, then topics under them, as deep as eight levels. There are no ready-made syllabuses yet.
+Open **Learn**. Press **Start from a template** for a ready-made syllabus (GATE CS core, General Aptitude), or **Add a subject** to build your own, as deep as eight levels. A template gives you your own copy to edit, tick off and extend; using it twice gives two separate copies, and later changes to a template never touch your copy.
+
+To add a template, put one JSON file in `apps/web/src/syllabus/templates/` (see `gate-cs.json`), list it in `syllabus/templates.ts`, and keep to topic names from the official syllabus, with its link in `sourceUrl`. `pnpm test` checks the file.
 
 - **Tick a topic** when you have learnt it. A topic with others under it has no box of its own: its figures are counted from the topics below.
 - **Revise it** the next day, then after 3 days, 7 days, and every 21 days from then on. Press **Revised** each time, or **Revise all** on a subject for every ticked topic under it.

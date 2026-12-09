@@ -89,6 +89,7 @@ import {
 import {
   addSyllabusNode,
   deleteSyllabusNode,
+  forkTemplate,
   listSyllabusNodes,
   moveSyllabusNode,
   shiftSyllabusNode,
@@ -245,6 +246,8 @@ export const storeSyllabusShift = async (id: string, direction: "up" | "down") =
   shiftSyllabusNode((await getDb()).db, id, direction);
 export const storeSyllabusMove = async (id: string, newParentId: string | null) =>
   moveSyllabusNode((await getDb()).db, id, newParentId);
+export const storeTemplateFork = async (template: Parameters<typeof forkTemplate>[1]) =>
+  forkTemplate((await getDb()).db, template);
 export const removeSyllabusNode = async (id: string) => deleteSyllabusNode((await getDb()).db, id);
 export const storeTick = async (id: string, done: boolean) =>
   setTopicDone((await getDb()).db, id, done);

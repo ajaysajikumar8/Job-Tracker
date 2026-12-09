@@ -1,0 +1,49 @@
+{
+  "key": "general-aptitude",
+  "version": "2027.1",
+  "title": "General Aptitude (GATE 2027)",
+  "sourceUrl": "https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf",
+  "nodes": [
+    {
+      "title": "Verbal Aptitude",
+      "children": [
+        {
+          "title": "Basic English grammar: tenses, articles, adjectives, prepositions, conjunctions, verb-noun agreement, and other parts of speech"
+        },
+        { "title": "Basic vocabulary: words, idioms, and phrases in context" },
+        { "title": "Reading and comprehension" },
+        { "title": "Narrative sequencing" }
+      ]
+    },
+    {
+      "title": "Quantitative Aptitude",
+      "children": [
+        {
+          "title": "Data interpretation: data graphs (bar graphs, pie charts, and other graphs representing data), 2- and 3-dimensional plots, maps, and tables"
+        },
+        {
+          "title": "Numerical computation and estimation: ratios, percentages, powers, exponents and logarithms, permutations and combinations, and series"
+        },
+        { "title": "Mensuration and geometry" },
+        { "title": "Elementary statistics and probability" }
+      ]
+    },
+    {
+      "title": "Analytical Aptitude",
+      "children": [
+        { "title": "Logic: deduction and induction" },
+        { "title": "Analogy" },
+        { "title": "Numerical relations and reasoning" }
+      ]
+    },
+    {
+      "title": "Spatial Aptitude",
+      "children": [
+        {
+          "title": "Transformation of shapes: translation, rotation, scaling, mirroring, assembling, and grouping"
+        },
+        { "title": "Paper folding, cutting, and patterns in 2 and 3 dimensions" }
+      ]
+    }
+  ]
+}

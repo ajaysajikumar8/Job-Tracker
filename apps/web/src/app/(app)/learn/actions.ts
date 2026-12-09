@@ -9,10 +9,12 @@ import {
   storeSyllabusMove,
   storeSyllabusNode,
   storeSyllabusShift,
+  storeTemplateFork,
   storeTick,
   storeUndoRevision,
 } from "../../../db/repositories/bound";
 import { syllabusNodeInputSchema } from "../../../db/validation";
+import { loadTemplates } from "../../../syllabus/templates";
 import { assertWritable } from "../../../write-guard";
 
 const idSchema = z.string().min(1).max(64);
@@ -134,4 +136,15 @@ export async function undoRevisionAction(): Promise<UndoActionResult> {
   refresh();
   revalidatePath("/");
   return result;
+}
+
+/** Copies a shipped template into the learner's tree as a new subject. */
+export async function forkTemplateAction(key: unknown): Promise<NodeResult> {
+  assertWritable();
+  const parsed = idSchema.safeParse(key);
+  const template = parsed.success ? loadTemplates().find((t) => t.key === parsed.data) : undefined;
+  if (!template) return { ok: false, error: "That template no longer exists. Reload the page." };
+  const { id } = await storeTemplateFork(template);
+  refresh();
+  return { ok: true, id };
 }

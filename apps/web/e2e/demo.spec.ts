@@ -86,7 +86,9 @@ test.describe("the demo", () => {
     await expect(main.getByText("Programming and data structures")).toBeVisible();
     await expect(main.getByText("3 / 4 done · 75% · 2 due")).toBeVisible();
     await expect(main.getByRole("checkbox", { name: "Mark Recursion done" })).toBeDisabled();
-    await expect(main.getByRole("button", { name: /^(Add|Edit|Delete|Revise)/ })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: /^(Add|Edit|Delete|Revise|Start)/ })).toHaveCount(
+      0,
+    );
 
     await page.goto("/government");
     await main.getByRole("link", { name: "Data Entry Supervisor" }).click();

@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import type { Template, TemplateNode } from "../../syllabus/templates";
 import { canAddChild, checkMove, nextPosition, shift } from "../../syllabus/tree";
 import { syllabusNodes } from "../schema";
 import type { SyllabusNodeData } from "../validation";
@@ -106,4 +107,46 @@ export async function deleteSyllabusNode(db: Executor, id: string): Promise<bool
     .where(eq(syllabusNodes.id, id))
     .returning({ id: syllabusNodes.id });
   return deleted.length > 0;
+}
+
+async function insertChildren(tx: Executor, parentId: string, nodes: TemplateNode[]) {
+  for (const [position, node] of nodes.entries()) {
+    const [created] = await tx
+      .insert(syllabusNodes)
+      .values({ parentId, position, title: node.title })
+      .returning({ id: syllabusNodes.id });
+    if (node.children) await insertChildren(tx, (created as { id: string }).id, node.children);
+  }
+}
+
+/**
+ * Copies a template into the tree as a new subject, all or nothing. The root records
+ * `<key>@<version>` and the official source; a later copy of the same template is titled
+ * "(copy 2)" and so on, counted from the roots that carry the key. The copy is independent of
+ * the template from here on.
+ */
+export async function forkTemplate(
+  db: Executor,
+  template: Template,
+): Promise<{ id: string; title: string }> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(syllabusNodes);
+    const copies = rows.filter(
+      (row) => row.parentId === null && row.templateKey?.startsWith(`${template.key}@`),
+    ).length;
+    const title = copies === 0 ? template.title : `${template.title} (copy ${copies + 1})`;
+    const [root] = await tx
+      .insert(syllabusNodes)
+      .values({
+        parentId: null,
+        position: nextPosition(rows, null),
+        title,
+        notes: `Source: ${template.sourceUrl}`,
+        templateKey: `${template.key}@${template.version}`,
+      })
+      .returning({ id: syllabusNodes.id });
+    const id = (root as { id: string }).id;
+    await insertChildren(tx, id, template.nodes);
+    return { id, title };
+  });
 }
