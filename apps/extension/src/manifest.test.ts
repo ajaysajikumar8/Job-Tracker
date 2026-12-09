@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { EXTENSION_PUBLIC_KEY } from "@jat/shared/extension";
 import { describe, expect, it } from "vitest";
 import manifest from "../public/manifest.json";
@@ -19,5 +20,16 @@ describe("the manifest", () => {
   it("has a toolbar popup and a background worker, which the build puts under these names", () => {
     expect(manifest.action.default_popup).toBe("popup.html");
     expect(manifest.background).toEqual({ service_worker: "background.js", type: "module" });
+  });
+
+  it("names icon files that exist, for the extensions page and the toolbar", () => {
+    const named = [
+      ...Object.values(manifest.icons),
+      ...Object.values(manifest.action.default_icon),
+    ];
+    expect(named.length).toBeGreaterThan(0);
+    for (const path of named) {
+      expect(existsSync(new URL(`../public/${path}`, import.meta.url)), path).toBe(true);
+    }
   });
 });
