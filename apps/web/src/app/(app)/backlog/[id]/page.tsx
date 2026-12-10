@@ -12,7 +12,6 @@ import {
   loadProfile,
 } from "../../../../db/repositories/bound";
 import { hostOf, safeHref } from "../../../../jobs/intake";
-
 export const metadata = { title: "Review a Backlog item · Job Application Tracker" };
 
 export default async function ReviewItemPage({
@@ -96,6 +95,11 @@ export default async function ReviewItemPage({
       {header}
       <p className="mb-6 text-body text-ink-2">
         Found on {source}. The job is saved with this address.
+      </p>
+      <p className="mb-6 max-w-prose text-body text-ink-2">
+        The source often gives only part of the description. Open the job page, copy its full
+        description and skills, and paste them into Description below, so the job&apos;s skills can
+        be found.
       </p>
       <JobForm
         sector={sector}
