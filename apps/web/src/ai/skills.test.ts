@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groundedSkills, SKILL_SOURCE_MAX_CHARS, skillRequest, skillSourceText } from "./skills";
+import { groundedSkills, skillRequest, skillSourceText } from "./skills";
 
 describe("groundedSkills", () => {
   const source =
@@ -21,9 +21,9 @@ describe("groundedSkills", () => {
     expect(groundedSkills(["  Go  ", "go", "", "   ", long], `${source} ${long}`)).toEqual(["Go"]);
   });
 
-  it("keeps at most 30", () => {
-    const names = Array.from({ length: 40 }, (_, i) => `skill${i}`);
-    expect(groundedSkills(names, names.join(" "))).toHaveLength(30);
+  it("keeps at most 60", () => {
+    const names = Array.from({ length: 80 }, (_, i) => `skill${i}`);
+    expect(groundedSkills(names, names.join(" "))).toHaveLength(60);
   });
 
   it("returns nothing for an empty list", () => {
@@ -47,11 +47,9 @@ describe("skillRequest", () => {
 });
 
 describe("skillSourceText", () => {
-  it("collapses whitespace and cuts to the measured limit", () => {
+  it("collapses whitespace and keeps the whole text", () => {
     expect(skillSourceText("  a \n\n b  ")).toBe("a b");
-    expect(skillSourceText("x".repeat(SKILL_SOURCE_MAX_CHARS + 500))).toHaveLength(
-      SKILL_SOURCE_MAX_CHARS,
-    );
+    expect(skillSourceText("x".repeat(20_000))).toHaveLength(20_000);
     expect(skillSourceText(null)).toBe("");
   });
 });

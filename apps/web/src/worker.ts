@@ -3,7 +3,7 @@ import { DbKeyMismatchError, DbNotFoundError, getDb } from "./db/client";
 import { cleanBacklog } from "./db/repositories/backlog";
 import { requestScheduledBackup } from "./db/repositories/backups";
 import { requestRecomputeIfEngineChanged } from "./db/repositories/eligibility";
-import { reconcileEmbeddings } from "./db/repositories/embeddings";
+import { dropOutdatedVectors, reconcileEmbeddings } from "./db/repositories/embeddings";
 import { requestScrape } from "./db/repositories/scraper";
 import { loadEnvOrExit } from "./load-env";
 import { handlers } from "./worker/handlers";
@@ -40,6 +40,8 @@ async function main() {
 
   const { db, client } = await getDb();
   if (await requestRecomputeIfEngineChanged(db)) log("eligibility rules changed: recompute queued");
+  if (await dropOutdatedVectors(db))
+    log("embedding text changed: old vectors and fit scores cleared");
   const queuedEmbeddings = await reconcileEmbeddings(db);
   if (queuedEmbeddings > 0) log(`${queuedEmbeddings} embeddings queued`);
   const maintenance = scheduleMaintenance(log);

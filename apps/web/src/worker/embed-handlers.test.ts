@@ -88,6 +88,18 @@ const withJob = async () => {
 };
 
 describe("embed_job", () => {
+  it("embeds a long description in chunks and stores one vector", async () => {
+    const { handlers, state } = world();
+    await mode("ollama");
+    const { jobId } = await createJob(
+      t.db,
+      job({ description_text: "Build services. ".repeat(700) }),
+    );
+    await handlers.embed_job?.execute({ jobId }, ctx());
+    expect(state.calls).toHaveLength(2);
+    expect((await row(jobId))?.embedding).toHaveLength(768);
+  });
+
   it("embeds the job, stores the vector with its model, and pins the model", async () => {
     const { handlers } = world();
     const id = await withJob();

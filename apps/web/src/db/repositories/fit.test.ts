@@ -67,7 +67,7 @@ describe("scoreAllJobs", () => {
     const best = await addJob();
     const middle = await addJob({ title: "Other" });
     await embedJob(best, 1);
-    await embedJob(middle, 0.575);
+    await embedJob(middle, 0.725);
 
     expect(await scoreAllJobs(t.db, 1234)).toBe(2);
     expect(await row(best)).toMatchObject({
@@ -204,7 +204,7 @@ describe("what a job's page shows", () => {
     await on();
     await setProfile();
     const id = await addJob();
-    await embedJob(id, 0.575);
+    await embedJob(id, 0.725);
     await scoreAllJobs(t.db);
     expect(await status(id)).toMatchObject({
       state: "scored",

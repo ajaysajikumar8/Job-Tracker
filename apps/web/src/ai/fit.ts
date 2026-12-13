@@ -1,22 +1,22 @@
 /**
- * The fit score (ADR 0005 amendments, 2026-11-29 and 2026-11-30): cosine similarity between the
+ * The fit score (ADR 0005 amendments, 2026-11-29, 2026-11-30 and 2026-12-13): cosine similarity between the
  * profile vector and a job vector, stretched between what unrelated jobs score (the floor) and what
  * a strong match scores (the ceiling). Raw cosine is compressed (unrelated text still scores about
- * 0.4), so it is never shown as a percentage. The result is a ranking aid.
+ * 0.6), so it is never shown as a percentage. The result is a ranking aid.
  */
 
 /** Bump when the formula or a calibration changes: scores made with an older version show as stale. */
-export const FIT_VERSION = "fit-1";
+export const FIT_VERSION = "fit-2";
 
 export type Calibration = { floor: number; ceiling: number };
 
 /** Measured per model: another model spreads its scores differently. */
 const CALIBRATIONS: Readonly<Record<string, Calibration>> = {
-  "nomic-embed-text": { floor: 0.4, ceiling: 0.75 },
+  "nomic-embed-text": { floor: 0.6, ceiling: 0.85 },
 };
 
 /** Used for a model that has not been measured. The screen says so. */
-const FALLBACK: Calibration = { floor: 0.4, ceiling: 0.75 };
+const FALLBACK: Calibration = { floor: 0.6, ceiling: 0.85 };
 
 /** "nomic-embed-text:latest" and "nomic-embed-text" are the same model. */
 const baseName = (model: string) => model.split(":")[0] ?? model;

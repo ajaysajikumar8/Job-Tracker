@@ -317,3 +317,18 @@ The rest of the small findings from the same review.
 ## Amendment (2026-12-07): stored overrides are read one field at a time
 
 This replaces the sentence of 2026-12-06 that says the strict reader drops every override when one field fails. Each stored field of `ai_overrides` is now checked on its own: a value that fails, and a key the app does not know, are ignored and the built-in default applies to that field. The other fields keep working, and a later save from Settings writes back only what was usable, so one damaged value no longer wipes the rest. Every field that cannot be read falls back to a safe default (`mode` to `none`, an address to none), so nothing can start sending data because of a bad value. Writes are unchanged and still strict.
+
+## Amendment (2026-12-13): long texts are read in chunks
+
+This replaces the 6,000-character input cap of 2026-11-29. The cap cut every longer posting before matching and before skill extraction, and since the skills line came last in a job's embedding text, long postings lost it.
+
+- **Order.** A job's embedding text is title and organisation, skills, then description. The profile's is skills, experience, then resume.
+- **Chunks.** 6,000 characters per model call, cut after a sentence or word, overlapping by 200, at most 4. Text past the fourth chunk (about 23,000 characters) is still not read.
+- **Embeddings.** Each chunk starts with the header (title and skills, or skills and experience) and is sent on its own. The stored vector is the average of the chunk directions, weighted by body length, at unit length. A one-chunk text is stored as the model returned it. No schema change, one vector per row.
+- **Skills.** Each chunk is read on its own. The replies are merged, checked against the whole text, and capped at 60 (was 30, which one chunk could fill). `skills-v2`: jobs read by an older version are read again, keeping the old skills until then. A resume is chunked the same way but not re-read, so dismissed suggestions stay dismissed.
+- **Rebuild.** The `embedding_recipe` setting records how vectors were built. When the worker starts and it differs, vectors and fit scores are dropped and queued again. In mode `byok` nothing is queued until the user chooses "Embed them now".
+- **Cost.** Time, and calls to a cloud provider, grow with the number of chunks.
+- **Calibration (`fit-2`).** Under the new text every similarity rose: with 0.40 / 0.75, five of six real jobs read 100. `nomic-embed-text`, and the default for unmeasured models, now use floor 0.60 and ceiling 0.85. This replaces the numbers of 2026-11-30. Measured on one profile: five made-up unrelated or distant jobs scored 0.55 to 0.62, and six real ones 0.74 to 0.82. A small sample, so revisit it with more jobs.
+- **Limit.** The score ranks by topic. It does not tell whether a required skill is present.
+- **Tried and not built:** scoring the share of a posting's requirements that the profile meets, with `gemini-3.5-flash-lite` listing them. Even voting over three readings, two of six jobs still moved by 13 and 15 points between sets of readings, and one `qwen2.5:3b` reading ran past the chat timeout with an unusable reply.
+- **Not chosen:** a vector per chunk with best-match scoring. It needs a new table, a migration and backup changes.

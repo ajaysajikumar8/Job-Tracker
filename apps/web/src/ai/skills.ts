@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { clean } from "./embedding-text";
 
-export const SKILLS_PROMPT_VERSION = "skills-v1";
+/** Bump when what the model is asked or shown changes: stored job skills are then read again. */
+export const SKILLS_PROMPT_VERSION = "skills-v2";
 
-/** Measured on a CPU with 3B models: 26 s (qwen2.5:3b) to 55 s (llama3.2:3b) for this much text, inside the 120 s chat timeout. */
-export const SKILL_SOURCE_MAX_CHARS = 6000;
-
-const MAX_SKILLS = 30;
+const MAX_SKILLS = 60;
 const MAX_SKILL_LENGTH = 60;
 
 const SYSTEM = [
@@ -19,9 +17,11 @@ const SYSTEM = [
 
 const replySchema = z.object({ skills: z.array(z.string()) });
 
-/** What the model is shown: one whitespace-collapsed document, cut to the size the model handles. */
-export const skillSourceText = (raw: string | null | undefined) =>
-  clean(raw).slice(0, SKILL_SOURCE_MAX_CHARS);
+/**
+ * The document skills are read from, whitespace collapsed. The model is shown it in chunks: on a
+ * CPU a 3B model takes 26 to 55 s per chunk, inside the 120 s chat timeout.
+ */
+export const skillSourceText = (raw: string | null | undefined) => clean(raw);
 
 export function skillRequest(source: string) {
   return {

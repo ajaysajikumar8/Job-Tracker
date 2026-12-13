@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AIClient } from "../ai/client";
+import { embeddingChunks, poolVectors } from "../ai/embedding-text";
 import { AiError } from "../ai/errors";
 import { type AiConfig, getAiConfig } from "../db/repositories/ai-config";
 import {
@@ -46,10 +47,16 @@ export function embedHandlers(makeClient: (config: AiConfig) => AIClient): Handl
       );
     }
 
-    let vector: number[] | undefined;
+    const parts: { vector: number[]; weight: number }[] = [];
     try {
       const task = target.kind === "job" ? "embedJob" : "embedProfile";
-      vector = (await makeClient(config).embed(task, [text], { model })).vectors[0];
+      const client = makeClient(config);
+      // One request per chunk, so each stays inside the request timeout on a slow CPU.
+      for (const chunk of embeddingChunks(text)) {
+        const [vector] = (await client.embed(task, [chunk.text], { model })).vectors;
+        if (!vector) throw new PermanentTaskError("The provider returned no vector.");
+        parts.push({ vector, weight: chunk.weight });
+      }
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
       if (error.kind === "disabled") return;
@@ -63,7 +70,7 @@ export function embedHandlers(makeClient: (config: AiConfig) => AIClient): Handl
       }
       throw new PermanentTaskError(error.message);
     }
-    if (!vector) throw new PermanentTaskError("The provider returned no vector.");
+    const vector = poolVectors(parts);
 
     // The text may have been edited while the provider was working: then this vector is stale, and
     // the edit has queued its own task.

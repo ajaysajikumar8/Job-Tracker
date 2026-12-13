@@ -115,6 +115,32 @@ describe("skill_extract", () => {
     ]);
   });
 
+  it("reads a long description in chunks and merges what each one names", async () => {
+    let call = 0;
+    const { handlers, calls } = world(async () =>
+      JSON.stringify({ skills: call++ === 0 ? ["Go"] : ["Go", "Kubernetes"] }),
+    );
+    const id = await withJob({
+      description_text: `We use Go. ${"More about us. ".repeat(500)}We run Kubernetes.`,
+    });
+    await handlers.skill_extract?.execute({ jobId: id }, ctx());
+    expect(calls).toHaveLength(2);
+    expect((await row(id))?.extractedSkills).toEqual(["Go", "Kubernetes"]);
+  });
+
+  it("reads a job again after a version change, keeping its old skills meanwhile", async () => {
+    const { handlers } = world(reply(["Go"]));
+    const id = await withJob();
+    await handlers.skill_extract?.execute({ jobId: id }, ctx());
+    await t.db.update(tasks).set({ status: "done" });
+    await t.db.update(jobPostings).set({ skillsPromptVersion: "skills-v1" });
+    expect(await queueMissingSkills(t.db)).toBe(1);
+    expect((await row(id))?.extractedSkills).toEqual(["Go"]);
+    await handlers.skill_extract?.execute({ jobId: id }, ctx());
+    await t.db.update(tasks).set({ status: "done" });
+    expect(await queueMissingSkills(t.db)).toBe(0);
+  });
+
   it("stores an empty list as 'looked, found none', so it is not asked again", async () => {
     const { handlers } = world(reply([]));
     const id = await withJob();

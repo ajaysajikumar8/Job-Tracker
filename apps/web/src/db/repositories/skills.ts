@@ -1,5 +1,5 @@
-import { and, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
-import { skillSourceText } from "../../ai/skills";
+import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { SKILLS_PROMPT_VERSION, skillSourceText } from "../../ai/skills";
 import { type SkillGap, skillGap } from "../../jobs/skill-gap";
 import { applications, jobPostings, profile, tasks } from "../schema";
 import { type SuggestedSkills, skillsSchema, suggestedSkillsSchema } from "../validation";
@@ -228,7 +228,11 @@ export async function getResumeSkillStatus(db: Executor): Promise<ResumeSkillSta
   };
 }
 
-/** Queues reading for what never had it, e.g. from before AI was turned on. */
+/**
+ * Queues reading for what never had it, e.g. from before AI was turned on, and again for jobs read
+ * by an older version. Their old skills stay until the new ones arrive. A resume is not read again,
+ * since that would bring back suggestions the user dismissed.
+ */
 export async function queueMissingSkills(db: Executor, now = Date.now()): Promise<number> {
   if ((await getAiConfig(db)).mode === "none") return 0;
   const jobs = await db
@@ -237,7 +241,10 @@ export async function queueMissingSkills(db: Executor, now = Date.now()): Promis
     .where(
       and(
         eq(jobPostings.sectorType, "PRIVATE"),
-        isNull(jobPostings.extractedSkills),
+        or(
+          isNull(jobPostings.extractedSkills),
+          ne(jobPostings.skillsPromptVersion, SKILLS_PROMPT_VERSION),
+        ),
         sql`trim(coalesce(${jobPostings.descriptionText}, '')) != ''`,
       ),
     );

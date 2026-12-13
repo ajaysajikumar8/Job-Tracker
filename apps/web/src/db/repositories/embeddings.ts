@@ -2,6 +2,7 @@ import { and, eq, isNotNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   EMBEDDING_DIMENSIONS,
+  EMBEDDING_RECIPE_VERSION,
   jobEmbeddingText,
   profileEmbeddingText,
 } from "../../ai/embedding-text";
@@ -20,6 +21,7 @@ export const EMBED_JOB = "embed_job";
 export const EMBED_PROFILE = "embed_profile";
 export const EMBEDDING_PIN = "embedding_pin";
 export const EMBEDDING_PAUSED = "embedding_paused";
+export const EMBEDDING_RECIPE = "embedding_recipe";
 
 const pinSchema = z.strictObject({
   model: z.string().min(1),
@@ -163,6 +165,29 @@ export async function withProfileEmbeddingSync<T>(
   const result = await change();
   if ((await profileText(db)) !== before) await requestEmbedding(db, { kind: "profile" });
   return result;
+}
+
+/**
+ * Drops vectors made from differently built text, and the scores made from them, once per recipe
+ * version. They cannot be compared with new ones. `reconcileEmbeddings` then queues them again.
+ */
+export async function dropOutdatedVectors(db: Executor, now = Date.now()): Promise<boolean> {
+  if ((await getSetting(db, EMBEDDING_RECIPE)) === EMBEDDING_RECIPE_VERSION) return false;
+  return db.transaction(async (tx) => {
+    const jobs = await tx
+      .update(jobPostings)
+      .set({ embedding: null, embeddingModel: null, updatedAt: sql`${jobPostings.updatedAt}` })
+      .where(isNotNull(jobPostings.embedding))
+      .returning({ id: jobPostings.id });
+    const people = await tx
+      .update(profile)
+      .set({ embedding: null, embeddingModel: null, updatedAt: sql`${profile.updatedAt}` })
+      .where(isNotNull(profile.embedding))
+      .returning({ id: profile.id });
+    await clearAllFit(tx);
+    await setSetting(tx, EMBEDDING_RECIPE, EMBEDDING_RECIPE_VERSION, now);
+    return jobs.length + people.length > 0;
+  });
 }
 
 // ── The model in use ───────────────────────────────────────────────────────

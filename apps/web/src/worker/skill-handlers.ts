@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AIClient } from "../ai/client";
+import { splitText } from "../ai/embedding-text";
 import { AiError } from "../ai/errors";
 import { groundedSkills, skillRequest } from "../ai/skills";
 import { type AiConfig, getAiConfig } from "../db/repositories/ai-config";
@@ -7,6 +8,7 @@ import { requestEmbedding } from "../db/repositories/embeddings";
 import {
   jobSkillSource,
   resumeSkillSource,
+  type SkillProvenance,
   storeJobSkills,
   storeResumeSuggestions,
 } from "../db/repositories/skills";
@@ -19,16 +21,31 @@ import {
 } from "./registry";
 
 /**
- * Finds skills in text with the chat model. A provider that is down, or a key that needs fixing,
- * leaves the task waiting; a reply that never becomes usable ends it. Nothing is written here:
- * each handler writes only if the text is still the one the model read, and only the skills that
- * really appear in it.
+ * Finds skills in text with the chat model, one chunk at a time. A provider that is down, or a
+ * key that needs fixing, leaves the task waiting; a reply that never becomes usable ends it.
+ * Nothing is written here: each handler writes only if the text is still the one the model read,
+ * and only the skills that really appear in it.
  */
 export function skillHandlers(makeClient: (config: AiConfig) => AIClient): HandlerRegistry {
-  /** The model's reply, or undefined when AI was turned off while the task waited. */
+  /**
+   * The skills found across the whole text and who found them, or undefined when AI was turned
+   * off while the task waited.
+   */
   async function ask(config: AiConfig, task: "skillExtraction" | "resumeParse", source: string) {
     try {
-      return await makeClient(config).generate(task, skillRequest(source));
+      const client = makeClient(config);
+      const found: string[] = [];
+      let by: SkillProvenance | undefined;
+      for (const chunk of splitText(source)) {
+        const reply = await client.generate(task, skillRequest(chunk));
+        found.push(...reply.value.skills);
+        by = {
+          provider: reply.provider,
+          model: reply.model,
+          promptVersion: reply.promptVersion,
+        };
+      }
+      return by && { skills: groundedSkills(found, source), by };
     } catch (error) {
       if (!(error instanceof AiError)) throw error;
       if (error.kind === "disabled") return undefined;
@@ -57,14 +74,9 @@ export function skillHandlers(makeClient: (config: AiConfig) => AIClient): Handl
         await db.transaction(async (tx) => {
           // Edited while the model was working: this answer is stale, and the edit queued its own task.
           if ((await jobSkillSource(tx, jobId)) !== source) return;
-          const skills = groundedSkills(reply.value.skills, source);
-          await storeJobSkills(tx, jobId, skills, {
-            provider: reply.provider,
-            model: reply.model,
-            promptVersion: reply.promptVersion,
-          });
+          await storeJobSkills(tx, jobId, reply.skills, reply.by);
           // The job's vector is made from its skills too.
-          if (skills.length > 0) await requestEmbedding(tx, { kind: "job", id: jobId });
+          if (reply.skills.length > 0) await requestEmbedding(tx, { kind: "job", id: jobId });
         });
       },
     }),
@@ -83,11 +95,7 @@ export function skillHandlers(makeClient: (config: AiConfig) => AIClient): Handl
 
         await db.transaction(async (tx) => {
           if ((await resumeSkillSource(tx)) !== source) return; // a newer resume queued its own task
-          await storeResumeSuggestions(tx, groundedSkills(reply.value.skills, source), {
-            provider: reply.provider,
-            model: reply.model,
-            promptVersion: reply.promptVersion,
-          });
+          await storeResumeSuggestions(tx, reply.skills, reply.by);
         });
       },
     }),

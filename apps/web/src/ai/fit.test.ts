@@ -17,15 +17,15 @@ describe("fitFromCosine", () => {
   const model = "nomic-embed-text";
 
   it("maps the floor to 0 and the ceiling to 100, and clamps beyond them", () => {
-    expect(fitFromCosine(0.4, model)).toBe(0);
-    expect(fitFromCosine(0.75, model)).toBe(100);
+    expect(fitFromCosine(0.6, model)).toBe(0);
+    expect(fitFromCosine(0.85, model)).toBe(100);
     expect(fitFromCosine(0.1, model)).toBe(0);
     expect(fitFromCosine(-1, model)).toBe(0);
     expect(fitFromCosine(1, model)).toBe(100);
   });
 
   it("is straight in between, to one decimal, and never falls as similarity rises", () => {
-    expect(fitFromCosine(0.575, model)).toBe(50);
+    expect(fitFromCosine(0.725, model)).toBe(50);
     let previous = -1;
     for (let cosine = 0.3; cosine <= 0.9; cosine += 0.01) {
       const score = fitFromCosine(cosine, model);
@@ -44,10 +44,10 @@ describe("calibrationFor", () => {
   it("uses the default for any other model and says it was not measured", () => {
     const other = calibrationFor("embeddinggemma");
     expect(other.calibrated).toBe(false);
-    expect(other).toMatchObject({ floor: 0.4, ceiling: 0.75 });
+    expect(other).toMatchObject({ floor: 0.6, ceiling: 0.85 });
   });
 
   it("has a version to bump when a calibration changes", () => {
-    expect(FIT_VERSION).toBe("fit-1");
+    expect(FIT_VERSION).toBe("fit-2");
   });
 });

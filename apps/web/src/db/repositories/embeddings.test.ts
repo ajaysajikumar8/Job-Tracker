@@ -7,6 +7,7 @@ import { saveAiOverrides } from "./ai-config";
 import { changeStage } from "./applications";
 import {
   confirmReembed,
+  dropOutdatedVectors,
   EMBEDDING_PAUSED,
   EMBEDDING_PIN,
   embeddingSource,
@@ -192,7 +193,7 @@ describe("what gets embedded", () => {
   it("is the job's title, organisation and description, or the profile's skills and experience", async () => {
     const id = await addJob();
     expect(await embeddingSource(t.db, { kind: "job", id })).toBe(
-      "Engineer at Acme\nBuild and run services.",
+      "Engineer at Acme\n\nBuild and run services.",
     );
     await saveProfile(t.db, profileData(["Go"]));
     expect(await embeddingSource(t.db, { kind: "profile" })).toBe(
@@ -514,5 +515,22 @@ describe("the status shown in Settings", () => {
       waitingReason: null,
       profile: { eligible: false, embedded: false },
     });
+  });
+});
+
+describe("dropOutdatedVectors", () => {
+  it("clears vectors from an older text recipe once, so they are queued again", async () => {
+    await mode("ollama");
+    const { jobId } = await createJob(t.db, job());
+    await storeEmbedding(t.db, { kind: "job", id: jobId }, vec(), "nomic-embed-text");
+    await t.db.update(tasks).set({ status: "done" });
+
+    expect(await dropOutdatedVectors(t.db)).toBe(true);
+    expect((await t.db.select().from(jobPostings))[0]?.embedding).toBeNull();
+    expect(await reconcileEmbeddings(t.db)).toBe(1);
+
+    await storeEmbedding(t.db, { kind: "job", id: jobId }, vec(), "nomic-embed-text");
+    expect(await dropOutdatedVectors(t.db)).toBe(false);
+    expect((await t.db.select().from(jobPostings))[0]?.embedding).not.toBeNull();
   });
 });
