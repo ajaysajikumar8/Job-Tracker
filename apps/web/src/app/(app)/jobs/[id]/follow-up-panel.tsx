@@ -18,6 +18,9 @@ type Props = {
   waiting: boolean;
 };
 
+/** Drops a button past a field's label and gap, so it lines up with the input rather than the hint. */
+const besideInput = "mt-[calc(var(--text-table)*var(--text-table--line-height)+--spacing(1.5))]";
+
 /** Recruiter details and the "Followed up" button for a private application. */
 export function FollowUpPanel({
   jobId,
@@ -53,7 +56,7 @@ export function FollowUpPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-start gap-4">
         <Field label="Recruiter" hint="Optional" error={errors.recruiter_name} className="w-56">
           <Input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
         </Field>
@@ -70,6 +73,7 @@ export function FollowUpPanel({
           />
         </Field>
         <Button
+          className={besideInput}
           loading={busy === "recruiter"}
           disabled={busy !== undefined}
           onClick={() =>
@@ -106,7 +110,7 @@ export function FollowUpPanel({
               </>
             )}
           </p>
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-start gap-4">
             <Field
               label="Remind me again on"
               hint="Optional. Leave empty to use the usual delay."
@@ -121,6 +125,7 @@ export function FollowUpPanel({
               />
             </Field>
             <Button
+              className={besideInput}
               loading={busy === "followup"}
               disabled={busy !== undefined}
               onClick={() =>
