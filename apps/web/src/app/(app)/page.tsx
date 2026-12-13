@@ -65,95 +65,91 @@ async function Content() {
   const stages = [...STAGE_LINE, "REJECTED"] as const;
   const biggest = Math.max(1, ...stages.map((stage) => data.counts.byStage[stage] ?? 0));
 
+  // A section with nothing to show is left out.
+  const attention = data.reminders.length > 0 && (
+    <section aria-labelledby="reminders" className="flex flex-col gap-4">
+      <h2 id="reminders" className="font-display text-title font-bold tracking-[-0.03em]">
+        Needs attention
+      </h2>
+      <WriteControls>
+        <ReminderList reminders={data.reminders} />
+      </WriteControls>
+    </section>
+  );
+  const closing = data.upcoming.length > 0 && (
+    <section aria-labelledby="upcoming" className="flex flex-col gap-3">
+      <h2 id="upcoming" className="font-display text-title font-bold tracking-[-0.03em]">
+        Closing next
+      </h2>
+      <ol className="border-t border-ink">
+        {data.upcoming.map((job) => (
+          <li key={job.jobId} className="border-b border-line">
+            <Link
+              href={`/jobs/${job.jobId}`}
+              className="transition-ui flex flex-wrap items-baseline gap-x-4 px-2 py-3 no-underline hover:bg-surface-2"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-body font-semibold">{job.title}</span>
+                <span className="block text-small text-ink-2">{job.organization}</span>
+              </span>
+              <span className="font-mono text-table tabular-nums">
+                {job.deadlineOn}
+                <span className="block text-caption text-ink-3">
+                  {deadlineLabel(job.deadlineOn, today)}
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+  const standing = (
+    <section aria-labelledby="progress" className="flex flex-col gap-3">
+      <h2 id="progress" className="font-display text-title font-bold tracking-[-0.03em]">
+        Where things stand
+      </h2>
+      <ul className="border-t border-ink">
+        {stages.map((stage) => {
+          const n = data.counts.byStage[stage] ?? 0;
+          return (
+            <li key={stage} className="flex items-center gap-3 border-b border-line py-2">
+              <span className={`${heading} w-28`}>{STAGE_LABELS[stage as Stage]}</span>
+              <span aria-hidden="true" className="h-1.5 flex-1 bg-surface-2">
+                <span
+                  className="block h-full bg-ink"
+                  style={{ width: `${(n / biggest) * 100}%` }}
+                />
+              </span>
+              <span className="w-8 text-right font-mono text-table tabular-nums">{n}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="font-mono text-small text-ink-2">
+        {data.counts.bySector.GOVERNMENT} government · {data.counts.bySector.PRIVATE} private
+      </p>
+    </section>
+  );
+  const bestMatch = data.best && (
+    <section aria-labelledby="best" className="flex flex-col gap-3">
+      <h2 id="best" className="font-display text-title font-bold tracking-[-0.03em]">
+        Best match right now
+      </h2>
+      <BestMatch job={data.best} today={today} />
+    </section>
+  );
+
+  // What to act on goes in the wide column, most urgent first; the counts sit beside it.
   return (
-    <div className="grid gap-10 lg:grid-cols-[7fr_5fr]">
+    <div className="grid items-start gap-10 lg:grid-cols-[7fr_5fr]">
       <div className="flex min-w-0 flex-col gap-10">
-        <section aria-labelledby="reminders" className="flex flex-col gap-4">
-          <h2 id="reminders" className="font-display text-title font-bold tracking-[-0.03em]">
-            Needs attention
-          </h2>
-          <WriteControls>
-            <ReminderList reminders={data.reminders} />
-          </WriteControls>
-        </section>
-
-        <section aria-labelledby="upcoming" className="flex flex-col gap-3">
-          <h2 id="upcoming" className="font-display text-title font-bold tracking-[-0.03em]">
-            Closing next
-          </h2>
-          {data.upcoming.length === 0 ? (
-            <p className="text-body text-ink-2">
-              No open deadlines among jobs you have not applied to.
-            </p>
-          ) : (
-            <ol className="border-t border-ink">
-              {data.upcoming.map((job) => (
-                <li key={job.jobId} className="border-b border-line">
-                  <Link
-                    href={`/jobs/${job.jobId}`}
-                    className="transition-ui flex flex-wrap items-baseline gap-x-4 px-2 py-3 no-underline hover:bg-surface-2"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-body font-semibold">{job.title}</span>
-                      <span className="block text-small text-ink-2">{job.organization}</span>
-                    </span>
-                    <span className="font-mono text-table tabular-nums">
-                      {job.deadlineOn}
-                      <span className="block text-caption text-ink-3">
-                        {deadlineLabel(job.deadlineOn, today)}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-10">
-        <section aria-labelledby="progress" className="flex flex-col gap-3">
-          <h2 id="progress" className="font-display text-title font-bold tracking-[-0.03em]">
-            Where things stand
-          </h2>
-          <ul className="border-t border-ink">
-            {stages.map((stage) => {
-              const n = data.counts.byStage[stage] ?? 0;
-              return (
-                <li key={stage} className="flex items-center gap-3 border-b border-line py-2">
-                  <span className={`${heading} w-28`}>{STAGE_LABELS[stage as Stage]}</span>
-                  <span aria-hidden="true" className="h-1.5 flex-1 bg-surface-2">
-                    <span
-                      className="block h-full bg-ink"
-                      style={{ width: `${(n / biggest) * 100}%` }}
-                    />
-                  </span>
-                  <span className="w-8 text-right font-mono text-table tabular-nums">{n}</span>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="font-mono text-small text-ink-2">
-            {data.counts.bySector.GOVERNMENT} government · {data.counts.bySector.PRIVATE} private
-          </p>
-        </section>
-
-        <section aria-labelledby="best" className="flex flex-col gap-3">
-          <h2 id="best" className="font-display text-title font-bold tracking-[-0.03em]">
-            Best match right now
-          </h2>
-          {data.best ? (
-            <BestMatch job={data.best} today={today} />
-          ) : (
-            <p className="text-body text-ink-2">
-              Nothing qualifies yet. A government job you are eligible for, or a scored private
-              role, will appear here.
-            </p>
-          )}
-        </section>
-
+        {attention}
+        {closing}
+        {bestMatch}
         <NextSkillPanel />
       </div>
+      {standing}
     </div>
   );
 }
@@ -170,7 +166,9 @@ function BestMatch({ job, today }: { job: DashboardJob; today: string }) {
         {job.sector === "GOVERNMENT" ? (
           <EligibilityChip status={job.eligibility} />
         ) : (
-          <span className="font-mono text-table tabular-nums">Fit {job.fitScore?.toFixed(0)}</span>
+          <span className="w-full font-mono text-table tabular-nums">
+            Fit {job.fitScore?.toFixed(0)} <span className="text-ink-3">· topic match only</span>
+          </span>
         )}
         <span className="font-mono text-small text-ink-2">
           {job.deadlineOn

@@ -28,9 +28,6 @@ export function ReminderList({ reminders }: { reminders: Reminder[] }) {
     if (!result.ok) setError(result.error);
   }
 
-  if (reminders.length === 0) {
-    return <p className="text-body text-ink-2">Nothing needs your attention right now.</p>;
-  }
   return (
     <>
       <ul className="flex flex-col gap-3">

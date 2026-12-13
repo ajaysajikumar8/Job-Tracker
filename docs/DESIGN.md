@@ -81,7 +81,7 @@ All colours are CSS variables, exposed through the Tailwind theme. Light and dar
 - **Page header:** a mono `label`, then the `display` title, then one line of context, with the primary action on the right.
 - **Settings:** one page per setting under `/settings/<name>`, with a plain secondary nav in two groups (Data, Connections): a column from `md` up, wrapped rows below. Each page has its own header, a loading skeleton and an error state with Retry. No tabs and no index page.
 - **Panels:** `1px solid var(--ink)` for the main data container, `1px solid var(--line)` for secondary ones. No shadows, except dialogs and popovers.
-- **Dashboard:** asymmetric. Unequal flex columns (for example 7:5 and 4:7), not a uniform grid of identical cards.
+- **Dashboard:** asymmetric. Unequal flex columns (for example 7:5 and 4:7), not a uniform grid of identical cards. What to act on goes in the wide column, most urgent first. A dashboard section with nothing to show is left out, not drawn with an empty message.
 - **Texture:** the dot grid (`radial-gradient(var(--dot) 1px, transparent 1px)`, 14px) on empty states and background areas only. **Never inside a data table.**
 - **Radius scale, used on purpose:**
 
