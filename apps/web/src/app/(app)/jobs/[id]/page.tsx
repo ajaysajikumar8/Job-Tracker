@@ -364,14 +364,22 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </section>
         )}
 
+        {fit && <JobFit jobId={job.id} status={fit} sample={isDemo()} />}
+        {skills && (
+          <JobSkills
+            jobId={job.id}
+            status={skills}
+            own={profile?.professional?.skills ?? []}
+            sample={isDemo()}
+          />
+        )}
+
         {job.descriptionText && (
           <section className="flex flex-col gap-2">
             <h2 className="font-display text-brand font-bold tracking-[-0.02em]">Description</h2>
             <p className="max-w-prose whitespace-pre-wrap text-body">{job.descriptionText}</p>
           </section>
         )}
-        {fit && <JobFit jobId={job.id} status={fit} sample={isDemo()} />}
-        {skills && <JobSkills jobId={job.id} status={skills} sample={isDemo()} />}
       </div>
     </>
   );

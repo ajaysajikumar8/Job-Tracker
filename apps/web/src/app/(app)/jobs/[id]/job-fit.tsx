@@ -31,7 +31,6 @@ export function JobFit({
         <>
           <p className="flex flex-wrap items-baseline gap-3">
             <span className="font-mono text-title font-bold tabular-nums">{score.toFixed(0)}</span>
-            <span className="text-small text-ink-2">0–100 match, for comparing jobs</span>
             {stale && <Chip tone="warn">Stale</Chip>}
           </p>
           {stale && (
@@ -40,6 +39,11 @@ export function JobFit({
               date.
             </p>
           )}
+          <p className="max-w-prose text-small text-ink-2">
+            How close this job's topic is to your profile. It doesn't check required skills,
+            experience, seniority or location, so read the requirements. A few points' difference
+            means nothing.
+          </p>
           {sample ? (
             <p className="text-small text-ink-3">
               A sample score, written by hand for this demo. The app works it out by comparing a job
@@ -47,8 +51,7 @@ export function JobFit({
             </p>
           ) : (
             <p className="text-small text-ink-3">
-              Scored by <span className="font-mono">{model}</span>, by comparing the job with your
-              profile. It ranks jobs against each other and is not a percentage.
+              Scored by <span className="font-mono">{model}</span>.
               {!calibrated && " This model has not been calibrated, so treat the number as rough."}
             </p>
           )}

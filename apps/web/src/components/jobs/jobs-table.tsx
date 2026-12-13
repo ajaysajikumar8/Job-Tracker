@@ -167,7 +167,14 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
       },
       {
         id: "fit",
-        header: "Fit",
+        header: () => (
+          <>
+            Fit
+            <span className="block font-normal tracking-normal whitespace-nowrap normal-case">
+              topic match only
+            </span>
+          </>
+        ),
         enableSorting: false,
         meta: { numeric: true },
         cell: ({ row }) =>

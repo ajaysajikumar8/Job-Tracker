@@ -17,12 +17,15 @@ export type SkillGap = {
 
 const NEXT_LIMIT = 5;
 
-/** One entry per skill, whatever its case or spacing; the first spelling is kept. */
+/** Two names are the same skill when only their case or spacing differs. */
+export const skillKey = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** One entry per skill, the first spelling kept. */
 function bySkill(skills: readonly string[]): Map<string, string> {
   const found = new Map<string, string>();
   for (const raw of skills) {
     const name = raw.replace(/\s+/g, " ").trim();
-    const key = name.toLowerCase();
+    const key = skillKey(name);
     if (name && !found.has(key)) found.set(key, name);
   }
   return found;
