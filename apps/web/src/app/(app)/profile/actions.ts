@@ -7,9 +7,10 @@ import {
   retryResumeSkills,
   storeFocusSkillRemoval,
   storeProfile,
+  storeProfileSkill,
   storeResume,
 } from "../../../db/repositories/bound";
-import { profileInputSchema, skillNameSchema } from "../../../db/validation";
+import { MAX_SKILLS, profileInputSchema, skillNameSchema } from "../../../db/validation";
 import { inspectResume, MAX_RESUME_BYTES } from "../../../resume/inspect";
 import { assertWritable } from "../../../write-guard";
 
@@ -66,6 +67,25 @@ export async function retryResumeSkillsAction(): Promise<void> {
   assertWritable();
   await retryResumeSkills();
   revalidatePath("/profile");
+}
+
+/** "Add to profile" on a skill the jobs ask for. */
+export async function addProfileSkillAction(
+  skill: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  assertWritable();
+  const parsed = skillNameSchema.safeParse(skill);
+  if (!parsed.success) return { ok: false, error: "The name is too long to be a skill." };
+  if (!(await storeProfileSkill(parsed.data))) {
+    return {
+      ok: false,
+      error: `Your profile already holds ${MAX_SKILLS} skills, the most it can.`,
+    };
+  }
+  revalidatePath("/");
+  revalidatePath("/private");
+  revalidatePath("/profile");
+  return { ok: true };
 }
 
 export async function removeFocusSkillAction(skill: unknown): Promise<void> {

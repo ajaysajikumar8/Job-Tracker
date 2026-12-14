@@ -3,7 +3,13 @@ import { seedLookups } from "../seed/seed";
 import { createTestDb } from "../testing";
 import { profileInputSchema } from "../validation";
 import { listLookups } from "./lookups";
-import { addFocusSkills, getProfile, listSkillSuggestions, saveProfile } from "./profile";
+import {
+  addFocusSkills,
+  addProfileSkill,
+  getProfile,
+  listSkillSuggestions,
+  saveProfile,
+} from "./profile";
 import { confirmRecoveryKey, isRecoveryKeyConfirmed } from "./settings";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -44,6 +50,42 @@ describe("focus skills", () => {
 
     await saveProfile(t.db, parse(valid), 2000);
     expect((await getProfile(t.db))?.focusSkills).toEqual(["SQL"]);
+  });
+});
+
+describe("addProfileSkill", () => {
+  it("adds the skill, takes it off the focus list and keeps the rest", async () => {
+    await saveProfile(t.db, parse(valid), 1000);
+    await addFocusSkills(t.db, ["Docker", "SQL"]);
+
+    expect(await addProfileSkill(t.db, "docker", 2000)).toBe(true);
+    expect(await getProfile(t.db)).toMatchObject({
+      demographics: valid.demographics,
+      professional: { years_of_experience: 2, skills: ["TypeScript", "docker"] },
+      focusSkills: ["SQL"],
+      updatedAt: 2000,
+    });
+  });
+
+  it("changes nothing for a skill already listed, in any case or spacing", async () => {
+    await saveProfile(t.db, parse(valid), 1000);
+    expect(await addProfileSkill(t.db, " typescript ", 2000)).toBe(true);
+    expect(await getProfile(t.db)).toMatchObject({
+      professional: { skills: ["TypeScript"] },
+      updatedAt: 1000,
+    });
+  });
+
+  it("starts a profile when there is none", async () => {
+    await addProfileSkill(t.db, "Git");
+    expect((await getProfile(t.db))?.professional?.skills).toEqual(["Git"]);
+  });
+
+  it("refuses to go past what the profile form accepts", async () => {
+    const skills = Array.from({ length: 50 }, (_, i) => `skill ${i}`);
+    await saveProfile(t.db, parse({ ...valid, professional: { years_of_experience: 2, skills } }));
+    expect(await addProfileSkill(t.db, "Git")).toBe(false);
+    expect((await getProfile(t.db))?.professional?.skills).toHaveLength(50);
   });
 });
 

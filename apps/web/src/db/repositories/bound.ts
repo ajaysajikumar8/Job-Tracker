@@ -56,6 +56,7 @@ import {
 } from "./jobs";
 import { listLookups } from "./lookups";
 import {
+  addProfileSkill,
   getProfile,
   listSkillSuggestions,
   removeFocusSkill,
@@ -100,6 +101,8 @@ import {
 export const loadProfile = async () => getProfile((await getDb()).db);
 export const storeProfile = async (data: Parameters<typeof saveProfileAndRequestRecompute>[1]) =>
   saveProfileAndRequestRecompute((await getDb()).db, data);
+export const storeProfileSkill = async (skill: string) =>
+  addProfileSkill((await getDb()).db, skill);
 export const storeFocusSkillRemoval = async (skill: string) =>
   removeFocusSkill((await getDb()).db, skill);
 export const loadSkillGap = async () => getSkillGap((await getDb()).db);

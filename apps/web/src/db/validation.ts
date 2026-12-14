@@ -90,8 +90,10 @@ export function dedupeIgnoringCase(values: string[]): string[] {
 
 export const skillNameSchema = z.string().trim().min(1).max(60);
 
+export const MAX_SKILLS = 50;
+
 /** Skills as the user types or picks them. */
-const skillListInput = z.array(skillNameSchema).max(50).transform(dedupeIgnoringCase);
+const skillListInput = z.array(skillNameSchema).max(MAX_SKILLS).transform(dedupeIgnoringCase);
 
 const required = (message: string) => z.string({ error: message }).min(1, message);
 

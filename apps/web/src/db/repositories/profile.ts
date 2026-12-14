@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
+import { skillKey } from "../../jobs/skill-gap";
 import { profile } from "../schema";
 import {
   dedupeIgnoringCase,
+  MAX_SKILLS,
   manualDemographicsSchema,
   manualProfessionalDataSchema,
   type ProfileData,
@@ -67,6 +69,39 @@ export async function removeFocusSkill(db: Executor, skill: string): Promise<voi
   await db.transaction(async (tx) => {
     const kept = (await readFocusSkills(tx)).filter((s) => s.toLowerCase() !== skill.toLowerCase());
     await writeFocusSkills(tx, kept);
+  });
+}
+
+/**
+ * Adds one skill the user already has, and takes it off the focus list. Nothing else in the profile
+ * changes. False when the profile is full.
+ */
+export async function addProfileSkill(
+  db: Executor,
+  skill: string,
+  now = Date.now(),
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select({ value: profile.manualProfessionalData }).from(profile);
+    const professional = manualProfessionalDataSchema.nullable().parse(row?.value ?? null) ?? {};
+    const skills = professional.skills ?? [];
+    const key = skillKey(skill);
+
+    if (!skills.some((s) => skillKey(s) === key)) {
+      if (skills.length >= MAX_SKILLS) return false;
+      const manual = { manualProfessionalData: { ...professional, skills: [...skills, skill] } };
+      await withProfileEmbeddingSync(tx, () =>
+        tx
+          .insert(profile)
+          .values({ id: 1, ...manual, updatedAt: now })
+          .onConflictDoUpdate({ target: profile.id, set: { ...manual, updatedAt: now } }),
+      );
+    }
+
+    const focus = await readFocusSkills(tx);
+    const kept = focus.filter((s) => skillKey(s) !== key);
+    if (kept.length < focus.length) await writeFocusSkills(tx, kept);
+    return true;
   });
 }
 
