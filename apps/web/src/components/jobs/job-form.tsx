@@ -176,6 +176,9 @@ export function JobForm({
     (errors[field] as { message?: string } | undefined)?.message;
 
   const typedTotal = watch("vacancies");
+  const typedUrl = watch("source_url")?.trim();
+  // Needs a host, so a bare "https://" offers nothing to open.
+  const openUrl = typedUrl && /^https?:\/\/[^\s/]+\.[^\s/]/i.test(typedUrl) ? typedUrl : null;
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(undefined);
@@ -323,12 +326,22 @@ export function JobForm({
           </Field>
         </div>
         <Field label="Link to the notification" hint="Optional" error={err("source_url")}>
-          <Input
-            type="url"
-            inputMode="url"
-            placeholder="https://"
-            {...register("source_url", { setValueAs: (v) => v || undefined })}
-          />
+          <div className="flex gap-2">
+            <Input
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              className="min-w-0 flex-1"
+              {...register("source_url", { setValueAs: (v) => v || undefined })}
+            />
+            {openUrl && (
+              <Button asChild className="shrink-0">
+                <a href={openUrl} target="_blank" rel="noopener noreferrer">
+                  Open<span className="sr-only"> the link (opens in a new tab)</span>
+                </a>
+              </Button>
+            )}
+          </div>
         </Field>
         <Field
           label="Description"
