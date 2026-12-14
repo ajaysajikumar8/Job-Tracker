@@ -16,12 +16,15 @@ import { useMemo, useState } from "react";
 import { acceptItemsAction, rejectItemsAction } from "../../app/(app)/backlog/actions";
 import type { BacklogRow, BulkAcceptResult } from "../../db/repositories/backlog";
 import { hostOf, safeHref } from "../../jobs/intake";
-import { localDate, PAGE_SIZE } from "../../jobs/table";
+import { DEFAULT_PAGE_SIZE, localDate } from "../../jobs/table";
 import { cn } from "../cn";
 import { Button } from "../ui/button";
+import { Combobox } from "../ui/combobox";
 import { Dialog, DialogClose, DialogContent, useReturnFocus } from "../ui/dialog";
 import { Field, Input } from "../ui/field";
+import { Select } from "../ui/select";
 import { Chip } from "../ui/status-chip";
+import { TablePager } from "../ui/table-pager";
 import { useToast } from "../ui/toast";
 
 type Props = {
@@ -31,6 +34,24 @@ type Props = {
   /** Items that look like another item or a tracked job. */
   flagged: string[];
 };
+
+const NO_FILTERS = { q: "", source: "all", site: "all", sector: "all", status: "all" };
+const sourceOptions = [
+  { value: "all", label: "Any source" },
+  { value: "CLIPPER", label: "Clipped" },
+  { value: "SCRAPER", label: "Scraped" },
+];
+const sectorOptions = [
+  { value: "all", label: "Any sector" },
+  { value: "GOVERNMENT", label: "Government" },
+  { value: "PRIVATE", label: "Private / IT" },
+  { value: "none", label: "Not set" },
+];
+const statusOptions = [
+  { value: "all", label: "Any status" },
+  { value: "needs_edit", label: "Needs an edit" },
+  { value: "duplicate", label: "Possible duplicate" },
+];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -87,7 +108,7 @@ function buildColumns(readOnly: boolean, flagged: Set<string>): ColumnDef<Backlo
     {
       id: "source",
       header: "Source",
-      enableSorting: false,
+      accessorFn: (row) => hostOf(row.sourceUrl),
       cell: ({ row }) => {
         const href = safeHref(row.original.sourceUrl);
         const host = hostOf(row.original.sourceUrl);
@@ -153,7 +174,7 @@ const REASONS: Record<string, string> = {
 };
 
 /**
- * The pending items. Search, sort, selection and page are held here and are not part of the URL: the
+ * The pending items. Search, filters, sort, selection, page and page size are held here and are not part of the URL: the
  * Backlog is a to-do list that empties, not a view to bookmark. Everything is loaded and filtered in
  * memory, which fits while the Backlog is cleared regularly; a scraper that fills it faster would need
  * the retention rule and SQL paging (P2-M4).
@@ -161,8 +182,9 @@ const REASONS: Record<string, string> = {
 export function BacklogTable({ rows, readOnly, flagged }: Props) {
   const router = useRouter();
   const toast = useToast();
-  const [q, setQ] = useState("");
+  const [filters, setFilters] = useState(NO_FILTERS);
   const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selection, setSelection] = useState<RowSelectionState>({});
   const [sorting, setSorting] = useState<SortingState>([{ id: "found", desc: true }]);
   const [busy, setBusy] = useState<"accept" | "reject" | null>(null);
@@ -175,15 +197,40 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
   const duplicates = useMemo(() => new Set(flagged), [flagged]);
   const columns = useMemo(() => buildColumns(readOnly, duplicates), [readOnly, duplicates]);
   const filtered = useMemo(() => {
+    const { q, source, site, sector, status } = filters;
     const needle = q.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter((row) =>
-      `${row.title ?? ""} ${row.organization ?? ""} ${hostOf(row.sourceUrl)}`
-        .toLowerCase()
-        .includes(needle),
+    return rows.filter(
+      (row) =>
+        `${row.title ?? ""} ${row.organization ?? ""} ${hostOf(row.sourceUrl)}`
+          .toLowerCase()
+          .includes(needle) &&
+        (source === "all" || row.sourceType === source) &&
+        (site === "all" || hostOf(row.sourceUrl) === site) &&
+        (sector === "all" || (row.sector ?? "none") === sector) &&
+        (status !== "needs_edit" || !row.ready) &&
+        (status !== "duplicate" || duplicates.has(row.id)),
     );
-  }, [rows, q]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  }, [rows, filters, duplicates]);
+  /** Counted over every item, not the filtered ones, so the list holds still while other filters change. */
+  const siteCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const host = hostOf(row.sourceUrl);
+      counts.set(host, (counts.get(host) ?? 0) + 1);
+    }
+    return counts;
+  }, [rows]);
+  // A chosen site whose last item was just accepted or rejected stays listed at 0, so the control still
+  // says why the table is empty instead of showing a blank trigger.
+  const sites = [...siteCounts];
+  if (filters.site !== "all" && !siteCounts.has(filters.site)) sites.push([filters.site, 0]);
+  const siteOptions = [
+    { value: "all", label: "Any site" },
+    ...sites
+      .sort(([a, m], [b, n]) => n - m || a.localeCompare(b))
+      .map(([host, count]) => ({ value: host, label: `${host} (${count})` })),
+  ];
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const page = Math.min(pageIndex, pageCount - 1);
 
   const table = useReactTable({
@@ -193,7 +240,7 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
     state: {
       sorting,
       rowSelection: selection,
-      pagination: { pageIndex: page, pageSize: PAGE_SIZE },
+      pagination: { pageIndex: page, pageSize },
     },
     onSortingChange: setSorting,
     onRowSelectionChange: setSelection,
@@ -208,6 +255,14 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
   const selectedIds = Object.keys(selection).filter((id) => selection[id] && titleOf.has(id));
   const selectedDuplicates = selectedIds.filter((id) => duplicates.has(id)).length;
   const idle = busy === null;
+  const narrowed = Object.values(filters).join() !== Object.values(NO_FILTERS).join();
+
+  /** Clears the selection, so Accept and Reject never act on a row the filters hide. */
+  function filterBy(patch: Partial<typeof NO_FILTERS>) {
+    setFilters({ ...filters, ...patch });
+    setSelection({});
+    setPageIndex(0);
+  }
 
   async function accept() {
     setBusy("accept");
@@ -260,9 +315,6 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
     }
   }
 
-  const first = filtered.length === 0 ? 0 : page * PAGE_SIZE + 1;
-  const last = Math.min((page + 1) * PAGE_SIZE, filtered.length);
-
   return (
     <div className="flex flex-col gap-4">
       {duplicates.size > 0 && (
@@ -279,15 +331,51 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
         <Field label="Search" className="w-64">
           <Input
             type="search"
-            value={q}
+            value={filters.q}
             placeholder="Title, organisation or site"
-            onChange={(event) => {
-              setQ(event.target.value);
-              setSelection({});
-              setPageIndex(0);
-            }}
+            onChange={(event) => filterBy({ q: event.target.value })}
           />
         </Field>
+        <Field label="Source" className="w-44">
+          <Select
+            options={sourceOptions}
+            value={filters.source}
+            onValueChange={(source) => filterBy({ source })}
+          />
+        </Field>
+        <Field label="Site" className="w-56">
+          <Combobox
+            options={siteOptions}
+            value={filters.site}
+            onValueChange={(site) => filterBy({ site })}
+            searchPlaceholder="Search sites…"
+            emptyText="No site matches."
+          />
+        </Field>
+        <Field label="Sector" className="w-44">
+          <Select
+            options={sectorOptions}
+            value={filters.sector}
+            onValueChange={(sector) => filterBy({ sector })}
+          />
+        </Field>
+        <Field label="Status" className="w-52">
+          <Select
+            options={statusOptions}
+            value={filters.status}
+            onValueChange={(status) => filterBy({ status })}
+          />
+        </Field>
+        {narrowed && <Button onClick={() => filterBy(NO_FILTERS)}>Clear filters</Button>}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p aria-live="polite" className="font-mono text-small text-ink-2">
+          {filtered.length === rows.length
+            ? plural(rows.length, "item waiting", "items waiting")
+            : `${filtered.length} of ${rows.length} items`}
+          {selectedIds.length > 0 && ` · ${selectedIds.length} selected`}
+        </p>
         {!readOnly && (
           <div className="flex flex-wrap items-center gap-3">
             <Button
@@ -312,13 +400,6 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
           </div>
         )}
       </div>
-
-      <p aria-live="polite" className="font-mono text-small text-ink-2">
-        {filtered.length === rows.length
-          ? plural(rows.length, "item waiting", "items waiting")
-          : `${filtered.length} of ${rows.length} items`}
-        {selectedIds.length > 0 && ` · ${selectedIds.length} selected`}
-      </p>
 
       {error && (
         <p role="alert" className="text-body font-semibold text-bad">
@@ -363,8 +444,8 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
       {/* One scroller, the page: a box that scrolls on its own also stops the header sticking to it. Only a narrow screen gets one, for sideways scrolling. */}
       {filtered.length === 0 ? (
         <div className="dots rounded-sm border border-dashed border-ink-3 p-8">
-          <p className="text-body font-semibold">No items match this search.</p>
-          <p className="mt-1 text-body text-ink-2">Clear it to see the rest.</p>
+          <p className="text-body font-semibold">No items match these filters.</p>
+          <p className="mt-1 text-body text-ink-2">Change or clear them to see the rest.</p>
         </div>
       ) : (
         <div className="relative overflow-x-auto rounded-sm border border-ink lg:overflow-visible">
@@ -431,19 +512,16 @@ export function BacklogTable({ rows, readOnly, flagged }: Props) {
         </div>
       )}
 
-      {pageCount > 1 && (
-        <nav aria-label="Pages" className="flex items-center gap-3">
-          <Button disabled={page <= 0} onClick={() => setPageIndex(page - 1)}>
-            Previous
-          </Button>
-          <span className="font-mono text-small tabular-nums">
-            {first}–{last} of {filtered.length}
-          </span>
-          <Button disabled={page >= pageCount - 1} onClick={() => setPageIndex(page + 1)}>
-            Next
-          </Button>
-        </nav>
-      )}
+      <TablePager
+        total={filtered.length}
+        page={page + 1}
+        pageSize={pageSize}
+        onPageChange={(next) => setPageIndex(next - 1)}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPageIndex(0);
+        }}
+      />
 
       <Dialog open={confirmAccept} onOpenChange={setConfirmAccept}>
         <DialogContent

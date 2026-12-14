@@ -23,7 +23,6 @@ import {
   filterRows,
   isFiltered,
   localDate,
-  PAGE_SIZE,
   parseTableState,
   STAGES,
   stageRank,
@@ -36,6 +35,7 @@ import { Button } from "../ui/button";
 import { Field, Input } from "../ui/field";
 import { Select } from "../ui/select";
 import { EligibilityChip, StageChip } from "../ui/status-chip";
+import { TablePager } from "../ui/table-pager";
 
 type Props = {
   sector: "GOVERNMENT" | "PRIVATE";
@@ -66,6 +66,12 @@ const eligibilityOptions = [
   { value: "all", label: "Any eligibility" },
   ...ELIGIBILITY_STATUSES.map((value) => ({ value, label: ELIGIBILITY_LABELS[value] })),
 ];
+
+/** Days at the current stage, for applications that are waiting on the other side. */
+function waitingDays({ enteredAt, stage }: TableRow, today: string): number | undefined {
+  if (enteredAt === null || !["APPLIED", "ASSESSMENT", "INTERVIEW"].includes(stage)) return;
+  return daysUntil(today, localDate(new Date(enteredAt)));
+}
 
 function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRow>[] {
   const columns: ColumnDef<TableRow>[] = [
@@ -120,7 +126,8 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
       {
         id: "vacancies",
         header: "Vacancies",
-        enableSorting: false,
+        accessorFn: (row) => row.vacancies ?? undefined,
+        sortUndefined: "last",
         meta: { numeric: true },
         cell: ({ row }) => (
           <span className="font-mono tabular-nums">{row.original.vacancies ?? "—"}</span>
@@ -146,36 +153,36 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
       {
         id: "recruiter",
         header: "Recruiter",
-        enableSorting: false,
+        accessorFn: (row) => row.recruiterName?.toLowerCase(),
+        sortUndefined: "last",
+        sortDescFirst: false,
         cell: ({ row }) => row.original.recruiterName ?? "—",
       },
       {
         id: "waiting",
         header: "Waiting",
-        enableSorting: false,
+        accessorFn: (row) => waitingDays(row, today),
+        sortUndefined: "last",
         meta: { numeric: true },
         cell: ({ row }) => {
-          const { enteredAt, stage } = row.original;
-          const waiting =
-            enteredAt !== null && ["APPLIED", "ASSESSMENT", "INTERVIEW"].includes(stage);
+          const days = waitingDays(row.original, today);
           return (
-            <span className="font-mono tabular-nums">
-              {waiting ? `${daysUntil(today, localDate(new Date(enteredAt)))} d` : "—"}
-            </span>
+            <span className="font-mono tabular-nums">{days === undefined ? "—" : `${days} d`}</span>
           );
         },
       },
       {
         id: "fit",
         header: () => (
-          <>
+          <span>
             Fit
             <span className="block font-normal tracking-normal whitespace-nowrap normal-case">
               topic match only
             </span>
-          </>
+          </span>
         ),
-        enableSorting: false,
+        accessorFn: (row) => row.fitScore ?? undefined,
+        sortUndefined: "last",
         meta: { numeric: true },
         cell: ({ row }) =>
           row.original.fitScore === null ? (
@@ -199,16 +206,16 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
 }
 
 /**
- * The applications table. Filters, sort and page live in the URL, so a view can be bookmarked and
+ * The applications table. Filters, sort, page and page size live in the URL, so a view can be bookmarked and
  * survives a reload. All rows are loaded and filtered in memory: a single user tracks hundreds of
- * jobs, and 50 rows per page keeps the DOM small. Past a few thousand rows, filter in SQL instead.
+ * jobs, and at most 100 rows per page keeps the DOM small. Past a few thousand rows, filter in SQL instead.
  */
 export function JobsTable({ sector, rows, today }: Props) {
   const params = useSearchParams();
   const [state, setState] = useState(() => parseTableState(params));
   const columns = useMemo(() => buildColumns(sector, today), [sector, today]);
   const filtered = useMemo(() => filterRows(rows, state, today), [rows, state, today]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / state.size));
   const page = Math.min(state.page, pageCount);
 
   function update(patch: Partial<TableState>, keepPage = false) {
@@ -222,7 +229,7 @@ export function JobsTable({ sector, rows, today }: Props) {
   const table = useReactTable({
     data: filtered,
     columns,
-    state: { sorting, pagination: { pageIndex: page - 1, pageSize: PAGE_SIZE } },
+    state: { sorting, pagination: { pageIndex: page - 1, pageSize: state.size } },
     onSortingChange: (updater) => {
       const next = typeof updater === "function" ? updater(sorting) : updater;
       const first = next[0];
@@ -235,9 +242,6 @@ export function JobsTable({ sector, rows, today }: Props) {
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
-
-  const first = filtered.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const last = Math.min(page * PAGE_SIZE, filtered.length);
 
   return (
     <div className="flex flex-col gap-4">
@@ -372,19 +376,13 @@ export function JobsTable({ sector, rows, today }: Props) {
         </div>
       )}
 
-      {pageCount > 1 && (
-        <nav aria-label="Pages" className="flex items-center gap-3">
-          <Button disabled={page <= 1} onClick={() => update({ page: page - 1 }, true)}>
-            Previous
-          </Button>
-          <span className="font-mono text-small tabular-nums">
-            {first}–{last} of {filtered.length}
-          </span>
-          <Button disabled={page >= pageCount} onClick={() => update({ page: page + 1 }, true)}>
-            Next
-          </Button>
-        </nav>
-      )}
+      <TablePager
+        total={filtered.length}
+        page={page}
+        pageSize={state.size}
+        onPageChange={(next) => update({ page: next }, true)}
+        onPageSizeChange={(size) => update({ size })}
+      />
     </div>
   );
 }

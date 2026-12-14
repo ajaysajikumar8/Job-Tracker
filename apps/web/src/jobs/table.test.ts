@@ -49,6 +49,7 @@ describe("URL state", () => {
       sort: "title",
       dir: "desc",
       page: 3,
+      size: 25,
     });
     expect(parse(tableStateToSearch(full))).toEqual(full);
   });
@@ -59,6 +60,13 @@ describe("URL state", () => {
     );
     expect(parse("page=1.5").page).toBe(1);
     expect(parse("page=abc").page).toBe(1);
+  });
+
+  it("accepts only the offered page sizes", () => {
+    expect(parse("size=100").size).toBe(100);
+    for (const size of ["0", "30", "99999", "abc"]) {
+      expect(parse(`size=${size}`).size).toBe(50);
+    }
   });
 
   it("caps the search text", () => {
@@ -150,7 +158,7 @@ describe("helpers", () => {
     ] as const) {
       expect(isFiltered(state(patch))).toBe(true);
     }
-    expect(isFiltered(state({ sort: "title", dir: "desc", page: 4 }))).toBe(false);
+    expect(isFiltered(state({ sort: "title", dir: "desc", page: 4, size: 100 }))).toBe(false);
   });
 
   it("ranks stages along the lifecycle and eligibility from best to worst", () => {

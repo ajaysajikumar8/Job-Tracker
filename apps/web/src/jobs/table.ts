@@ -21,9 +21,20 @@ export type TableRow = {
   eligibilityStatus: string;
 };
 
-export const PAGE_SIZE = 50;
+export const PAGE_SIZES = [25, 50, 100] as const;
+export const DEFAULT_PAGE_SIZE = 50;
 
-export const SORT_KEYS = ["title", "organization", "deadline", "stage", "eligibility"] as const;
+export const SORT_KEYS = [
+  "title",
+  "organization",
+  "deadline",
+  "stage",
+  "eligibility",
+  "vacancies",
+  "recruiter",
+  "waiting",
+  "fit",
+] as const;
 export const DEADLINE_FILTERS = ["all", "open", "soon", "closed"] as const;
 export const STAGES = [...STAGE_LINE, "REJECTED"] as const;
 export const ELIGIBILITY_STATUSES = [
@@ -41,6 +52,7 @@ export type TableState = {
   sort: (typeof SORT_KEYS)[number];
   dir: "asc" | "desc";
   page: number;
+  size: number;
 };
 
 export const DEFAULT_STATE: TableState = {
@@ -51,6 +63,7 @@ export const DEFAULT_STATE: TableState = {
   sort: "deadline",
   dir: "asc",
   page: 1,
+  size: DEFAULT_PAGE_SIZE,
 };
 
 const oneOf = <T extends string>(allowed: readonly T[], value: string | null, fallback: T): T =>
@@ -59,6 +72,7 @@ const oneOf = <T extends string>(allowed: readonly T[], value: string | null, fa
 /** Reads the table state from a URL. Anything unknown or malformed falls back to its default. */
 export function parseTableState(params: { get(key: string): string | null }): TableState {
   const page = Number(params.get("page"));
+  const size = Number(params.get("size"));
   return {
     q: (params.get("q") ?? "").slice(0, 100),
     stage: oneOf(["all", ...STAGES], params.get("stage"), "all"),
@@ -67,6 +81,7 @@ export function parseTableState(params: { get(key: string): string | null }): Ta
     sort: oneOf(SORT_KEYS, params.get("sort"), DEFAULT_STATE.sort),
     dir: oneOf(["asc", "desc"] as const, params.get("dir"), DEFAULT_STATE.dir),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
+    size: PAGE_SIZES.find((allowed) => allowed === size) ?? DEFAULT_PAGE_SIZE,
   };
 }
 
