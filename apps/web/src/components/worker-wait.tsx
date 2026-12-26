@@ -15,6 +15,12 @@ export function useRefreshWhile(active: boolean, ms: number) {
   }, [active, ms, router]);
 }
 
+/** For a server-rendered page: put it on the page once. */
+export function RefreshWhile({ active, ms }: { active: boolean; ms: number }) {
+  useRefreshWhile(active, ms);
+  return null;
+}
+
 /** For a task nobody has taken up; `purpose` finishes "so it can …". */
 export function WorkerStalled({ purpose }: { purpose: string }) {
   return (

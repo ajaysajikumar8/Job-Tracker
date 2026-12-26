@@ -11,6 +11,7 @@ import {
   FIT_SCORE,
   getJobFitStatus,
   isProfileThin,
+  isWorkingOnJob,
   requestFitScore,
   scoreAllJobs,
 } from "./fit";
@@ -295,6 +296,55 @@ describe("what a job's page shows", () => {
     const id = await addJob();
     await retryJobFit(t.db, id);
     expect(await t.db.select().from(tasks)).toHaveLength(0);
+  });
+});
+
+describe("whether the worker is working on a job", () => {
+  const NOW = 10_000;
+  const live = async () => true;
+  const working = (jobId: string, alive = live) => isWorkingOnJob(t.db, jobId, { now: NOW, alive });
+  const addTask = (
+    type: string,
+    payload: unknown,
+    status: "queued" | "running" | "done" | "failed",
+    runAfter = NOW,
+  ) => t.db.insert(tasks).values({ type, payload, status, runAfter });
+
+  it("is working while one of this job's tasks is running or queued and due", async () => {
+    const id = await addJob();
+    expect(await working(id)).toBe(false);
+    await addTask("embed_job", { jobId: id }, "running");
+    expect(await working(id)).toBe(true);
+
+    const other = await addJob();
+    await addTask("skill_extract", { jobId: other }, "queued");
+    expect(await working(other)).toBe(true);
+  });
+
+  it("counts the profile's embedding and the re-score, which change every job's fit", async () => {
+    const id = await addJob();
+    await addTask("embed_profile", {}, "queued");
+    expect(await working(id)).toBe(true);
+    await t.db.delete(tasks);
+    await addTask(FIT_SCORE, {}, "running");
+    expect(await working(id)).toBe(true);
+  });
+
+  it("is not working on a task put off until later, finished, failed, or for another job", async () => {
+    const id = await addJob();
+    const other = await addJob();
+    await addTask("embed_job", { jobId: id }, "queued", NOW + 1);
+    await addTask("skill_extract", { jobId: id }, "done");
+    await addTask("embed_profile", {}, "failed");
+    await addTask("embed_job", { jobId: other }, "running");
+    await addTask("recompute_eligibility", {}, "running");
+    expect(await working(id)).toBe(false);
+  });
+
+  it("is not working without a live worker, even with a task due", async () => {
+    const id = await addJob();
+    await addTask("embed_job", { jobId: id }, "running");
+    expect(await working(id, async () => false)).toBe(false);
   });
 });
 

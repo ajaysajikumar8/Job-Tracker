@@ -5,6 +5,7 @@ import { PageHeader } from "../../../../components/page-header";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/data-states";
 import { EligibilityChip, StageChip } from "../../../../components/ui/status-chip";
+import { RefreshWhile } from "../../../../components/worker-wait";
 import { WriteControls } from "../../../../components/write-controls";
 import {
   loadJob,
@@ -17,6 +18,7 @@ import {
   loadProfile,
   loadSkillSuggestions,
   loadStageHistory,
+  loadWorkingOnJob,
 } from "../../../../db/repositories/bound";
 import { isDemo } from "../../../../demo";
 import { describeChange } from "../../../../jobs/fields";
@@ -33,6 +35,8 @@ import { VacancyBreakdownSection } from "./vacancy-breakdown";
 
 export const metadata = { title: "Job · Job Application Tracker" };
 
+const POLL_MS = 3000;
+
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
@@ -47,8 +51,19 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       </>
     );
   }
-  const { job, deletion, history, stages, chain, skills, fit, profile, skillOptions, lookups } =
-    data;
+  const {
+    job,
+    deletion,
+    history,
+    stages,
+    chain,
+    skills,
+    fit,
+    working,
+    profile,
+    skillOptions,
+    lookups,
+  } = data;
   if (!job || !deletion) notFound();
 
   const government = job.sector === "GOVERNMENT";
@@ -96,6 +111,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
   return (
     <>
+      <RefreshWhile active={working} ms={POLL_MS} />
       <PageHeader
         label={government ? "Government" : "Private / IT"}
         title={job.title}
@@ -399,6 +415,8 @@ async function load(id: string) {
       loadLookups(),
     ]);
   const stages = job ? await loadStageHistory(job.application.id) : [];
+  // Only a page that shows AI results has anything for the worker to change.
+  const working = fit !== null && !isDemo() && (await loadWorkingOnJob(id));
   // Rows of one save share a timestamp: show them together.
   const history = changes.reduce<{ changedAt: number; rows: typeof changes }[]>((groups, row) => {
     const last = groups.at(-1);
@@ -406,5 +424,17 @@ async function load(id: string) {
     else groups.push({ changedAt: row.changedAt, rows: [row] });
     return groups;
   }, []);
-  return { job, deletion, history, stages, chain, skills, fit, profile, skillOptions, lookups };
+  return {
+    job,
+    deletion,
+    history,
+    stages,
+    chain,
+    skills,
+    fit,
+    working,
+    profile,
+    skillOptions,
+    lookups,
+  };
 }

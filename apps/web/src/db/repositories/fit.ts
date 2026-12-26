@@ -1,9 +1,11 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { clean } from "../../ai/embedding-text";
 import { calibrationFor, cosineSimilarity, FIT_VERSION, fitFromCosine } from "../../ai/fit";
+import { isHeartbeatFresh } from "../../worker/heartbeat";
 import { applications, jobPostings, profile, tasks } from "../schema";
 import { getAiConfig } from "./ai-config";
 import type { Executor } from "./executor";
+import { SKILL_EXTRACT } from "./skills";
 import { enqueue } from "./tasks";
 
 // The fit score of a private job (ADR 0005). It is arithmetic on two stored vectors, so it needs no
@@ -202,4 +204,34 @@ export async function getJobFitStatus(
   ].find((task) => task?.status === "failed");
   if (failed) return { ...base, state: "failed", reason: failed.error };
   return { ...base, state: "not_scored" };
+}
+
+/**
+ * True while the worker is alive and has a task under way that changes this job's skills or fit:
+ * running, or queued and due. A task put off until later (backoff, or waiting on the user) is not
+ * under way, and with no live worker nothing is. The job page reloads only while this holds.
+ */
+export async function isWorkingOnJob(
+  db: Executor,
+  jobId: string,
+  { now = Date.now(), alive = () => isHeartbeatFresh() } = {},
+): Promise<boolean> {
+  if (!(await alive())) return false;
+  const [task] = await db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      and(
+        or(eq(tasks.status, "running"), and(eq(tasks.status, "queued"), lte(tasks.runAfter, now))),
+        or(
+          inArray(tasks.type, ["embed_profile", FIT_SCORE]),
+          and(
+            inArray(tasks.type, ["embed_job", SKILL_EXTRACT]),
+            sql`json_extract(${tasks.payload}, '$.jobId') = ${jobId}`,
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  return task !== undefined;
 }

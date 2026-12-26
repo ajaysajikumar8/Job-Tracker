@@ -85,6 +85,7 @@ export async function addProfileSkillAction(
   revalidatePath("/");
   revalidatePath("/private");
   revalidatePath("/profile");
+  revalidatePath("/jobs/[id]", "page");
   return { ok: true };
 }
 

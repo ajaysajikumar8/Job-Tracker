@@ -41,7 +41,7 @@ import {
   retryEmbedding,
   retryJobFit,
 } from "./embeddings";
-import { getJobFitStatus, isProfileThin } from "./fit";
+import { getJobFitStatus, isProfileThin, isWorkingOnJob } from "./fit";
 import {
   createJob,
   deleteJob,
@@ -176,6 +176,7 @@ export const loadJobFit = async (jobId: string) => {
   const { db } = await getDb();
   return (await aiResultsVisible(db)) ? ((await getJobFitStatus(db, jobId)) ?? null) : null;
 };
+export const loadWorkingOnJob = async (jobId: string) => isWorkingOnJob((await getDb()).db, jobId);
 /** True when AI is on and the profile has no resume text, so scores are rough. */
 export const loadThinProfile = async () => {
   const { db } = await getDb();
