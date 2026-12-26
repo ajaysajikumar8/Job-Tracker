@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { forkTemplateAction } from "../../app/(app)/learn/actions";
-import type { TemplateSummary } from "../../syllabus/templates";
+import type { TemplateNode, TemplateSummary } from "../../syllabus/templates";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent } from "../ui/dialog";
 import { useToast } from "../ui/toast";
@@ -14,10 +14,26 @@ type Props = {
   onReturnFocus: (event: Event) => void;
 };
 
+/** The template's topics, read-only. */
+function Topics({ nodes }: { nodes: TemplateNode[] }) {
+  return (
+    <ul className="flex flex-col gap-1 pl-4">
+      {nodes.map((node) => (
+        // Sibling titles in a shipped template are distinct.
+        <li key={node.title} className="list-disc text-small">
+          {node.title}
+          {node.children && <Topics nodes={node.children} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function TemplateDialog({ open, templates, onClose, onReturnFocus }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
+  const [viewing, setViewing] = useState<string>();
 
   async function use(key: string) {
     setBusy(key);
@@ -57,14 +73,28 @@ export function TemplateDialog({ open, templates, onClose, onReturnFocus }: Prop
                     Official syllabus
                   </a>
                 </div>
-                <Button
-                  aria-label={`Use ${template.title}`}
-                  loading={busy === template.key}
-                  disabled={busy !== undefined}
-                  onClick={() => use(template.key)}
-                >
-                  Use template
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    aria-label={`${viewing === template.key ? "Hide" : "View"} ${template.title}`}
+                    aria-expanded={viewing === template.key}
+                    onClick={() => setViewing(viewing === template.key ? undefined : template.key)}
+                  >
+                    {viewing === template.key ? "Hide" : "View"}
+                  </Button>
+                  <Button
+                    aria-label={`Use ${template.title}`}
+                    loading={busy === template.key}
+                    disabled={busy !== undefined}
+                    onClick={() => use(template.key)}
+                  >
+                    Use template
+                  </Button>
+                </div>
+                {viewing === template.key && (
+                  <div className="w-full border-t border-line pt-3">
+                    <Topics nodes={template.nodes} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

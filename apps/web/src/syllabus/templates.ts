@@ -54,13 +54,14 @@ export function loadTemplates(): Template[] {
   return shipped;
 }
 
-/** What the screen needs; the topics themselves stay on the server. */
+/** What the screen needs, with the topics so a template can be read before it is used. */
 export type TemplateSummary = {
   key: string;
   title: string;
   version: string;
   topics: number;
   sourceUrl: string;
+  nodes: TemplateNode[];
 };
 
 export const summarise = ({
@@ -75,4 +76,5 @@ export const summarise = ({
   version,
   topics: countTopics(nodes),
   sourceUrl,
+  nodes,
 });

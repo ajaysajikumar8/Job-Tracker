@@ -78,6 +78,10 @@ test("a template can be used twice, and each copy edited and deleted on its own"
   await main.getByRole("button", { name: "Start from a template" }).click();
   await expect(dialog.getByRole("link", { name: "Official syllabus" })).toHaveCount(2);
   await expect(dialog.getByText("GATE CS core (2027)")).toBeVisible();
+  // A template can be read before it is used.
+  await dialog.getByRole("button", { name: `View ${aptitude}` }).click();
+  await expect(dialog.getByRole("listitem").nth(2)).toBeVisible();
+  await dialog.getByRole("button", { name: `Hide ${aptitude}` }).click();
   await dialog.getByRole("button", { name: `Use ${aptitude}` }).click();
   await expect(
     main.getByRole("button", { name: `Actions for ${aptitude}`, exact: true }),

@@ -46,3 +46,6 @@ Epic 6 needs a user-editable tree (subjects, topics, sub-topics), a done flag an
 - **Consequence for M5:** a GATE learner who forks both has two roots, but a job links to one `syllabus_root_id`. M5 must decide between forking a template under an existing node, letting a job link to several roots, or scoring only one. Not decided here.
 - **The template picker stays a small dialog until the library grows (user's decision, 2026-12-09).** It scrolls, so it does not break, but it has no search or grouping. When there are about 8 or more templates: add an optional `category` to the template schema and a search box with group headings in the same dialog. A `/learn/templates` page (list beside a read-only topic tree, so a template can be seen before it is forked) is the step after that, and the right one if choosing blind becomes a nuisance. Loading template contents per key rather than all summaries at once only matters in the hundreds. None of this is built.
 
+## Amendment (2026-12-26): a template can be read before it is used
+
+Each template in the dialog has a **View** button that shows its topics, read-only, in place. The topics are now sent with the summaries, which is fine at a handful of templates (the threshold above for loading per key still holds).
