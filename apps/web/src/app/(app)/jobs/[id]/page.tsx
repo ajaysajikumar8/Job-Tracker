@@ -13,6 +13,7 @@ import {
   loadJobDeletion,
   loadJobFit,
   loadJobHistory,
+  loadJobPreparedness,
   loadJobSkills,
   loadLookups,
   loadProfile,
@@ -29,6 +30,7 @@ import { FollowUpPanel } from "./follow-up-panel";
 import { JobFit } from "./job-fit";
 import { JobSkills } from "./job-skills";
 import { OverridePanel } from "./override-panel";
+import { PreparednessSection } from "./preparedness";
 import { RepostButton } from "./repost-button";
 import { StagePanel } from "./stage-panel";
 import { VacancyBreakdownSection } from "./vacancy-breakdown";
@@ -63,6 +65,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     profile,
     skillOptions,
     lookups,
+    preparedness,
   } = data;
   if (!job || !deletion) notFound();
 
@@ -354,6 +357,14 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </section>
         )}
 
+        {government && (
+          <PreparednessSection
+            jobId={job.id}
+            current={preparedness.current}
+            choices={preparedness.choices}
+          />
+        )}
+
         {history.length > 0 && (
           <section aria-labelledby="changes" className="flex flex-col gap-3">
             <h2 id="changes" className="font-display text-brand font-bold tracking-[-0.02em]">
@@ -402,7 +413,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 }
 
 async function load(id: string) {
-  const [job, deletion, changes, chain, skills, fit, profile, skillOptions, lookups] =
+  const [job, deletion, changes, chain, skills, fit, profile, skillOptions, lookups, preparedness] =
     await Promise.all([
       loadJob(id),
       loadJobDeletion(id),
@@ -413,6 +424,7 @@ async function load(id: string) {
       loadProfile(),
       loadSkillSuggestions(),
       loadLookups(),
+      loadJobPreparedness(id),
     ]);
   const stages = job ? await loadStageHistory(job.application.id) : [];
   // Only a page that shows AI results has anything for the worker to change.
@@ -436,5 +448,6 @@ async function load(id: string) {
     profile,
     skillOptions,
     lookups,
+    preparedness,
   };
 }

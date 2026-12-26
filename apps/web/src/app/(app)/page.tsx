@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { listBackups } from "../../backup/files";
+import { PreparednessFigures } from "../../components/jobs/preparedness-figures";
 import { PageHeader } from "../../components/page-header";
 import { NextSkillPanel } from "../../components/skills/next-skill-panel";
 import { Button } from "../../components/ui/button";
@@ -14,6 +15,7 @@ import type { DashboardJob } from "../../db/repositories/dashboard";
 import { isDemo } from "../../demo";
 import { STAGE_LABELS, STAGE_LINE, type Stage } from "../../jobs/lifecycle";
 import { deadlineLabel, localDate } from "../../jobs/table";
+import type { Preparedness } from "../../syllabus/score";
 import { ReminderList } from "./reminder-list";
 
 export const metadata = { title: "Dashboard · Job Application Tracker" };
@@ -131,12 +133,15 @@ async function Content() {
       </p>
     </section>
   );
-  const bestMatch = data.best && (
+  const best = [data.bestGovernment, data.bestPrivate].flatMap((job) => job ?? []);
+  const bestMatch = best.length > 0 && (
     <section aria-labelledby="best" className="flex flex-col gap-3">
       <h2 id="best" className="font-display text-title font-bold tracking-[-0.03em]">
         Best match right now
       </h2>
-      <BestMatch job={data.best} today={today} />
+      {best.map((job) => (
+        <BestMatch key={job.jobId} job={job} today={today} />
+      ))}
     </section>
   );
 
@@ -154,12 +159,19 @@ async function Content() {
   );
 }
 
-function BestMatch({ job, today }: { job: DashboardJob; today: string }) {
+function BestMatch({
+  job,
+  today,
+}: {
+  job: DashboardJob & { preparedness?: Preparedness | null };
+  today: string;
+}) {
   return (
     <Link
       href={`/jobs/${job.jobId}`}
       className="transition-ui flex flex-col gap-2 rounded-sm border border-ink p-4 no-underline hover:bg-surface-2"
     >
+      <span className={heading}>{job.sector === "GOVERNMENT" ? "Government" : "Private / IT"}</span>
       <span className="text-brand font-semibold">{job.title}</span>
       <span className="text-small text-ink-2">{job.organization}</span>
       <span className="flex flex-wrap items-center gap-3">
@@ -176,6 +188,7 @@ function BestMatch({ job, today }: { job: DashboardJob; today: string }) {
             : "No deadline"}
         </span>
       </span>
+      {job.preparedness && <PreparednessFigures {...job.preparedness} />}
     </Link>
   );
 }

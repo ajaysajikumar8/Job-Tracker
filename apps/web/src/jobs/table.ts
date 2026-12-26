@@ -13,6 +13,8 @@ export type TableRow = {
   vacancies: number | null;
   /** The "For you" cell of a government job; null when no seats by category were entered. */
   forYou?: ForYou | null;
+  /** The linked syllabus's figures (ADR 0019); null when there is nothing to measure. */
+  preparedness?: { score: number; coverage: number; confidence: number } | null;
   recruiterName: string | null;
   fitScore: number | null;
   fitStale: boolean;
@@ -34,6 +36,7 @@ export const SORT_KEYS = [
   "recruiter",
   "waiting",
   "fit",
+  "ready",
 ] as const;
 export const DEADLINE_FILTERS = ["all", "open", "soon", "closed"] as const;
 export const STAGES = [...STAGE_LINE, "REJECTED"] as const;

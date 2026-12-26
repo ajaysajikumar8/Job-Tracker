@@ -40,7 +40,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 - **Private Job Semantic Fit Matching:**
   - Compare job descriptions against the structured user profile and unstructured uploaded resume.
 - **The Preparedness Score (Public Sector Focus):**
-  - The system calculates a "Preparedness Score" (e.g., 65% Ready) by cross-referencing the specific exam syllabus required for the government job against the user's actual progress inside the Interactive LMS (Epic 6).
+  - The system calculates a "Preparedness Score" (e.g., 65% Ready) by cross-referencing the specific exam syllabus required for the government job against the user's actual progress inside the Interactive LMS (Epic 6). It is half coverage and half revision confidence, and both are shown (ADR `0019-preparedness-score.md`).
 
 ### Epic 3: Focused Micro Upskilling & Post-Mortem Feedback
 - **Iterative, Foundation-Based Upskilling:** 
@@ -164,7 +164,7 @@ Single-user installation: there is exactly one profile, so entities do not carry
 - `job_id` (UUID), `source_url_or_ref` (String), `source_type` (Enum: `MANUAL`, `SCRAPER`, `CLIPPER`), `sector_type` (Enum)
 - `organization`, `title`, `work_model`, `deadline_on` (Date, `YYYY-MM-DD`, indexed), `deadline_time` (optional `HH:mm`, local time; empty means end of day), `other_dates` (list of `{label, on}`, for example the exam date), `reposted_from_job_id` (optional, the earlier posting this one reposts)
 - `vacancies` (Integer), `vacancy_breakdown` (optional object: seats per category key, entered by hand)
-- `syllabus_root_id` (optional, the syllabus this job is prepared against), `preparedness_score` (Float; neither is used until the score is built)
+- `syllabus_root_id` (optional, the syllabus this job is prepared against), `preparedness_score` (Float, unused: the score is counted when read, ADR `0019-preparedness-score.md`)
 - `eligibility_criteria` (Object, versioned: age limits per category or flag, cutoff date, accepted qualifications, domicile, manual checks), `extracted_skills` (List of Strings)
 - `embedding` (Vector), `embedding_model` (String)
 - `content_hash` (optional, set for jobs that came from a source: detects a changed notification)

@@ -38,7 +38,7 @@ The syllabus (M1 to M3) must exist before the score (M5), which reads its progre
 
 - [x] Decisions P3-1 to P3-8 accepted (above); this file rewritten.
 - [x] **ADR 0016: syllabus data model** (written 2026-12-07).
-- [ ] The scheduling ADR is written at the start of M3, and the score ADR at the start of M5, each when its code is next. They record P3-6 and P3-7 and are not drafted earlier.
+- [x] The scheduling ADR is written at the start of M3, and the score ADR at the start of M5, each when its code is next. They record P3-6 and P3-7 and are not drafted earlier.
 
 ## P3-M1: Syllabus data model and tree engine
 
@@ -73,11 +73,13 @@ Decisions (user, 2026-12-07): the sum check covers only the main categories (`ca
 
 ## P3-M5: Preparedness Score
 
-- [ ] **Score ADR first** (P3-7): the formula, a worked example, and why the number is not misleading.
-- [ ] **Pure `score()` module:** syllabus subtree and progress in; coverage, revision confidence, overall and the weakest topics out. No I/O. **Done when:** tests cover empty, partial, complete and weighted cases.
-- [ ] **Link a job to a syllabus** through `syllabus_root_id` (editable; repost copies it).
-- [ ] **Show it** on the Government tab, the job page ("weakest 5 topics") and the dashboard. The dashboard's best government and best private jobs are shown separately, never on one scale. Each place shows coverage and confidence, not only one number.
-- [ ] **Edge cases:** no linked syllabus shows "not set up", never 0%; a syllabus changed after progress exists; a partly finished subtree.
+Built 2026-12-26 (ADR 0019; no migration). The open point of the ADR 0016 amendment is settled: one syllabus per job.
+
+- [x] **Score ADR first** (P3-7): the formula, a worked example, and why the number is not misleading.
+- [x] **Pure `score()` module:** syllabus subtree and progress in; coverage, revision confidence, overall and the weakest topics out. No I/O. **Done when:** tests cover empty, partial, complete and weighted cases.
+- [x] **Link a job to a syllabus** through `syllabus_root_id` (editable; repost copies it).
+- [x] **Show it** on the Government tab, the job page ("weakest 5 topics") and the dashboard. The dashboard's best government and best private jobs are shown separately, never on one scale. Each place shows coverage and confidence, not only one number.
+- [x] **Edge cases:** no linked syllabus shows "not set up", never 0%; a syllabus changed after progress exists; a partly finished subtree.
 
 ## P3-M6: Post-mortem to syllabus
 
@@ -87,7 +89,7 @@ Decisions (user, 2026-12-07): the sum check covers only the main categories (`ca
 
 - [x] **Demo data (done 2026-12-08, ahead of M5):** an invented syllabus with progress and seats by category on three government jobs (one short of its total, to show the prompt) in `scripts/demo-data.ts`, loaded through the repository functions (no AI, no computed scores per ADR 0002). Writes stay disabled under `DEMO_MODE`; `write-guard.test.ts` requires `assertWritable()` in every new action.
 - [x] **Full backup and restore cycle** on a Phase 3 database from an empty install (2026-12-08, a permanent test in `restore.test.ts`: the demo tracker plus a moved topic, a linked job, an undone revision and a dismissed revision reminder; every table compared row by row, and the due list, seats and undo checked on the restored install). No fault found. It drives the staging and bootstrap functions, not the Settings screen, worker task and self-restart, which are unchanged since Phase 1.
-- [x] **Security review** of any new Route Handler and of the job form's new input. Done 2026-12-08 for M1 to M4: no new Route Handler; all eight syllabus actions guard writes and validate ids; typed text is only rendered as React text; no syllabus text reaches the AI code; restored rows are validated, and a looping tree from a tampered backup is skipped, not followed. No fault found. Noted, not changed: the number of categories in a breakdown and of syllabus nodes is unbounded, which only the user of a local install can reach. Repeat for M5.
+- [x] **Security review** of any new Route Handler and of the job form's new input. Done 2026-12-08 for M1 to M4: no new Route Handler; all eight syllabus actions guard writes and validate ids; typed text is only rendered as React text; no syllabus text reaches the AI code; restored rows are validated, and a looping tree from a tampered backup is skipped, not followed. No fault found. Noted, not changed: the number of categories in a breakdown and of syllabus nodes is unbounded, which only the user of a local install can reach. Repeated for M5 on 2026-12-26: one new action, guarded by `assertWritable()`, ids validated, only a government job and only a root node can be linked; syllabus titles are rendered as React text; no new Route Handler. No fault found.
 - [ ] **Docs** (README and PRD brought up to date 2026-12-08 for M1 to M4; README updated for templates 2026-12-09; the rest waits for M5): README feature list, contributor note for templates, `MEMORY.md`, `docs/STACK.md`, the ADR index, and the PRD (the `UserLearningRoadmap` entity is replaced by ADR 0016).
 - [ ] **Retrospective:** what was cut, what next, and whether ADR 0002's open-core question is worth revisiting.
 

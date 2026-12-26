@@ -17,6 +17,7 @@ import { saveScheduledBackup } from "./backups";
 import { dismissReminder, getDashboard } from "./dashboard";
 import { recomputeAll, setEligibilityOverride } from "./eligibility";
 import { createJob, updateJob } from "./jobs";
+import { setJobSyllabus } from "./preparedness";
 import { saveProfile } from "./profile";
 import { reviseTopics, setTopicDone } from "./revision";
 import { LAST_RESTORE, setSetting } from "./settings";
@@ -54,7 +55,8 @@ describe("getDashboard", () => {
     expect(await getDashboard(t.db, now)).toEqual({
       counts: { total: 0, byStage: {}, bySector: { GOVERNMENT: 0, PRIVATE: 0 } },
       upcoming: [],
-      best: null,
+      bestGovernment: null,
+      bestPrivate: null,
       reminders: [],
     });
   });
@@ -339,14 +341,14 @@ describe("getDashboard", () => {
         eligibility_criteria: ageCriteria(40),
       });
 
-      expect((await getDashboard(t.db, now)).best?.title).toBe("Eligible, sooner");
+      expect((await getDashboard(t.db, now)).bestGovernment?.title).toBe("Eligible, sooner");
     });
 
-    it("prefers a higher fit score, and a private job counts only once it is scored", async () => {
+    it("keeps the sectors apart, and a private job counts only once it is scored", async () => {
       await setProfile("1994-06-15");
       await job("Eligible", { deadline_on: "2026-04-10", eligibility_criteria: ageCriteria(40) });
       const unscored = await job("Unscored", { sector_type: "PRIVATE", deadline_on: "2026-03-20" });
-      expect((await getDashboard(t.db, now)).best?.title).toBe("Eligible");
+      expect((await getDashboard(t.db, now)).bestPrivate).toBeNull();
       expect(unscored).toBeDefined();
 
       const scored = await job("Scored", { sector_type: "PRIVATE", deadline_on: "2026-06-01" });
@@ -354,9 +356,33 @@ describe("getDashboard", () => {
         .update(applications)
         .set({ fitScore: 82 })
         .where(eq(applications.id, scored.applicationId));
-      expect((await getDashboard(t.db, now)).best?.title).toBe("Eligible"); // AI is off: no fit shown
+      expect((await getDashboard(t.db, now)).bestPrivate).toBeNull(); // AI is off: no fit shown
       await saveAiOverrides(t.db, { mode: "ollama" });
-      expect((await getDashboard(t.db, now)).best?.title).toBe("Scored");
+      const found = await getDashboard(t.db, now);
+      expect(found.bestPrivate?.title).toBe("Scored");
+      expect(found.bestGovernment?.title).toBe("Eligible");
+    });
+
+    it("picks the government job the learner is readiest for, over the one closing sooner", async () => {
+      await setProfile("1994-06-15");
+      await job("Sooner", { deadline_on: "2026-04-01", eligibility_criteria: ageCriteria(40) });
+      const ready = await job("Ready", {
+        deadline_on: "2026-05-01",
+        eligibility_criteria: ageCriteria(40),
+      });
+      const subject = await addSyllabusNode(
+        t.db,
+        null,
+        syllabusNodeInputSchema.parse({ title: "Maths" }),
+      );
+      if (!subject.ok) throw new Error(subject.reason);
+      await addSyllabusNode(t.db, subject.id, syllabusNodeInputSchema.parse({ title: "Sets" }));
+      await setJobSyllabus(t.db, ready.jobId, subject.id);
+
+      expect((await getDashboard(t.db, now)).bestGovernment).toMatchObject({
+        title: "Ready",
+        preparedness: { score: 0, topics: 1 },
+      });
     });
 
     it("shows a stored score in the demo even though AI is off", async () => {
@@ -365,10 +391,10 @@ describe("getDashboard", () => {
         .update(applications)
         .set({ fitScore: 82 })
         .where(eq(applications.id, scored.applicationId));
-      expect((await getDashboard(t.db, now)).best).toBeNull();
+      expect((await getDashboard(t.db, now)).bestPrivate).toBeNull();
       vi.stubEnv("DEMO_MODE", "1");
       try {
-        expect((await getDashboard(t.db, now)).best).toMatchObject({
+        expect((await getDashboard(t.db, now)).bestPrivate).toMatchObject({
           title: "Scored",
           fitScore: 82,
         });
@@ -379,7 +405,10 @@ describe("getDashboard", () => {
 
     it("is null when nothing qualifies", async () => {
       await job("No criteria");
-      expect((await getDashboard(t.db, now)).best).toBeNull();
+      expect(await getDashboard(t.db, now)).toMatchObject({
+        bestGovernment: null,
+        bestPrivate: null,
+      });
     });
   });
 });

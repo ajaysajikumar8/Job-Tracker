@@ -8,10 +8,11 @@ import { ingestToBacklog } from "../src/db/repositories/backlog";
 import { setEligibilityOverride } from "../src/db/repositories/eligibility";
 import type { Executor } from "../src/db/repositories/executor";
 import { createJob, repostJob } from "../src/db/repositories/jobs";
+import { setJobSyllabus } from "../src/db/repositories/preparedness";
 import { saveProfile } from "../src/db/repositories/profile";
 import { reviseTopics, setTopicDone } from "../src/db/repositories/revision";
 import { storeJobSkills } from "../src/db/repositories/skills";
-import { addSyllabusNode } from "../src/db/repositories/syllabus";
+import { addSyllabusNode, listSyllabusNodes } from "../src/db/repositories/syllabus";
 import { applications, profile } from "../src/db/schema";
 import {
   followUpInputSchema,
@@ -209,6 +210,17 @@ export async function buildDemoTracker(
   }
 
   await addTopics(db, null, DEMO_SYLLABUS, at);
+  // Two jobs are prepared against the first subject, so the demo shows a score (ADR 0019).
+  const subject = (await listSyllabusNodes(db)).find(
+    (node) => node.title === DEMO_SYLLABUS[0]?.title,
+  );
+  if (!subject) throw new Error("The demo syllabus was not written");
+  for (const ref of ["g-je-cs", "g-asst-prog"]) {
+    const job = made.get(ref);
+    if (!job || !(await setJobSyllabus(db, job.jobId, subject.id))) {
+      throw new Error(`${ref}: no syllabus linked`);
+    }
+  }
 
   for (const item of DEMO_BACKLOG) {
     const result = await ingestToBacklog(

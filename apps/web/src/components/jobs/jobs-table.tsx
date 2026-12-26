@@ -100,7 +100,7 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
       accessorFn: (row) => row.deadlineOn ?? undefined,
       sortUndefined: "last",
       cell: ({ row }) => (
-        <span className="font-mono tabular-nums">
+        <span className="font-mono whitespace-nowrap tabular-nums">
           {row.original.deadlineOn ?? "—"}
           <span className="block text-caption text-ink-3">
             {deadlineLabel(row.original.deadlineOn, today)}
@@ -122,6 +122,35 @@ function buildColumns(sector: Props["sector"], today: string): ColumnDef<TableRo
         header: "Eligibility",
         accessorFn: (row) => eligibilityRank(row.eligibilityStatus),
         cell: ({ row }) => <EligibilityChip status={row.original.eligibilityStatus} />,
+      },
+      {
+        id: "ready",
+        header: () => (
+          <span>
+            Ready
+            <span className="block font-normal tracking-normal whitespace-nowrap normal-case">
+              done · revised
+            </span>
+          </span>
+        ),
+        accessorFn: (row) => row.preparedness?.score,
+        sortUndefined: "last",
+        meta: { numeric: true },
+        cell: ({ row }) => {
+          const ready = row.original.preparedness;
+          return ready ? (
+            <span className="font-mono tabular-nums">
+              {ready.score}%
+              <span className="block text-caption whitespace-nowrap text-ink-3">
+                {ready.coverage}% · {ready.confidence}%
+              </span>
+            </span>
+          ) : (
+            <span className="font-mono text-ink-3">
+              —<span className="sr-only">Not set up</span>
+            </span>
+          );
+        },
       },
       {
         id: "vacancies",
@@ -306,7 +335,13 @@ export function JobsTable({ sector, rows, today }: Props) {
           <p className="mt-1 text-body text-ink-2">Change or clear them to see the rest.</p>
         </div>
       ) : (
-        <div className="relative overflow-x-auto rounded-sm border border-ink lg:overflow-visible">
+        <div
+          className={cn(
+            "relative overflow-x-auto rounded-sm border border-ink",
+            // The government table has a column more, so it needs a wider screen to fit.
+            sector === "GOVERNMENT" ? "xl:overflow-visible" : "lg:overflow-visible",
+          )}
+        >
           <table className="w-full border-collapse text-table">
             <caption className="sr-only">
               {sector === "GOVERNMENT" ? "Government jobs" : "Private and IT jobs"}, sortable by

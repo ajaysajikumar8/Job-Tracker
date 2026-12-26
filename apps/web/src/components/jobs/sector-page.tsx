@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { loadJobs, loadProfile, loadThinProfile } from "../../db/repositories/bound";
+import {
+  loadJobs,
+  loadPreparedness,
+  loadProfile,
+  loadThinProfile,
+} from "../../db/repositories/bound";
 import { isDemo } from "../../demo";
 import { localDate, type TableRow } from "../../jobs/table";
 import { forYouCell } from "../../jobs/vacancies";
@@ -65,14 +70,17 @@ async function Rows({
 }: Pick<Props, "sector" | "emptyTitle" | "emptyText"> & { addHref: string }) {
   let jobs: TableRow[];
   try {
-    const [listed, profile] = await Promise.all([
+    const government = sector === "GOVERNMENT";
+    const [listed, profile, preparedness] = await Promise.all([
       loadJobs(sector),
-      sector === "GOVERNMENT" ? loadProfile() : undefined,
+      government ? loadProfile() : undefined,
+      government ? loadPreparedness() : undefined,
     ]);
     const category = profile?.demographics?.category;
     jobs = listed.map(({ vacancyBreakdown, ...job }) => ({
       ...job,
       forYou: forYouCell(vacancyBreakdown, category),
+      preparedness: preparedness?.get(job.id)?.result,
     }));
   } catch {
     return <ErrorState>The jobs could not be read.</ErrorState>;

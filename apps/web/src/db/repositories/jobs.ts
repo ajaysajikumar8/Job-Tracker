@@ -375,8 +375,8 @@ export type RepostResult =
 
 /**
  * Re-apply: a new posting for the same role after a rejection, in one transaction. It carries the
- * sector, organisation, title, work model, criteria, criteria note and description, and is linked to
- * the rejected one. Dates, vacancies, link, AI fields, embedding and eligibility start fresh, since
+ * sector, organisation, title, work model, criteria, criteria note, description and syllabus, and is
+ * linked to the rejected one. Dates, vacancies, link, AI fields, embedding and eligibility start fresh, since
  * a new posting has its own deadline. Only the latest posting of a chain can be reposted, and only
  * once (the unique index on `reposted_from_job_id` is the backstop).
  */
@@ -411,6 +411,7 @@ export async function repostJob(
         criteriaNote: old.job.criteriaNote,
         descriptionText: old.job.descriptionText,
         eligibilityCriteria: old.job.eligibilityCriteria,
+        syllabusRootId: old.job.syllabusRootId,
       })
       .returning({ id: jobPostings.id });
     const newJobId = (created as { id: string }).id;

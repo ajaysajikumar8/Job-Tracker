@@ -156,3 +156,45 @@ test("topics can be ticked and revised, and the latest revision undone", async (
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(main.getByText("No syllabus yet")).toBeVisible();
 });
+
+test("a government job linked to a syllabus shows how ready you are", async ({ page }) => {
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+  await page.goto("/learn");
+  await main.getByRole("button", { name: "Add a subject" }).click();
+  await dialog.getByLabel("Name").fill("Chemistry");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await main.getByRole("link", { name: "Chemistry" }).click();
+  for (const topic of ["Bonds", "Acids"]) {
+    await main.getByRole("button", { name: "Add a topic" }).click();
+    await dialog.getByLabel("Name").fill(topic);
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(main.getByRole("checkbox", { name: `Mark ${topic} done` })).toBeVisible();
+  }
+  await main.getByRole("checkbox", { name: "Mark Bonds done" }).click();
+  await expect(main.getByText("1 / 2 done · 50%")).toBeVisible();
+
+  await page.goto("/jobs/new?sector=GOVERNMENT");
+  await main.getByRole("combobox", { name: "Organisation" }).click();
+  await page.getByRole("combobox", { name: "Search or type a name" }).fill("Beacon Board");
+  await page.getByRole("option", { name: "Add “Beacon Board”" }).click();
+  await main.getByLabel("Job title").fill("Chemist");
+  await main.getByRole("button", { name: "Add job" }).click();
+
+  const ready = main.getByRole("region", { name: "Preparedness" });
+  await expect(ready.getByText("Not set up.")).toBeVisible();
+  await ready.getByRole("combobox", { name: "Syllabus" }).click();
+  await page.getByRole("option", { name: "Chemistry" }).click();
+  await expect(ready.getByText("25% ready")).toBeVisible();
+  await expect(ready.getByText("coverage 50% · revision 0%")).toBeVisible();
+  await expect(ready.getByRole("listitem").first()).toContainText("Acids");
+
+  await page.goto("/government");
+  await expect(main.getByRole("row", { name: /Chemist/ })).toContainText("25%");
+
+  await page.goto("/learn");
+  await main.getByRole("link", { name: "Chemistry" }).click();
+  await choose(page, "Chemistry", "Delete");
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(main.getByText("No syllabus yet")).toBeVisible();
+});

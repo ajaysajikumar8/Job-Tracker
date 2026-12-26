@@ -4,7 +4,7 @@ A local-first tracker for government and private job applications. It runs on yo
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built, but the [browser clipper](#browser-clipper) has not been tried on real job sites yet. Phase 3 is in progress: the [study plan](#study-plan) and vacancies by category are built; a preparedness score is not (see `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
+> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built. Phase 3 is in progress: the [study plan](#study-plan), vacancies by category and the preparedness score are built (what is left is in `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
 
 ## What it does
 
@@ -43,7 +43,7 @@ The first screen asks you to confirm you have saved the recovery key. After that
 
 ## Browser clipper
 
-A first version, for Chrome only. **It has not been tried on real job sites yet**, so check every field it fills in. It has no icon yet: Chrome shows a letter.
+A first version, for Chrome only. Check every field it fills in before you send it.
 
 ### Install
 
@@ -96,6 +96,8 @@ Off until you turn it on in **Settings → Job scraper**, give it keywords and c
 ## Study plan
 
 Open **Learn**. Press **Start from a template** for a ready-made syllabus (GATE CS core, General Aptitude), or **Add a subject** to build your own, as deep as eight levels. A template gives you your own copy to edit, tick off and extend; using it twice gives two separate copies, and later changes to a template never touch your copy.
+
+**Preparedness.** On a government job, choose the subject you are preparing for it. The job then shows coverage (topics ticked), revision confidence (a topic is full after three revisions) and their average, with your five weakest topics. It counts your own ticks, not your chance of passing ([ADR 0019](docs/adr/0019-preparedness-score.md)). A job takes one subject: for an exam made of two templates, move both under one.
 
 To add a template, put one JSON file in `apps/web/src/syllabus/templates/` (see `gate-cs.json`), list it in `syllabus/templates.ts`, and keep to topic names from the official syllabus, with its link in `sourceUrl`. `pnpm test` checks the file.
 

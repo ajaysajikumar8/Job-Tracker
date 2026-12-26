@@ -55,6 +55,7 @@ import {
   updateJob,
 } from "./jobs";
 import { listLookups } from "./lookups";
+import { getJobPreparedness, listPreparedness, setJobSyllabus } from "./preparedness";
 import {
   addProfileSkill,
   getProfile,
@@ -267,3 +268,8 @@ export const storeTick = async (id: string, done: boolean) =>
 export const storeRevision = async (id: string) => reviseTopics((await getDb()).db, id);
 export const storeUndoRevision = async () => undoLatestRevision((await getDb()).db);
 export const loadUndoableRevision = async () => getUndoableRevision((await getDb()).db);
+export const loadPreparedness = async () => listPreparedness((await getDb()).db);
+export const loadJobPreparedness = async (jobId: string) =>
+  getJobPreparedness((await getDb()).db, jobId);
+export const storeJobSyllabus = async (jobId: string, subjectId: string | null) =>
+  setJobSyllabus((await getDb()).db, jobId, subjectId);

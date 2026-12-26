@@ -99,7 +99,7 @@ Models that fit the 768 size include `nomic-embed-text` (v1.5), `embeddinggemma`
 | Tool | Why |
 |:---|:---|
 | **Vitest** | Unit tests, especially for the eligibility engine. |
-| **Playwright (TS)** | Fifteen browser tests (`pnpm build && pnpm e2e`): eleven against a production build of the demo, four against a throwaway install (clip → Backlog → Accept; build and edit a syllabus; tick, revise and undo; seats by category); drives the installed Google Chrome, so no browser download. |
+| **Playwright (TS)** | Nineteen browser tests (`pnpm build && pnpm e2e`): twelve against a production build of the demo, seven against a throwaway install (clip → Backlog → Accept; build and edit a syllabus; tick, revise and undo; leaving a half-typed job; seats by category; a preparedness score); drives the installed Google Chrome, so no browser download. |
 | **Biome** | Lint and format in one fast tool (replaces ESLint + Prettier). |
 | **GitHub Actions** | Install, typecheck, lint, test, build and the Playwright smoke tests on every pull request. |
 | **Docker (single image, optional)** | Self-host convenience: web app + worker, with `data/` mounted as a volume. Not built yet; the app runs as plain processes. |
@@ -163,3 +163,4 @@ Rules: `apps → packages` only; a package exists only once it has two consumers
 | [0016](adr/0016-syllabus-data-model.md) | Syllabus: one `syllabus_nodes` table with progress on the leaves, derived parent figures, `revision_log` for undoing a cascade, a job links by `syllabus_root_id`; starter templates are files, forked by copy (amendment 2026-12-09) |
 | [0017](adr/0017-revision-schedule.md) | Revision counter with a fixed 1/3/7/21-day ladder on done leaves; reminders per subject derived at read time; undo of the latest revision |
 | [0018](adr/0018-scraper-sources.md) | Scraper sources: a chosen list with shared keywords, run state per source, "Check now" for all; Himalayas (remote jobs, one page of 20 a keyword) and Technopark (on-site jobs, whole list matched locally) as further sources |
+| [0019](adr/0019-preparedness-score.md) | Preparedness Score: coverage and revision confidence in equal parts, counted at read time; one syllabus per job |

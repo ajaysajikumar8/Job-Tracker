@@ -8,6 +8,7 @@ import {
   retryJobSkills,
   storeFollowUp,
   storeJobEdit,
+  storeJobSyllabus,
   storeNewJob,
   storeOverride,
   storeRecruiter,
@@ -215,4 +216,18 @@ export async function retryJobFitAction(jobId: string): Promise<void> {
   assertWritable();
   await retryFit(idSchema.parse(jobId));
   refresh(jobId);
+}
+
+/** Links a government job to the syllabus it is prepared against; null removes the link. */
+export async function setJobSyllabusAction(
+  jobId: string,
+  subjectId: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  assertWritable();
+  const ids = z.tuple([idSchema, idSchema.nullable()]).safeParse([jobId, subjectId]);
+  if (!ids.success || !(await storeJobSyllabus(...ids.data))) {
+    return { ok: false, error: "That job or syllabus no longer exists. Reload the page." };
+  }
+  refresh(ids.data[0]);
+  return { ok: true };
 }

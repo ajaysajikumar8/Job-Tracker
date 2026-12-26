@@ -13,11 +13,13 @@ import {
   scraperReminder,
   verdictReminder,
 } from "../../jobs/reminders";
+import type { Preparedness } from "../../syllabus/score";
 import { applications, jobPostings, reminderDismissals } from "../schema";
 import { type ReminderDismissalInput, SOURCE_LABELS } from "../validation";
 import { aiResultsVisible, getAiConfig } from "./ai-config";
 import { listStaleCutoffs, listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
+import { listPreparedness } from "./preparedness";
 import { listDueSubjects } from "./revision";
 import { isScraperOn } from "./scraper";
 import {
@@ -48,8 +50,13 @@ export type Dashboard = {
   };
   /** The next three deadlines among jobs not yet applied to. */
   upcoming: DashboardJob[];
-  /** An eligible government job, or a scored private one, that is still open and not applied to. */
-  best: DashboardJob | null;
+  /**
+   * The best of each sector that is still open and not applied to: the eligible government job the
+   * learner is readiest for, and the private one with the highest fit. Never ranked against each
+   * other, since the two numbers measure different things.
+   */
+  bestGovernment: (DashboardJob & { preparedness: Preparedness | null }) | null;
+  bestPrivate: DashboardJob | null;
   reminders: Reminder[];
 };
 
@@ -133,12 +140,17 @@ export async function getDashboard(
     .sort((a, b) => closesAt(a) - closesAt(b));
 
   const upcoming = open.filter((job) => job.deadlineOn !== null).slice(0, UPCOMING);
-  const best =
+  const bestPrivate =
     open
-      .filter((job) =>
-        job.sector === "GOVERNMENT" ? job.eligibility === "eligible" : job.fitScore !== null,
-      )
-      .sort((a, b) => (b.fitScore ?? -1) - (a.fitScore ?? -1))[0] ?? null;
+      .filter((job) => job.sector === "PRIVATE" && job.fitScore !== null)
+      .sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0))[0] ?? null;
+  const preparedness = await listPreparedness(db);
+  // The sort is stable, so without a score the job closing soonest stays first.
+  const bestGovernment =
+    open
+      .filter((job) => job.sector === "GOVERNMENT" && job.eligibility === "eligible")
+      .map((job) => ({ ...job, preparedness: preparedness.get(job.jobId)?.result ?? null }))
+      .sort((a, b) => (b.preparedness?.score ?? -1) - (a.preparedness?.score ?? -1))[0] ?? null;
 
   const [
     dismissed,
@@ -194,7 +206,7 @@ export async function getDashboard(
     ...notices,
   ].filter((r) => !hidden.has(dismissalKey(r.type, r.subject, r.triggerKey)));
 
-  return { counts, upcoming, best, reminders };
+  return { counts, upcoming, bestGovernment, bestPrivate, reminders };
 }
 
 /**
