@@ -113,6 +113,14 @@ describe("getDb", () => {
     expect(b).toBe(a);
   });
 
+  it("opens the demo where there is no repo to find a data folder in", async () => {
+    vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("TURSO_DATABASE_URL", `file:${join(dir, "demo.db")}`);
+    vi.spyOn(process, "cwd").mockReturnValue("/");
+    const { getDb } = await import("./client");
+    open.push(await getDb());
+  });
+
   it("does not cache a failed open", async () => {
     vi.stubEnv("DEMO_MODE", "");
     vi.stubEnv("RECOVERY_KEY", newKey());

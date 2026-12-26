@@ -76,12 +76,13 @@ const defaultDbPath = () => join(dataDir(), "app.db");
 const globalForDb = globalThis as typeof globalThis & { __appDb?: Promise<Database> };
 
 /** One connection pool per process, kept on globalThis so Next.js dev HMR does not reopen it. */
-export function getDb(path: string = defaultDbPath()): Promise<Database> {
+export function getDb(path?: string): Promise<Database> {
   if (!globalForDb.__appDb) {
     const env = parseEnv(process.env);
     const opening = env.DEMO_MODE
       ? openDemoDatabase(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN)
-      : openDatabase({ path, key: env.RECOVERY_KEY, create: false });
+      : // Worked out here: a hosted demo has no repo around it, and looking for one throws.
+        openDatabase({ path: path ?? defaultDbPath(), key: env.RECOVERY_KEY, create: false });
     opening.catch(() => {
       if (globalForDb.__appDb === opening) globalForDb.__appDb = undefined;
     });
