@@ -27,7 +27,7 @@ import { assertWritable } from "../../../write-guard";
 const idSchema = z.string().min(1).max(64);
 
 const refresh = (jobId?: string) => {
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   revalidatePath("/government");
   revalidatePath("/private");
   if (jobId) revalidatePath(`/jobs/${jobId}`);

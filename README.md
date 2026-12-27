@@ -1,10 +1,12 @@
 # Job Application Tracker
 
+**[See how it works and try the live demo](https://job-tracker-demo-theta.vercel.app)** · [Contributing](CONTRIBUTING.md)
+
 A local-first tracker for government and private job applications. It runs on your own machine, keeps your data in an encrypted file you control, and works fully without AI. Optional AI (a local Ollama model or your own API key) adds skill reading and fit scores for private jobs.
 
 It is built for one person. There are no accounts and no hosting: you run your own copy.
 
-> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built. Phase 3 is in progress: the [study plan](#study-plan), vacancies by category and the preparedness score are built (what is left is in `docs/PHASE-3-PLAN.md`). A Docker image and a public demo are not available yet.
+> **Status:** The core tracker (Phase 1) and job discovery (Phase 2: Backlog, clipper, scraper) are built. Phase 3 is in progress: the [study plan](#study-plan), vacancies by category and the preparedness score are built (what is left is in `docs/PHASE-3-PLAN.md`). A Docker image is not available yet.
 
 ## What it does
 
@@ -188,13 +190,15 @@ Enter the endpoint address, a model and your key in Settings → AI. The key is 
 
 ## Public demo mode
 
-`DEMO_MODE=1` runs a read-only copy with invented data and no AI. It needs `TURSO_DATABASE_URL` (a `libsql:` address, or a `file:` path to try it locally). Build the sample database from `apps/web`:
+The [public demo](https://job-tracker-demo-theta.vercel.app) is a read-only copy with invented data and no AI. Its first page introduces the project; a normal install opens the dashboard and has that page at `/about`.
+
+`DEMO_MODE=1` runs the same thing yourself. It needs `TURSO_DATABASE_URL` (a `libsql:` address, or a `file:` path to try it locally). Build the sample database from `apps/web`:
 
 ```bash
 pnpm exec tsx scripts/make-demo-db.ts            # writes data/demo/demo.db
 ```
 
-then start with `DEMO_MODE=1 TURSO_DATABASE_URL=file:/full/path/to/demo.db pnpm start`. A hosted demo is planned but not published yet.
+then start with `DEMO_MODE=1 TURSO_DATABASE_URL=file:/full/path/to/demo.db pnpm start`.
 
 ## Troubleshooting
 
@@ -238,4 +242,6 @@ Eligibility rules are plain code in `apps/web/src/eligibility/` and must never i
 
 ## Licence
 
-MIT. See `LICENSE`.
+Copyright (C) 2026 Ajay Sajikumar.
+
+[GNU AGPL-3.0](LICENSE). You can use, change and share it. If you share a changed version, or let others use it over a network, you must publish your source under the same licence. Versions up to commit `6fbed8e` were released under the MIT licence.

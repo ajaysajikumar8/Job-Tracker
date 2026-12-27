@@ -82,7 +82,7 @@ export async function addProfileSkillAction(
       error: `Your profile already holds ${MAX_SKILLS} skills, the most it can.`,
     };
   }
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   revalidatePath("/private");
   revalidatePath("/profile");
   revalidatePath("/jobs/[id]", "page");

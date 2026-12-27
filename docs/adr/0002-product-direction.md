@@ -49,3 +49,15 @@ On review, that direction does not hold up:
 
 Point 4 said the demo's AI results are precomputed locally. The demo's skills and fit scores are now written by hand in `apps/web/scripts/demo-data.ts` and stored with the label "demo sample" (provider `demo`), never as the output of a model. Building the demo database then needs no Ollama, no key and no AI code path, and nothing can fail on a machine or host without AI. The demo still makes zero live AI calls. The cost: a visitor sees sample numbers, not output from the real pipeline, so the demo cannot be used to judge fit quality. The real pipeline is shown by the app itself when self-hosted.
 
+
+## Amendment 2026-12-27: the demo has a landing page
+
+The public demo now opens on a page that explains the project and invites contributions; the dashboard is one click away. For this the dashboard moved from `/` to `/dashboard` in every install. `/` renders the landing page when `DEMO_MODE` is `"1"` and otherwise redirects to `/dashboard`, decided at request time so one build serves both. The same page is at `/about` in every install, linked from the sidebar. The page reads no database. Its screenshots are files in `apps/web/public/landing/`, taken from invented demo data (the demo and a temporary install), so they need retaking when those screens change. A separate site was rejected as a second thing to maintain. Outside contributors are now invited, which ends the easy relicensing noted above once one contributes.
+
+The landing page is meant to be indexed: it has a canonical address (`SITE_URL`), structured data, a sitemap and a link to its author. The app screens are `noindex`, since they show invented jobs.
+
+## Amendment 2026-12-27: AGPL-3.0, and visit counts on the demo
+
+The licence is now **AGPL-3.0-only**, replacing MIT, decided before any outside contribution while the author held all the copyright. The project is being promoted and others are invited to fork it; AGPL keeps it open source but stops a closed copy being sold or hosted. It does not forbid charging. A non-commercial licence was rejected as not open source. Commits up to `6fbed8e` stay available under MIT. Relicensing again now needs each contributor's consent.
+
+The hosted demo counts visits with Vercel Web Analytics (`@vercel/analytics`), loaded only when `DEMO_MODE` is `"1"` on Vercel. A local install and a fork running elsewhere send nothing to us.

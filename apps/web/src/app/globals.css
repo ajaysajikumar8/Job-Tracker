@@ -31,6 +31,8 @@
   --font-mono: var(--fm);
 
   --text-*: initial;
+  --text-hero: clamp(38px, 4.8vw, 62px);
+  --text-hero--line-height: 1.12;
   --text-display: 40px;
   --text-display--line-height: 1;
   --text-title: 26px;

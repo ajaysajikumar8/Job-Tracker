@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 /** Shown on every page of the public demo (ADR 0002). Rendered inside the dynamic app layout, so it reads the env at request time. */
 export function DemoBanner() {
   if (process.env.DEMO_MODE !== "1") return null;
@@ -10,6 +12,9 @@ export function DemoBanner() {
       <p className="text-table text-ink-2">
         This is a read-only demo. Changes are turned off and no AI runs live.
       </p>
+      <Link href="/" className="text-table font-semibold text-ink underline underline-offset-4">
+        About this project
+      </Link>
     </aside>
   );
 }

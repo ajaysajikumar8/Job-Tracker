@@ -36,7 +36,7 @@ export function NavLink({
   variant?: "main" | "sub";
 }) {
   const pathname = usePathname();
-  const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const current = pathname.startsWith(href);
   return (
     <Link
       href={href}

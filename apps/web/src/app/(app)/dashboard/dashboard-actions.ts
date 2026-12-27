@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { closeStale, storeDismissal } from "../../db/repositories/bound";
-import { reminderDismissalInputSchema } from "../../db/validation";
-import { assertWritable } from "../../write-guard";
+import { closeStale, storeDismissal } from "../../../db/repositories/bound";
+import { reminderDismissalInputSchema } from "../../../db/validation";
+import { assertWritable } from "../../../write-guard";
 
 export type DismissResult = { ok: true } | { ok: false; error: string };
 
@@ -13,7 +13,7 @@ export async function dismissReminderAction(input: unknown): Promise<DismissResu
   const parsed = reminderDismissalInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "This reminder could not be dismissed." };
   await storeDismissal(parsed.data);
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return { ok: true };
 }
 
@@ -27,7 +27,7 @@ export async function closeStaleAction(applicationIds: unknown): Promise<CloseSt
   const parsed = z.array(z.string().min(1).max(64)).min(1).max(200).safeParse(applicationIds);
   if (!parsed.success) return { ok: false, error: "Choose at least one application to close." };
   const result = await closeStale(parsed.data);
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   revalidatePath("/private");
   return { ok: true, ...result };
 }

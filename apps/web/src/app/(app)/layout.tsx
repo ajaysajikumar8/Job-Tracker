@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 import { AppShell } from "../../components/shell/app-shell";
 import { loadKeyConfirmed } from "../../db/repositories/bound";
 
+/** The screens hold invented data in the demo, so search engines skip them. */
+export const metadata = { robots: { index: false } };
+
 /**
  * The first-run gate (ADR 0009): nothing in the app renders until the user has confirmed the recovery
  * key is saved. Dynamic, so `next build` never opens the database. The demo has no database and no key.

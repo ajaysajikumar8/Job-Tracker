@@ -1,0 +1,266 @@
+/* The landing page only (docs/DESIGN.md). --p is scroll progress, --mx and --my the pointer. */
+.assembly {
+  --p: 0;
+  --mx: 0;
+  --my: 0;
+  /* The tilted screen is wider than a phone. */
+  overflow-x: clip;
+  /* The lifted pieces start above the screen; this keeps them off the text. */
+  margin-top: 3rem;
+}
+
+.stage {
+  margin: 0 auto;
+  width: min(100% - 2rem, 70rem);
+  container-type: inline-size;
+  perspective: 150cqw;
+  perspective-origin: 50% 20%;
+}
+
+.rig {
+  --away: calc((1 - var(--p)) * (1 - var(--p)));
+  position: relative;
+  aspect-ratio: 16 / 10;
+  transform-style: preserve-3d;
+  transform: rotateX(calc(var(--away) * 34deg + var(--my) * -3deg)) rotateY(calc(var(--mx) * 4deg))
+    rotateZ(calc(var(--away) * -6deg));
+}
+
+/* The empty screen the pieces drop onto. The whole screenshot takes over once they have landed. */
+.screen {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--ink),
+    0 40px 80px -40px rgb(0 0 0 / 0.45);
+}
+.screen img {
+  opacity: calc((var(--p) - 0.98) * 50);
+}
+
+.piece {
+  /* Goes from 0 to 1 after its own wait; --rest is the eased distance left. */
+  --go: clamp(0, (var(--p) - var(--late)) / 0.6, 1);
+  --rest: calc((1 - var(--go)) * (1 - var(--go)));
+  position: absolute;
+  transform: translateZ(calc(var(--lift) * var(--rest)));
+}
+.piece::before {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 24px -8px rgb(0 0 0 / 0.4);
+  opacity: clamp(0, var(--rest) * 4, 1);
+  content: "";
+}
+[data-moving] :is(.rig, .piece) {
+  will-change: transform;
+}
+/* Without this every shadow is painted again on every frame. */
+[data-moving] .piece::before {
+  will-change: opacity;
+}
+
+.assembly-pin {
+  padding-block: 2.5rem;
+}
+
+.tour {
+  display: grid;
+  gap: 1.5rem;
+  margin: 0 auto;
+  max-width: 80rem;
+  padding: 4rem 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tour-tabs {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+.tour-player {
+  box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.45);
+}
+
+.window {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+/* Phones get a square window onto a wider screen. The camera is always kept inside the picture. */
+.camera {
+  --wide: 1.6;
+  --cx: var(--narrow);
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(var(--wide) * 100%);
+  transform-origin: 0 0;
+  transform: translate(
+      clamp(
+        (1 / var(--wide) - var(--zoom)) *
+        100%,
+        (0.5 / var(--wide) - var(--cx) * var(--zoom)) *
+        100%,
+        0%
+      ),
+      clamp((1 - var(--zoom)) * 100%, (0.5 - var(--y) * var(--zoom)) * 100%, 0%)
+    )
+    scale(var(--zoom));
+}
+
+/* The new screen fades in over the old one, which stays solid underneath. */
+.shot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.shot-under {
+  opacity: 1;
+}
+.shot-on {
+  z-index: 1;
+  opacity: 1;
+}
+
+.cursor {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.pointer {
+  position: relative;
+  width: 1.75rem;
+  /* Puts the tip of the arrow, not its box, on the target. */
+  margin: -2px 0 0 -5px;
+  transform-origin: 5px 2px;
+}
+.ripple {
+  position: absolute;
+  top: -22px;
+  left: -22px;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--acc);
+  border-radius: 50%;
+  animation: ripple 250ms ease-out both;
+}
+@keyframes ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+}
+
+/* Pinned only on wide windows: in a tall one the screen would float in empty space. */
+@media (min-width: 768px) and (min-aspect-ratio: 1) {
+  .assembly {
+    height: 190vh;
+    margin-top: 6rem;
+  }
+  .assembly-pin {
+    position: sticky;
+    top: 0;
+    display: flex;
+    min-height: 100svh;
+    align-items: center;
+    overflow: clip;
+  }
+  /* Narrow enough that the 16:10 screen fits the window's height. */
+  .stage {
+    width: min(100% - 5rem, 70rem, max(30rem, (100svh - 5rem) * 1.6));
+  }
+}
+
+@media (min-width: 768px) {
+  .tour {
+    padding: 5rem 2.5rem;
+  }
+  .window {
+    aspect-ratio: 16 / 10;
+  }
+  .camera {
+    --wide: 1;
+    --cx: var(--x);
+  }
+}
+
+@media (min-width: 1024px) {
+  .tour {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 2rem 3rem;
+  }
+  .tour-tabs {
+    align-content: start;
+    grid-template-columns: 1fr;
+  }
+  .tour-player {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    /* The window, its caption bar and the section's padding fit one screen. */
+    width: min(100%, max(36rem, (100svh - 9rem) * 1.6));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.assembly) {
+    scroll-behavior: smooth;
+  }
+  .camera {
+    transition: transform 750ms cubic-bezier(0.45, 0, 0.15, 1);
+  }
+  .cursor {
+    transition: transform 800ms cubic-bezier(0.45, 0, 0.15, 1);
+  }
+  .pointer {
+    transition: scale 150ms ease-out;
+  }
+  .shot-on {
+    animation: appear 400ms ease-out;
+  }
+  @supports (animation-timeline: view()) {
+    .arrive {
+      animation: arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0px entry 220px;
+    }
+  }
+}
+
+/* Reduced motion: nothing is pinned or flies in. */
+@media (prefers-reduced-motion: reduce) {
+  .assembly {
+    /* biome-ignore lint/complexity/noImportantStyles: beats the value the scroll script sets */
+    --p: 1 !important;
+    height: auto;
+  }
+  .assembly-pin {
+    position: static;
+    min-height: 0;
+  }
+  .rig {
+    transform: none;
+  }
+  .piece {
+    display: none;
+  }
+}

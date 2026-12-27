@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { loadBacklogCount } from "../../db/repositories/bound";
 import {
+  AboutIcon,
   BacklogIcon,
   DashboardIcon,
   GovernmentIcon,
@@ -59,9 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-2.5 px-2.5 md:pb-4">
               <span
                 aria-hidden="true"
-                className="grid size-6 place-items-center rounded-nav bg-ink"
+                className="grid size-6 place-items-center rounded-nav bg-ink dark:bg-accent"
               >
-                <span className="size-2 bg-accent" />
+                <span className="size-2 bg-accent dark:bg-on-accent" />
               </span>
               <span className="font-display text-brand font-extrabold tracking-[-0.02em]">
                 Job Tracker
@@ -71,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <nav aria-label="Primary" className="flex flex-col gap-0.5">
             <Section>Overview</Section>
-            <NavLink href="/">
+            <NavLink href="/dashboard">
               <DashboardIcon />
               Dashboard
             </NavLink>
@@ -100,6 +101,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavLink href="/settings">
               <SettingsIcon />
               Settings
+            </NavLink>
+            <NavLink href="/about">
+              <AboutIcon />
+              About
             </NavLink>
             <ThemeToggle />
           </div>

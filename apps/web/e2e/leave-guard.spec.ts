@@ -11,7 +11,7 @@ test("the job form asks before unsaved typing is lost", async ({ page }) => {
   await page.goto("/jobs/new?sector=GOVERNMENT");
   await expect(title).toBeVisible();
   await toDashboard.click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard");
 
   await page.goto("/jobs/new?sector=GOVERNMENT");
   await title.fill("Clerk");
@@ -34,14 +34,14 @@ test("the job form asks before unsaved typing is lost", async ({ page }) => {
   // A box emptied again is not a change.
   await title.fill("");
   await toDashboard.click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard");
 
   // Seats are held outside the form library, so they are checked on their own.
   await page.goto("/jobs/new?sector=GOVERNMENT");
   await main.getByLabel("OBC", { exact: true }).first().fill("5");
   await toDashboard.click();
   await ask.getByRole("button", { name: "Leave" }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard");
 
   // A saved job opened for editing and left alone asks nothing; neither does saving it.
   await page.goto("/jobs/new?sector=GOVERNMENT");
@@ -61,5 +61,5 @@ test("the job form asks before unsaved typing is lost", async ({ page }) => {
   await expect(title).toHaveValue("Surveyor");
   await expect(main.getByLabel("The notification states an age limit")).toBeChecked();
   await toDashboard.click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/dashboard");
 });

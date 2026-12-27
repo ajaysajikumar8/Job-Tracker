@@ -120,7 +120,7 @@ export async function reviseAction(id: string): Promise<ReviseActionResult> {
   const result = await storeRevision(nodeId.data);
   if (!result.ok) return { ok: false, error: gone };
   refresh();
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return result;
 }
 
@@ -134,7 +134,7 @@ export async function undoRevisionAction(): Promise<UndoActionResult> {
   const result = await storeUndoRevision();
   if (!result.ok) return { ok: false, error: "There is nothing to undo." };
   refresh();
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   return result;
 }
 

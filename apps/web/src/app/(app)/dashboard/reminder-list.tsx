@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { cn } from "../../components/cn";
-import { Button } from "../../components/ui/button";
-import { Checkbox } from "../../components/ui/checkbox";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "../../components/ui/dialog";
-import { useToast } from "../../components/ui/toast";
-import type { Reminder } from "../../jobs/reminders";
+import { cn } from "../../../components/cn";
+import { Button } from "../../../components/ui/button";
+import { Checkbox } from "../../../components/ui/checkbox";
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from "../../../components/ui/dialog";
+import { useToast } from "../../../components/ui/toast";
+import type { Reminder } from "../../../jobs/reminders";
 import { closeStaleAction, dismissReminderAction } from "./dashboard-actions";
 
 /** Reminders derived from current data. Dismissing one hides it until its trigger changes. */

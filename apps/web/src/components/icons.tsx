@@ -94,6 +94,13 @@ export const ProfileIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const AboutIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="10" cy="10" r="7" />
+    <path d="M10 9v4.5M10 6.5v.01" />
+  </Icon>
+);
+
 export const MoreIcon = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="4.5" cy="10" r="1.25" fill="currentColor" stroke="none" />

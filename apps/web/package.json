@@ -2,6 +2,7 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "tsx scripts/launcher.ts dev",
@@ -23,6 +24,7 @@
     "@next/env": "^16.4.6",
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-table": "^8.21.3",
+    "@vercel/analytics": "^2.0.1",
     "cmdk": "^1.1.1",
     "drizzle-orm": "0.45.4",
     "drizzle-zod": "0.8.3",

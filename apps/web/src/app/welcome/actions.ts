@@ -7,5 +7,5 @@ import { assertWritable } from "../../write-guard";
 export async function confirmKeySaved() {
   assertWritable();
   await storeKeyConfirmed();
-  redirect("/");
+  redirect("/dashboard");
 }

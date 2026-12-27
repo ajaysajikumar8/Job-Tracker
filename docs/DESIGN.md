@@ -69,7 +69,7 @@ All colours are CSS variables, exposed through the Tailwind theme. Light and dar
 - Engine result → chip: `eligible` → ok "Eligible", `needs_info` → warn "Needs info", `ineligible` → bad "Ineligible", `not_evaluated` → neutral "Not checked".
 
 **Accent rules.** Use it sparingly, for key actions and highlights only:
-- Allowed: the primary button (at most one per screen area), the count pill on the active nav item, the "on" state of a switch, the brand-mark dot, the avatar fill.
+- Allowed: the primary button (at most one per screen area), the count pill on the active nav item, the "on" state of a switch, the brand mark (the dot on light; inverted on dark, an accent box with a dark dot, as in the favicon), the avatar fill.
 - Not allowed: status, deadlines, progress or score bars, links, or **as text colour on a light background** (contrast 1.2:1). As text it is only acceptable on a dark surface.
 - **The accent alone never carries state.** Lime against white is 1.31:1, below the 3:1 that WCAG 1.4.11 requires for a state indicator. A switch's "on" state must also show through the thumb position and an `--ink` border (and `aria-checked`), not the fill colour only.
 
@@ -93,6 +93,17 @@ All colours are CSS variables, exposed through the Tailwind theme. Light and dar
 | 14px | Dialogs and large sheets |
 | 999px | Count pills |
 | 50% | Avatars, status dots |
+
+## Landing page
+
+The one public page (`/` in the demo, `/about` everywhere). Same colours and radii as the app, but its own type so it does not repeat what its screenshots show: **Fraunces** for headings and **Instrument Sans** for text, loaded only there. It has a `hero` size (`clamp(38px, 4.8vw, 62px)`). The accent stays on the main button and the showcase cursor.
+
+It is a product showcase, so it is the exception to the app's motion rules. Native scrolling is never hijacked, and screenshots are real screens with invented data, never mock-ups.
+
+- **Assembly (the only scroll-linked motion):** the dashboard starts tilted, with its parts lifted off it, and they settle as the visitor scrolls. Each part is a region of the screenshot itself (`PIECES`, in screenshot pixels), so it can only land where it was cut from. The motion eases after the scroll position instead of copying it.
+- **How it works (on its own clock, never the scroll's):** one cursor clicks through real screens, using the app's sidebar to change scene. A new screen fades in over the old one, the camera moves in on each result, and a caption bar says what happened. It plays only while on screen and can be paused. A picked tab plays once and waits.
+- Sections below rise in as they enter (CSS scroll timelines; still where unsupported). With reduced motion nothing is pinned or moves, and each tab shows its result.
+- Section order follows the visitor: see it, watch it work, features in the order of a job hunt (find, decide, track, prepare), privacy (the one tinted band), run it, contribute, questions.
 
 ## Data tables (TanStack Table)
 

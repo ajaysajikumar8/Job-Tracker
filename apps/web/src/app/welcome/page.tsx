@@ -11,7 +11,7 @@ export const metadata = { title: "Welcome · Job Application Tracker" };
 
 export default async function WelcomePage() {
   await connection();
-  if (process.env.DEMO_MODE === "1" || (await loadKeyConfirmed())) redirect("/");
+  if (process.env.DEMO_MODE === "1" || (await loadKeyConfirmed())) redirect("/dashboard");
   const restore = await loadRestoreTask();
 
   return (

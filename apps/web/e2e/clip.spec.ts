@@ -10,6 +10,14 @@ test("a clip reaches the tracker through the Backlog, once", async ({ page, requ
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
+  // A local install has no landing page.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  // The product page is still there to read, from the sidebar.
+  await page.getByRole("link", { name: "About" }).click();
+  await expect(page.getByRole("link", { name: "Open your dashboard" }).first()).toBeVisible();
+
   await page.goto("/settings/clipper");
   await page.getByRole("button", { name: "Create pairing code" }).click();
   const code = await page.locator("main code").textContent();

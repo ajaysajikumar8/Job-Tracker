@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 const SCREENS = [
-  { path: "/", heading: "Dashboard" },
+  { path: "/dashboard", heading: "Dashboard" },
   { path: "/government", heading: "Government" },
   { path: "/private", heading: "Private / IT" },
   { path: "/backlog", heading: "Backlog" },
@@ -57,7 +57,7 @@ test.describe("the demo", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
+    await page.goto("/dashboard");
     const primary = page.getByRole("navigation", { name: "Primary" });
     await expect(primary).toBeHidden();
     await page.getByRole("button", { name: "Menu" }).click();
@@ -67,11 +67,113 @@ test.describe("the demo", () => {
     await expect(primary).toBeHidden();
   });
 
+  test("the landing page introduces the app and opens the demo", async ({ page, baseURL }) => {
+    const problems = watch(page, baseURL as string);
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of ["/", "/about"]) {
+      await page.goto(path);
+      await expect(
+        page.getByRole("heading", { level: 1, name: /keep every last date in view/ }),
+      ).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      );
+    }
+    await page.getByRole("link", { name: "Open the live demo" }).first().click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    expect(problems).toEqual([]);
+  });
+
+  test("each part of the dashboard lands where it was cut from", async ({ page }) => {
+    await page.goto("/");
+    const assembly = page.locator(".assembly");
+    await assembly.evaluate((element) =>
+      scrollTo({
+        top: element.getBoundingClientRect().top + scrollY + innerHeight * 0.8,
+        behavior: "instant",
+      }),
+    );
+    await expect(assembly).toHaveCSS("--p", "1");
+    const gaps = await assembly.evaluate((element) => {
+      const screen = element.querySelector(".screen")?.getBoundingClientRect() as DOMRect;
+      return [...element.querySelectorAll(".piece")].flatMap((piece) => {
+        const picture = [...piece.querySelectorAll("img")].find((image) => image.offsetWidth > 0);
+        const box = (picture as HTMLElement).getBoundingClientRect();
+        return [box.left - screen.left, box.top - screen.top, box.width - screen.width];
+      });
+    });
+    expect(gaps).toHaveLength(24);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThan(1);
+  });
+
+  test("the showcase plays by itself, whatever the scrolling", async ({ page }) => {
+    test.slow();
+    await page.goto("/");
+    const tour = page.getByRole("region", { name: "How it works" });
+    const tab = (name: string) => tour.getByRole("button", { name });
+    await tour.evaluate((element) => element.scrollIntoView({ behavior: "instant" }));
+    await page.mouse.wheel(0, 60);
+    await expect(tour.getByText(/wait in the Backlog/)).toBeVisible();
+    await expect(tour.getByText(/asks before adding it twice/)).toBeVisible();
+    await expect(tab("Backlog")).toHaveAttribute("aria-pressed", "true");
+    await expect(tab("Government")).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+
+    await tab("Pause").click();
+    await page.waitForTimeout(5000);
+    await expect(tour.getByText(/Every government job/)).toBeVisible();
+    await tab("Play").click();
+    await expect(tour.getByText(/never a pass/)).toBeVisible();
+  });
+
+  test("a tab plays its own scene and then waits", async ({ page }) => {
+    await page.goto("/");
+    const tour = page.getByRole("region", { name: "How it works" });
+    await tour.getByRole("button", { name: "Private" }).click();
+    // The new screen fades in over the one that was showing, not over any other.
+    await expect(tour.locator(".shot-under")).toHaveAttribute("data-shot", /^backlog/);
+    await expect(tour.locator(".shot-on")).toHaveAttribute("data-shot", "private-before");
+    await expect(tour.getByText(/With AI on/)).toBeVisible({ timeout: 10_000 });
+    await expect(tour.getByRole("button", { name: "Play" })).toBeVisible({ timeout: 10_000 });
+    await expect(tour.getByRole("button", { name: "Private" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("with reduced motion the showcase shows still results", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const tour = page.getByRole("region", { name: "How it works" });
+    await expect(tour.getByText(/asks before adding it twice/)).toBeVisible();
+    await expect(tour.locator(".cursor")).toHaveCount(0);
+    await expect(tour.getByRole("button", { name: "Pause" })).toHaveCount(0);
+    await tour.getByRole("button", { name: "Learn" }).click();
+    await expect(tour.getByText(/comes back for revision/)).toBeVisible();
+  });
+
+  test("only the landing page is offered to search engines", async ({ page, request }) => {
+    await page.goto("/");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      /theta\.vercel\.app\/?$/,
+    );
+    const data = await page.locator('script[type="application/ld+json"]').textContent();
+    expect(JSON.parse(data as string)["@graph"]).toHaveLength(3);
+    await expect(page.getByRole("link", { name: "Ajay Sajikumar" })).toHaveAttribute(
+      "href",
+      "https://ajay-sajikumar.vercel.app/",
+    );
+    await page.goto("/dashboard");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    expect(await (await request.get("/robots.txt")).text()).toContain("sitemap.xml");
+    expect(await (await request.get("/sitemap.xml")).text()).toContain("<loc>");
+  });
+
   test("shows the invented tracker", async ({ page }) => {
     // While a screen streams in, a second copy of its content can sit hidden outside <main> for
     // a moment, so text on those screens is looked for inside it.
     const main = page.getByRole("main");
-    await page.goto("/");
+    await page.goto("/dashboard");
     await expect(main.getByText("14 government · 22 private")).toBeVisible();
 
     await page.goto("/private");
@@ -92,7 +194,7 @@ test.describe("the demo", () => {
   });
 
   test("the dashboard says which skill to learn next", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/dashboard");
     const panel = page.locator("section[aria-labelledby=next-skill]");
     await expect(panel.getByRole("listitem").first()).toContainText("Needed by");
   });
