@@ -2,4 +2,4 @@
 export const isDemo = () => process.env.DEMO_MODE === "1";
 
 /** The public demo's address, for canonical links, the sitemap and structured data. */
-export const SITE_URL = "https://job-tracker-demo-theta.vercel.app";
+export const SITE_URL = "https://open-job-tracker.vercel.app";

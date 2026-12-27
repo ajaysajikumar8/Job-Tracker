@@ -155,7 +155,7 @@ test.describe("the demo", () => {
     await page.goto("/");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
-      /theta\.vercel\.app\/?$/,
+      /open-job-tracker\.vercel\.app\/?$/,
     );
     const data = await page.locator('script[type="application/ld+json"]').textContent();
     expect(JSON.parse(data as string)["@graph"]).toHaveLength(3);

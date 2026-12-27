@@ -1,6 +1,6 @@
 # Job Application Tracker
 
-**[See how it works and try the live demo](https://job-tracker-demo-theta.vercel.app)** · [Contributing](CONTRIBUTING.md)
+**[See how it works and try the live demo](https://open-job-tracker.vercel.app)** · [Contributing](CONTRIBUTING.md)
 
 A local-first tracker for government and private job applications. It runs on your own machine, keeps your data in an encrypted file you control, and works fully without AI. Optional AI (a local Ollama model or your own API key) adds skill reading and fit scores for private jobs.
 
@@ -190,7 +190,7 @@ Enter the endpoint address, a model and your key in Settings → AI. The key is 
 
 ## Public demo mode
 
-The [public demo](https://job-tracker-demo-theta.vercel.app) is a read-only copy with invented data and no AI. Its first page introduces the project; a normal install opens the dashboard and has that page at `/about`.
+The [public demo](https://open-job-tracker.vercel.app) is a read-only copy with invented data and no AI. Its first page introduces the project; a normal install opens the dashboard and has that page at `/about`.
 
 `DEMO_MODE=1` runs the same thing yourself. It needs `TURSO_DATABASE_URL` (a `libsql:` address, or a `file:` path to try it locally). Build the sample database from `apps/web`:
 
