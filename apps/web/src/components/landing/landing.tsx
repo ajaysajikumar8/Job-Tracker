@@ -473,19 +473,28 @@ pnpm start`}</code>
         </div>
       </main>
 
-      <footer className="border-t border-line text-small text-ink-3">
-        <div className={cn(pageClass, "flex flex-wrap justify-between gap-3 py-6")}>
-          <span>
-            Job Application Tracker. AGPL-3.0 licence. Built by{" "}
-            <a href={AUTHOR.url} rel="author" className={linkClass}>
-              {AUTHOR.name}
+      <footer className="border-t border-line text-body text-ink-2">
+        <div
+          className={cn(
+            pageClass,
+            "flex flex-col gap-8 py-12 md:flex-row md:items-center md:justify-between md:py-16",
+          )}
+        >
+          <div className="flex flex-col gap-2">
+            <p className="text-brand font-bold text-ink">Job Application Tracker</p>
+            <p className="text-ink-3">Free and open source, under the AGPL-3.0 licence.</p>
+          </div>
+          <div className="flex flex-col gap-4 sm:flex-row sm:gap-10">
+            <p>
+              Built by{" "}
+              <a href={AUTHOR.url} rel="author" className={linkClass}>
+                {AUTHOR.name}
+              </a>
+            </p>
+            <a href={REPO} className={linkClass}>
+              Source on GitHub
             </a>
-            .
-          </span>
-          {demo && <span>This demo counts visits. Your own copy sends nothing.</span>}
-          <a href={REPO} className={linkClass}>
-            Source on GitHub
-          </a>
+          </div>
         </div>
       </footer>
     </div>
