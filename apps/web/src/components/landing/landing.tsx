@@ -29,49 +29,39 @@ const fonts = {
 const REPO = "https://github.com/ajaysajikumar8/Job-Tracker";
 const AUTHOR = { name: "Ajay Sajikumar", url: "https://ajay-sajikumar.vercel.app/" };
 
-const title = "Job Application Tracker: free, open source, for government and private jobs";
+const siteName = "Job Application Tracker";
+const title = "Job Application Tracker for Government and Private Jobs";
 const description =
-  "Track government and private job applications on your own computer. Rule-based eligibility checks, last-date reminders, fit scores, a study plan and a browser clipper.";
+  "Free, open-source job tracker for government (India) and private jobs: eligibility checks, last-date reminders, application stages and a study plan.";
+const keywords = [
+  "job application tracker",
+  "government job tracker",
+  "job eligibility checker",
+  "government job eligibility India",
+  "job application deadline reminder",
+  "open source job tracker",
+  "self-hosted job tracker",
+  "job search organizer",
+];
 
 export const landingMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title,
   description,
+  keywords,
   authors: [AUTHOR],
   creator: AUTHOR.name,
   alternates: { canonical: "/" },
-  openGraph: { title, description, type: "website", url: "/", images: "/landing/social.png" },
+  openGraph: {
+    title,
+    description,
+    siteName,
+    type: "website",
+    url: "/",
+    images: "/landing/social.png",
+  },
   twitter: { card: "summary_large_image" },
 };
-
-const author = { "@id": `${AUTHOR.url}#person` };
-const structuredData = JSON.stringify({
-  "@context": "https://schema.org",
-  "@graph": [
-    { "@type": "Person", ...author, ...AUTHOR },
-    {
-      "@type": "WebSite",
-      "@id": `${SITE_URL}/#website`,
-      url: `${SITE_URL}/`,
-      name: "Job Application Tracker",
-      author,
-    },
-    {
-      "@type": "SoftwareApplication",
-      "@id": `${SITE_URL}/#app`,
-      url: `${SITE_URL}/`,
-      name: "Job Application Tracker",
-      description,
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Any, with Node.js 22.12 or newer",
-      image: `${SITE_URL}/landing/social.png`,
-      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
-      license: `${REPO}/blob/main/LICENSE`,
-      sameAs: REPO,
-      author,
-    },
-  ],
-});
 
 // In the order of the tour: find a job, decide, keep track, prepare.
 const FEATURES: [string, [string, string][]][] = [
@@ -207,6 +197,40 @@ const navClass = "font-semibold text-ink underline-offset-4 hover:underline";
 const headingClass = "font-display text-title font-semibold tracking-[-0.02em] md:text-display";
 
 const pageClass = "mx-auto w-full max-w-7xl px-4 md:px-10";
+
+const author = { "@id": `${AUTHOR.url}#person` };
+const structuredData = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Person", ...author, ...AUTHOR },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
+      name: siteName,
+      alternateName: "Job Tracker",
+      inLanguage: "en",
+      author,
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE_URL}/#app`,
+      url: `${SITE_URL}/`,
+      name: siteName,
+      description,
+      keywords: keywords.join(", "),
+      featureList: FEATURES.flatMap(([, items]) => items.map(([name]) => name)),
+      isAccessibleForFree: true,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Any, with Node.js 22.12 or newer",
+      image: `${SITE_URL}/landing/social.png`,
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+      license: `${REPO}/blob/main/LICENSE`,
+      sameAs: REPO,
+      author,
+    },
+  ],
+});
 
 /** A heading and its introduction on the left, the content on the right. */
 function Section({
