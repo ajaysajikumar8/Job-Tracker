@@ -361,7 +361,7 @@ export function DataPanel({ state, update, install, pending, setPending }: Props
         </div>
       </div>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
+      <section className="flex flex-col items-start gap-3 border-t border-line pt-6">
         <h2 className="font-display text-brand font-bold tracking-[-0.03em]">Start over</h2>
         <div className="flex flex-wrap gap-3">
           <Button
