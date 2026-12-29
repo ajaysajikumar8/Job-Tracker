@@ -60,3 +60,17 @@ A first real use showed three faults, all fixed without a new field or table.
 - **A run the user asked for that does not happen ends with the reason** (off, source no longer selected, the site asked us to wait) as a failed task, shown in the source's row. An automatic run that was merely not due still ends quietly. A failed task's error is shown once when the run record does not already hold it.
 - **One worker per data folder.** The heartbeat file now holds the worker's pid, and a worker that finds another alive and beating on the same folder exits with a message. A stale worker left running from an earlier session had taken a Technopark task, could not read the new settings and ended it as done without a run.
 
+
+## Amendment (2026-12-29): GovtJobsAlert, a source without keywords
+
+Added at the user's request: they want every open government job, because they cannot guess which words a notice will use. This changes decision 2: GovtJobsAlert uses no keywords, and the scraper counts as on when at least one selected source can run (`runnableSources`). The other sources still need a keyword.
+
+**What was found (a few requests; not a legal opinion).** The site is WordPress. `/wp-json/wp/v2/posts` answers without a key and robots.txt allows `/wp-json/`. Each post carries `meta` fields: `post_type` ("Job Post", "Result" and so on), `last_date` (`dd/mm/yyyy`), `vacancy`, `government` (Central or State), `state_name`, qualification and a short title. 650 jobs were open, the number the site's own list showed. The terms forbid "reproduction, distribution, or republication" without written permission and say nothing seen about automated access.
+
+**Decision.**
+- **Read through the API,** 100 posts a request, filtered by `modified_after`. A full read goes back 60 days (about 25 requests; 647 of the 650 open jobs had changed within that); after a complete run only what changed is read, with two days to spare.
+- **Only facts are kept:** headings, dates, counts, place and qualification, and the link. The article text is never requested.
+- **Every item is Government.** The employer is the heading up to "Recruitment"; a heading without it leaves the employer blank. It often carries part of the post name too ("JKSSB Constable"), so it needs checking before Accept.
+- **Off until chosen.** It is not part of the hosted demo, which fetches nothing.
+
+**Consequences.** The Backlog gets several hundred items on the first run, and it filters and runs the duplicate check in memory. Rows without an employer are never flagged as duplicates, and an employer guessed from a heading may not match FreeJobAlert's. The `meta` fields are undocumented and can change. An open job not changed in 60 days is missed, and a run after a failed one reads the whole window again. A run whose jobs mostly lack a readable date fails before storing that page.

@@ -339,12 +339,18 @@ export const scheduledBackupSchema = z.strictObject({
 export type ScheduledBackup = z.infer<typeof scheduledBackupSchema>;
 
 /** The places the scraper can look (ADR 0014, ADR 0018). */
-export const SCRAPER_SOURCES = ["freejobalert", "himalayas", "technopark"] as const;
+export const SCRAPER_SOURCES = [
+  "freejobalert",
+  "himalayas",
+  "technopark",
+  "govtjobsalert",
+] as const;
 export type ScraperSource = (typeof SCRAPER_SOURCES)[number];
 export const SOURCE_LABELS: Record<ScraperSource, string> = {
   freejobalert: "FreeJobAlert",
   himalayas: "Himalayas",
   technopark: "Technopark",
+  govtjobsalert: "GovtJobsAlert",
 };
 
 /**
@@ -361,6 +367,13 @@ export const scraperSettingsSchema = z.strictObject({
     .default(["freejobalert"]),
 });
 export type ScraperSettings = z.infer<typeof scraperSettingsSchema>;
+
+/** GovtJobsAlert brings every open job; the other sources look for keywords. */
+export const needsKeywords = (source: ScraperSource) => source !== "govtjobsalert";
+
+/** The selected sources that have what they need to run. */
+export const runnableSources = ({ keywords, sources }: ScraperSettings) =>
+  sources.filter((source) => keywords.length > 0 || !needsKeywords(source));
 
 const count = z.number().int().min(0);
 

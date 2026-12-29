@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { tasks } from "../schema";
 import {
+  runnableSources,
   SCRAPER_SOURCES,
   type ScraperRun,
   type ScraperSettings,
@@ -24,7 +25,7 @@ export const retriesSoon = (stoppedBy: ScraperRun["stoppedBy"], unreachable: num
 
 /** Off until switched on, given something to look for and somewhere to look (ADR 0014). */
 export const isScraperOn = (settings: ScraperSettings | undefined): settings is ScraperSettings =>
-  !!settings?.enabled && settings.keywords.length > 0 && settings.sources.length > 0;
+  !!settings?.enabled && runnableSources(settings).length > 0;
 
 /** One task per source, so a source's run is queued, kept apart and recorded on its own. */
 const dedupeKeyFor = (source: ScraperSource) =>
@@ -95,7 +96,7 @@ export async function requestScrape(db: Executor, now = Date.now()): Promise<Scr
   if (!isScraperOn(settings)) return [];
   const latest = await getScrapeTasks(db);
   const queued: ScraperSource[] = [];
-  for (const source of settings.sources) {
+  for (const source of runnableSources(settings)) {
     if (isActive(latest[source]) || !isDue(await getScraperRun(db, source), now)) continue;
     const added = await enqueue(
       db,
@@ -127,7 +128,7 @@ export async function requestManualScrape(
   const sources: ScraperSource[] = [];
   let busy = 0;
   let held = 0;
-  for (const source of settings.sources) {
+  for (const source of runnableSources(settings)) {
     if (isActive(latest[source])) {
       busy++;
     } else if (heldUntil(await getScraperRun(db, source), now, ignoreHold) !== null) {
@@ -157,8 +158,11 @@ export async function whyNotRun(
   now = Date.now(),
 ): Promise<string | null> {
   const settings = await getScraperSettings(db);
-  if (!isScraperOn(settings)) return "the scraper is switched off, or has no keyword or no source.";
+  if (!isScraperOn(settings)) return "the scraper is switched off, or has no place it can look in.";
   if (!settings.sources.includes(source)) return `${SOURCE_LABELS[source]} is no longer selected.`;
+  if (!runnableSources(settings).includes(source)) {
+    return `${SOURCE_LABELS[source]} needs a keyword.`;
+  }
   const until = heldUntil(await getScraperRun(db, source), now, ignoreHold);
   return until === null
     ? null

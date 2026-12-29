@@ -13,7 +13,7 @@ import {
   storeClipToken,
   storeScraper,
 } from "../../../db/repositories/bound";
-import { type ScraperSource, scraperSettingsSchema } from "../../../db/validation";
+import { runnableSources, type ScraperSource, scraperSettingsSchema } from "../../../db/validation";
 import { assertWritable } from "../../../write-guard";
 
 export type StartBackupResult = { ok: true; alreadyQueued: boolean };
@@ -84,11 +84,11 @@ export async function saveScraperAction(input: unknown): Promise<SaveScraperResu
   if (!parsed.success) {
     return { ok: false, error: "Use at most 50 keywords, each of up to 60 characters." };
   }
-  if (parsed.data.enabled && parsed.data.keywords.length === 0) {
-    return { ok: false, error: "Add at least one keyword before switching it on." };
-  }
   if (parsed.data.enabled && parsed.data.sources.length === 0) {
     return { ok: false, error: "Choose at least one place to look before switching it on." };
+  }
+  if (parsed.data.enabled && runnableSources(parsed.data).length === 0) {
+    return { ok: false, error: "Add at least one keyword before switching it on." };
   }
   const queued = await storeScraper(parsed.data);
   revalidatePath("/", "layout");
@@ -98,7 +98,7 @@ export async function saveScraperAction(input: unknown): Promise<SaveScraperResu
 export type RunScraperResult = { ok: true; queued: ScraperSource[] } | { ok: false; error: string };
 
 const NOT_STARTED = {
-  off: "Switch the scraper on and add a keyword first.",
+  off: "Switch the scraper on and choose where to look first.",
   busy: "A run is already queued or going for every place you chose.",
   held: "Every place you chose asked us to wait. Try again later.",
 } as const;

@@ -7,12 +7,26 @@ import {
   scraperRunKey,
   setSetting,
 } from "../db/repositories/settings";
-import type { ScraperRun, ScraperSource } from "../db/validation";
+import {
+  needsKeywords,
+  runnableSources,
+  type ScraperRun,
+  type ScraperSource,
+} from "../db/validation";
 import { normalizeSourceUrl } from "../jobs/intake";
 import { skillsNamedIn } from "../jobs/skills-in-text";
 import { localDate } from "../jobs/table";
 import { createFetcher, type FetcherOptions, FetchFailed, RunStopped } from "./fetcher";
 import { ORIGIN, openingTitle, readArticle, readSitemap, SITEMAP_URL } from "./freejobalert";
+import {
+  ORIGIN as GOVTJOBSALERT_ORIGIN,
+  candidateOf as govtJobsAlertCandidate,
+  listUrl as govtJobsAlertUrl,
+  isJob,
+  lastDate,
+  PAGE_SIZE,
+  readPosts,
+} from "./govtjobsalert";
 import {
   candidateOf,
   ORIGIN as HIMALAYAS_ORIGIN,
@@ -31,6 +45,9 @@ import {
 const MAX_ERROR_LENGTH = 300;
 /** A sitemap this long with no opening in it points to changed wording, not a quiet day. */
 const MANY_POSTS = 20;
+const DAY = 86_400_000;
+/** How far back a full read of GovtJobsAlert goes: an open job left unchanged longer is missed. */
+const FULL_READ_DAYS = 60;
 
 export type ScrapeOptions = Omit<FetcherOptions, "origin"> & {
   db: Executor;
@@ -78,6 +95,7 @@ type Collector = (
   fetcher: ReturnType<typeof createFetcher>,
   keywords: string[],
   counts: ScraperRun["counts"],
+  last: ScraperRun | undefined,
 ) => Promise<{ stoppedBy: ScraperRun["stoppedBy"]; failure: string }>;
 
 /** What differs between sources: where they are, how they are read, what a broken one looks like. */
@@ -112,6 +130,17 @@ const SOURCES: Record<
     collect: collectTechnopark,
     breakage: ({ listed }) =>
       listed === 0 ? "The list held no jobs. The site may have changed." : null,
+    fetched: "page",
+  },
+  govtjobsalert: {
+    origin: GOVTJOBSALERT_ORIGIN,
+    collect: collectGovtJobsAlert,
+    breakage: ({ listed, openings, invalid }) => {
+      if (invalid > listed) return "Most posts could not be read. The site may have changed.";
+      return listed >= MANY_POSTS && openings === 0
+        ? `None of the ${listed} posts read is marked as a job. The site may have changed.`
+        : null;
+    },
     fetched: "page",
   },
 };
@@ -177,6 +206,81 @@ async function collectFreeJobAlert(
     counts[result.status]++;
   }
   return { stoppedBy: "done" as const, failure };
+}
+
+/**
+ * Every job still open, with no keyword. After a complete run only what changed since is read, with
+ * two days to spare for the site's time zone; otherwise the whole window is read again.
+ */
+async function collectGovtJobsAlert(
+  options: ScrapeOptions,
+  fetcher: ReturnType<typeof createFetcher>,
+  _keywords: string[],
+  counts: ScraperRun["counts"],
+  last: ScraperRun | undefined,
+) {
+  const { db, origin = GOVTJOBSALERT_ORIGIN, now = Date.now } = options;
+  const today = localDate(new Date(now()));
+  const complete =
+    last && last.error === null && last.stoppedBy === "done" && last.counts.failed === 0;
+  const since = localDate(
+    new Date(complete ? last.finishedAt - 2 * DAY : now() - FULL_READ_DAYS * DAY),
+  );
+  // An open job with no last date is taken only while recent, as a waiting one is kept 60 days.
+  const recent = localDate(new Date(now() - 60 * DAY));
+  const seen = new Set<string>();
+  for (let page = 1; ; page++) {
+    let body: string;
+    try {
+      const { pathname, search } = new URL(govtJobsAlertUrl(page, since));
+      body = await fetcher.get(origin + pathname + search);
+    } catch (error) {
+      if (error instanceof RunStopped && error.reason !== "site") {
+        return { stoppedBy: error.reason, failure: "" };
+      }
+      if (!(error instanceof FetchFailed)) throw error;
+      // WordPress answers 400 past the last page, which a list of exactly full pages reaches.
+      if (page > 1 && error.status === 400) return { stoppedBy: "done" as const, failure: "" };
+      counts.opened++;
+      counts.failed++;
+      return { stoppedBy: "done" as const, failure: error.message };
+    }
+    counts.opened++;
+    const { posts, invalid } = readPosts(body);
+    counts.invalid += invalid;
+    if (!complete && page === 1 && posts.length + invalid === 0) {
+      throw new Error("The list held no posts. The site may have changed.");
+    }
+    // Checked before anything is stored: without dates, closed jobs would all be added as open.
+    const jobs = posts.filter(isJob);
+    if (
+      jobs.length >= MANY_POSTS &&
+      jobs.filter((post) => !lastDate(post)).length * 2 > jobs.length
+    ) {
+      throw new Error("Most jobs have no readable last date. The site may have changed.");
+    }
+    for (const post of posts) {
+      // A post changed while the pages are read moves the others down one place.
+      if (seen.has(post.link)) continue;
+      seen.add(post.link);
+      counts.listed++;
+      if (!isJob(post)) continue;
+      counts.openings++;
+      counts.matched++;
+      const closes = lastDate(post);
+      if (closes ? closes < today : post.modified.slice(0, 10) < recent) {
+        counts.expired++;
+        continue;
+      }
+      const result = await ingestToBacklog(
+        db,
+        { sourceType: "SCRAPER", sourceUrl: post.link, candidate: govtJobsAlertCandidate(post) },
+        now(),
+      );
+      counts[result.status]++;
+    }
+    if (posts.length + invalid < PAGE_SIZE) return { stoppedBy: "done" as const, failure: "" };
+  }
 }
 
 /** Every page of the list, oldest last; a job is kept when a keyword is a whole word in its title or company. */
@@ -289,14 +393,14 @@ async function collectHimalayas(
 }
 
 /**
- * One run, recorded when it ends. Null when the scraper is off, has no keywords or is not due (a
+ * One run, recorded when it ends. Null when the scraper is off, has no place it can look in or is not due (a
  * manual run is not due only while the site asked us to wait), and
  * then nothing is requested. Throws only when the worker is shutting down, recording nothing.
  */
 export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | null> {
   const { db, signal, now = Date.now, manual, source } = options;
   const settings = await getScraperSettings(db);
-  if (!isScraperOn(settings) || !settings.sources.includes(source)) return null;
+  if (!isScraperOn(settings) || !runnableSources(settings).includes(source)) return null;
   const { origin, collect, breakage, fetched } = SOURCES[source];
   const last = await getScraperRun(db, source);
   const blocked = manual ? heldUntil(last, now(), manual.ignoreHold) !== null : !isDue(last, now());
@@ -308,7 +412,7 @@ export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | n
   let error: string | null = null;
   let holdUntil: number | null = null;
   try {
-    const collected = await collect(options, fetcher, settings.keywords, counts);
+    const collected = await collect(options, fetcher, settings.keywords, counts, last);
     stoppedBy = collected.stoppedBy;
     error =
       counts.failed > 0 && counts.failed === counts.opened
@@ -335,7 +439,7 @@ export async function runScraper(options: ScrapeOptions): Promise<ScraperRun | n
       error === null ? 0 : (last?.failures ?? 0) + (retriesSoon(stoppedBy, unreachable) ? 0 : 1),
     unreachable,
     holdUntil,
-    keywords: settings.keywords,
+    keywords: needsKeywords(source) ? settings.keywords : [],
     stoppedBy,
     counts,
   };

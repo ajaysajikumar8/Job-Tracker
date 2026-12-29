@@ -27,6 +27,7 @@ import { backlogItems, jobPostings, tasks } from "../db/schema";
 import { createTestDb } from "../db/testing";
 import { jobInputSchema, type ScraperRun, type ScraperSource } from "../db/validation";
 import { ORIGIN } from "./freejobalert";
+import { listUrl } from "./govtjobsalert";
 import { runScraper } from "./run";
 import { fakeClock, fakeSite, reply } from "./testing";
 
@@ -851,5 +852,103 @@ describe("whyNotRun", () => {
       /FreeJobAlert asked us to wait until/,
     );
     expect(await whyNotRun(t.db, "freejobalert", true, clock.now())).toBeNull();
+  });
+});
+
+describe("a GovtJobsAlert run", () => {
+  const list = (since: string) => {
+    const { pathname, search } = new URL(listUrl(1, since));
+    return pathname + search;
+  };
+  const post = (slug: string, post_type: string, last_date: string) => ({
+    link: `https://govtjobsalert.in/${slug}/`,
+    title: { rendered: "Northvale Water Board Recruitment 2027" },
+    modified: "2027-03-09T10:00:00",
+    meta: { post_type, last_date, short_title: slug },
+  });
+  const switchOnGovt = (sources: ScraperSource[] = ["govtjobsalert"]) =>
+    setSetting(t.db, SCRAPER, { enabled: true, keywords: [], sources });
+  // 60 days before the test clock's day, then two days before the last run.
+  const FULL = "2027-01-09";
+  const SINCE = "2027-03-08";
+
+  it("needs no keyword, adds only open jobs, and then reads what changed since", async () => {
+    await switchOnGovt();
+    const { run, clock } = await start(
+      {
+        [list(FULL)]: reply(
+          200,
+          JSON.stringify([
+            post("open", "Job Post", "20/03/2027"),
+            post("closed", "Job Post", "01/03/2027"),
+            post("marks", "Result", ""),
+          ]),
+        ),
+        [list(SINCE)]: reply(200, "[]"),
+      },
+      "govtjobsalert",
+    );
+    expect(await run()).toMatchObject({
+      error: null,
+      keywords: [],
+      counts: { listed: 3, openings: 2, created: 1, expired: 1 },
+    });
+    expect((await t.db.select().from(backlogItems)).map((item) => item.sourceUrl)).toEqual([
+      "https://govtjobsalert.in/open",
+    ]);
+    clock.advance(24 * 3_600_000);
+    expect(await run()).toMatchObject({ error: null, counts: { listed: 0 } });
+    expect(site?.paths().at(-1)).toBe(list(SINCE));
+  });
+
+  it("leaves the sources that need a keyword alone while there is none", async () => {
+    await switchOnGovt(["freejobalert", "govtjobsalert"]);
+    expect(await requestScrape(t.db)).toEqual(["govtjobsalert"]);
+    expect(await whyNotRun(t.db, "freejobalert", false)).toBe("FreeJobAlert needs a keyword.");
+  });
+
+  const fullPage = Array.from({ length: 100 }, (_, n) =>
+    post(`job-${n}`, "Job Post", "20/03/2027"),
+  );
+  const second = (since: string) => list(since).replace("&page=1&", "&page=2&");
+
+  it("reads on past a full page", async () => {
+    await switchOnGovt();
+    const { run } = await start(
+      {
+        [list(FULL)]: reply(200, JSON.stringify(fullPage)),
+        [second(FULL)]: reply(200, JSON.stringify([post("last", "Job Post", "20/03/2027")])),
+      },
+      "govtjobsalert",
+    );
+    expect(await run()).toMatchObject({ error: null, counts: { opened: 2, created: 101 } });
+  });
+
+  it("takes a 400 after a full page as the end of the list", async () => {
+    await switchOnGovt();
+    const { run } = await start(
+      { [list(FULL)]: reply(200, JSON.stringify(fullPage)), [second(FULL)]: reply(400) },
+      "govtjobsalert",
+    );
+    expect(await run()).toMatchObject({
+      error: null,
+      stoppedBy: "done",
+      counts: { failed: 0, created: 100 },
+    });
+  });
+
+  it("stores nothing when the jobs have lost their last dates", async () => {
+    await switchOnGovt();
+    const { run } = await start(
+      {
+        [list(FULL)]: reply(
+          200,
+          JSON.stringify(fullPage.map((one) => ({ ...one, meta: { ...one.meta, last_date: "" } }))),
+        ),
+      },
+      "govtjobsalert",
+    );
+    expect(await run()).toMatchObject({ error: expect.stringContaining("last date") });
+    expect(await t.db.select().from(backlogItems)).toEqual([]);
   });
 });

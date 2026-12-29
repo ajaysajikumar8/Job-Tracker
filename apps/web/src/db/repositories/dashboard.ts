@@ -15,7 +15,7 @@ import {
 } from "../../jobs/reminders";
 import type { Preparedness } from "../../syllabus/score";
 import { applications, jobPostings, reminderDismissals } from "../schema";
-import { type ReminderDismissalInput, SOURCE_LABELS } from "../validation";
+import { type ReminderDismissalInput, runnableSources, SOURCE_LABELS } from "../validation";
 import { aiResultsVisible, getAiConfig } from "./ai-config";
 import { listStaleCutoffs, listVerdictChanges } from "./eligibility";
 import type { Executor } from "./executor";
@@ -72,7 +72,12 @@ async function scraperReminders(db: Executor) {
   const on = isScraperOn(settings);
   const found = await Promise.all(
     (settings?.sources ?? []).map(async (source) =>
-      scraperReminder(source, SOURCE_LABELS[source], await getScraperRun(db, source), on),
+      scraperReminder(
+        source,
+        SOURCE_LABELS[source],
+        await getScraperRun(db, source),
+        on && runnableSources(settings).includes(source),
+      ),
     ),
   );
   return found.flatMap((reminder) => reminder ?? []);

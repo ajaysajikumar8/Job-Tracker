@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { Chip } from "../../../components/ui/status-chip";
 import { nextDueAt, type ScrapeTask, scrapeState } from "../../../db/repositories/scraper";
-import { type ScraperRun, type ScraperSource, SOURCE_LABELS } from "../../../db/validation";
+import {
+  needsKeywords,
+  type ScraperRun,
+  type ScraperSource,
+  SOURCE_LABELS,
+} from "../../../db/validation";
 
 const when = (at: number) => new Date(at).toLocaleString();
 const sameWords = (a: string[], b: string[]) =>
@@ -14,7 +19,8 @@ const sameWords = (a: string[], b: string[]) =>
     .sort()
     .join("\n");
 
-const OFF = "Off. Nothing is fetched until it is switched on, has a keyword and a place to look.";
+const OFF =
+  "Off. Nothing is fetched until it is switched on, has a place to look and, for most places, a keyword.";
 
 function found({ counts }: ScraperRun) {
   const unreadable = counts.noPosting + counts.invalid + counts.failed;
@@ -89,11 +95,13 @@ function SourceRuns({
     ? null
     : !on
       ? OFF
-      : !last
-        ? "Not run yet. The first run starts within an hour while the app runs."
-        : next > now
-          ? `The next run can start after ${when(next)}.`
-          : "The next run starts within an hour while the app runs.";
+      : keywords.length === 0 && needsKeywords(source)
+        ? "Needs a keyword before it can run."
+        : !last
+          ? "Not run yet. The first run starts within an hour while the app runs."
+          : next > now
+            ? `The next run can start after ${when(next)}.`
+            : "The next run starts within an hour while the app runs.";
   return (
     <li className="flex flex-col gap-1 border-t border-ink py-3">
       <div className="flex flex-wrap items-center gap-2">

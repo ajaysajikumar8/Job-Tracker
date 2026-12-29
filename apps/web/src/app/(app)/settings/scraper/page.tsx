@@ -11,7 +11,7 @@ export default function ScraperPage() {
   return (
     <SettingsPage
       title="Job scraper"
-      description="Finds openings that match your keywords and puts them in the Backlog."
+      description="Finds openings and puts them in the Backlog."
       demoNote="The demo fetches nothing."
     >
       <Scraper />

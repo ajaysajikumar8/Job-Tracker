@@ -2,7 +2,7 @@ import { receiveClip } from "../../clips/receive";
 import { backupFolder } from "../../data-dir";
 import { parseEnv } from "../../env";
 import { getDb } from "../client";
-import type { ScraperSettings } from "../validation";
+import { runnableSources, type ScraperSettings } from "../validation";
 import {
   aiResultsVisible,
   describeAiConfig,
@@ -233,9 +233,11 @@ export const loadScraper = async () => {
       return { source, last, held: heldUntil(last, now, ignoresHold()) };
     }),
   );
-  const holds = runs.flatMap(({ held }) => held ?? []);
+  const runnable = settings ? runnableSources(settings) : [];
+  const able = runs.filter(({ source }) => runnable.includes(source));
+  const holds = able.flatMap(({ held }) => held ?? []);
   // A run can still start while any one source is free; it is held only when every source is.
-  const heldUntilAll = runs.length > 0 && holds.length === runs.length ? Math.min(...holds) : null;
+  const heldUntilAll = able.length > 0 && holds.length === able.length ? Math.min(...holds) : null;
   return { settings, runs, latest, heldUntil: heldUntilAll };
 };
 const ignoresHold = () => parseEnv(process.env).SCRAPER_IGNORE_HOLD === true;

@@ -9,6 +9,7 @@ import { Switch } from "../../../components/ui/switch";
 import { useToast } from "../../../components/ui/toast";
 import { useRefreshWhile, WorkerStalled } from "../../../components/worker-wait";
 import {
+  runnableSources,
   SCRAPER_SOURCES,
   type ScraperSettings,
   type ScraperSource,
@@ -35,6 +36,8 @@ const SOURCE_NOTES: Record<ScraperSource, string> = {
     "Remote jobs open to people in India. Each keyword is sent to Himalayas as a search and matched there, not only in titles; the 20 newest results are read, so use specific words.",
   technopark:
     "On-site jobs at companies in Technopark, Thiruvananthapuram. The whole list is read here and a keyword must be a whole word in the title or company name, so your keywords are not sent.",
+  govtjobsalert:
+    "Indian government jobs. Needs no keyword: every open job is added, several hundred the first time.",
 };
 
 const queuedText = (sources: ScraperSource[]) =>
@@ -94,7 +97,7 @@ export function ScraperForm({ saved, running, stalled, heldUntil }: Props) {
     enabled !== saved.enabled ||
     keywords.join("\n") !== saved.keywords.join("\n") ||
     sources.join("\n") !== saved.sources.join("\n");
-  const usable = saved.enabled && saved.keywords.length > 0 && saved.sources.length > 0;
+  const usable = saved.enabled && runnableSources(saved).length > 0;
 
   const toggle = (source: ScraperSource, on: boolean) =>
     setSources(SCRAPER_SOURCES.filter((one) => (one === source ? on : sources.includes(one))));
@@ -132,7 +135,7 @@ export function ScraperForm({ saved, running, stalled, heldUntil }: Props) {
         placeholder="Add a keyword…"
         searchPlaceholder="Type a post or an employer"
         emptyText="Type a word or phrase, then choose Add."
-        hint="Used by every source selected above. For Indian government jobs try words like Engineer, Clerk or Developer."
+        hint="Used by every source selected above except GovtJobsAlert. For Indian government jobs try words like Engineer, Clerk or Developer."
         error={error}
       />
       <div className="flex flex-wrap items-center gap-3">
