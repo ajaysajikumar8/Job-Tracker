@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "../demo";
 
-/** Only the landing page: the app screens hold invented data and are not for search results. */
+/** The landing page and the browser edition: the demo screens hold invented data. */
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: `${SITE_URL}/` }];
+  return [{ url: `${SITE_URL}/` }, { url: `${SITE_URL}/app` }];
 }

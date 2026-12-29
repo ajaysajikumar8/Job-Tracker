@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Fraunces, Instrument_Sans } from "next/font/google";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { SITE_URL } from "../../demo";
+import { REPO, SITE_URL } from "../../demo";
 import { cn } from "../cn";
 import { ThemeToggle } from "../shell/theme-toggle";
 import { Button } from "../ui/button";
@@ -26,7 +26,6 @@ const fonts = {
   "--fb": 'var(--font-instrument), "Segoe UI", sans-serif',
 } as CSSProperties;
 
-const REPO = "https://github.com/ajaysajikumar8/Job-Tracker";
 const AUTHOR = { name: "Ajay Sajikumar", url: "https://ajay-sajikumar.vercel.app/" };
 
 const siteName = "Job Application Tracker";
@@ -126,11 +125,11 @@ const FEATURES: [string, [string, string][]][] = [
 const PRIVACY = [
   [
     "Encrypted, with your key",
-    "The database and every backup are encrypted with a recovery key that only you hold. Lose the key and nobody can recover the data, so keep a copy in a password manager.",
+    "In the full app, the database and every backup are encrypted with a recovery key that only you hold. Lose the key and nobody can recover the data, so keep a copy in a password manager.",
   ],
   [
     "No account, no server of ours",
-    "The app answers only on your own computer. It has no login yet, so do not expose it to a network.",
+    "The full app answers only on your own computer. It has no login yet, so do not expose it to a network.",
   ],
   [
     "Nothing leaves unless you connect it",
@@ -180,15 +179,15 @@ const FAQ = [
   ],
   [
     "Can I use it on my phone?",
-    "Not yet. It runs on your computer and is designed for a desktop screen.",
+    "The browser version on the public site works on a phone. The full app runs on your computer and is designed for a desktop screen.",
   ],
   [
     "Is there a hosted version with sign-up?",
-    "No. It is built for one person running their own copy. The public demo is read-only, with invented data and sample fit scores.",
+    "There is no sign-up. The public site has a smaller browser version that keeps your entries on your own device, without sync, and a read-only demo of the full app.",
   ],
   [
     "What does it need to run?",
-    "Node.js 22.12 or newer and pnpm 10. The clipper needs Chrome and is loaded as an unpacked extension. There is no Docker image yet.",
+    "The browser version needs only a browser. The full app needs Node.js 22.12 or newer and pnpm 10. The clipper needs Chrome and is loaded as an unpacked extension. There is no Docker image yet.",
   ],
 ];
 
@@ -261,9 +260,9 @@ function Section({
   );
 }
 
-function OpenButton({ demo }: { demo: boolean }) {
+function OpenButton({ demo, quiet }: { demo: boolean; quiet?: boolean }) {
   return (
-    <Button asChild variant="accent">
+    <Button asChild variant={quiet ? "default" : "accent"}>
       <Link href="/dashboard">{demo ? "Open the live demo" : "Open your dashboard"}</Link>
     </Button>
   );
@@ -313,18 +312,29 @@ export function Landing({ demo }: { demo: boolean }) {
               Know which jobs you can apply for, and keep every last date in view.
             </h1>
             <p className="mx-auto mt-7 max-w-2xl text-brand leading-relaxed text-balance text-ink-2">
-              A free, open-source tracker for government and private job applications. It runs on
-              your own computer, and your data stays in an encrypted file you control.
+              A free, open-source tracker for government and private job applications.{" "}
+              {demo
+                ? "Use a smaller version in your browser, or run the full app on your own computer."
+                : "It runs on your own computer, and your data stays in an encrypted file you control."}
             </p>
             <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-              <OpenButton demo={demo} />
+              {/* A full page load, so nothing of this page stays behind on that one (ADR 0021). */}
+              {demo && (
+                <Button asChild variant="accent">
+                  <a href="/app">Use it in your browser</a>
+                </Button>
+              )}
+              <OpenButton demo={demo} quiet={demo} />
               <Button asChild>
                 <a href={REPO}>View the code on GitHub</a>
               </Button>
             </div>
             {demo && (
-              <p className="mt-5 text-small text-ink-3">
-                No sign-up. The demo is read-only and uses invented data.
+              <p className="mx-auto mt-5 max-w-2xl text-small text-ink-3">
+                No sign-up. The browser version saves only on your device: there is no sync between
+                devices, it is not encrypted on the device, clearing browser data deletes it, and
+                Safari may delete it after 7 days unused unless added to the Home Screen. The demo
+                is read-only, with invented data.
               </p>
             )}
           </div>
@@ -377,7 +387,7 @@ export function Landing({ demo }: { demo: boolean }) {
         <Section
           id="privacy"
           title="Your data stays yours"
-          intro="A job hunt says a lot about you, so the record of it lives on your own computer."
+          intro="A job hunt says a lot about you, so the record of it stays on your own device."
           className="border-y border-line bg-surface"
         >
           <dl className="arrive m-0 grid gap-x-10 gap-y-8 md:grid-cols-2">
@@ -403,7 +413,12 @@ export function Landing({ demo }: { demo: boolean }) {
             </>
           }
         >
-          <pre className="arrive m-0 overflow-x-auto border border-ink bg-surface p-5 font-mono text-table md:p-6">
+          <pre
+            // It scrolls sideways on a phone, so the keyboard has to be able to reach it.
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region
+            tabIndex={0}
+            className="arrive m-0 overflow-x-auto border border-ink bg-surface p-5 font-mono text-table md:p-6"
+          >
             <code>{`git clone ${REPO}.git
 cd Job-Tracker
 pnpm install

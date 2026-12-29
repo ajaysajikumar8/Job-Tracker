@@ -61,3 +61,7 @@ The landing page is meant to be indexed: it has a canonical address (`SITE_URL`)
 The licence is now **AGPL-3.0-only**, replacing MIT, decided before any outside contribution while the author held all the copyright. The project is being promoted and others are invited to fork it; AGPL keeps it open source but stops a closed copy being sold or hosted. It does not forbid charging. A non-commercial licence was rejected as not open source. Commits up to `6fbed8e` stay available under MIT. Relicensing again now needs each contributor's consent.
 
 The hosted demo counts visits with Vercel Web Analytics (`@vercel/analytics`), loaded only when `DEMO_MODE` is `"1"` on Vercel. A local install and a fork running elsewhere send nothing to us.
+
+## Amendment 2026-12-29: browser edition
+
+Point 4 and the rejected interactive demo no longer hold for the hosted site: besides the read-only demo it serves a browser tracker at `/app` that keeps a visitor's data on their own device. No server receives it. See ADR 0021.

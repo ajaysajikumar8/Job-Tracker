@@ -6,6 +6,7 @@
 - **Who it's for:** The author first. Anyone else can self-host it from the public GitHub repository.
 - **AI:** Optional. It runs on the user's local model (Ollama) or the user's own API key. Every feature works without AI through manual entry.
 - **Public demo:** Read-only, with fake data and hand-written sample skills and fit scores (no AI is run). It exists for showcase purposes only.
+- **Browser edition:** A smaller tracker at `/app` on the hosted site, used mostly on phones. Data stays on the visitor's device. See ADR `0021-browser-edition.md`.
 - **Out of scope:** Hosted multi-user accounts, payments, and storing anyone else's data.
 
 See ADR `0002-product-direction.md`.
@@ -111,7 +112,7 @@ Jobs enter the tracker three ways (see ADR `0006-data-ingestion.md`):
 - **Local-First & Single-User:** One profile per installation. No accounts, no hosted backend. The full system runs with one command (`pnpm dev`, or optionally one Docker image).
 - **AI Is Optional:** Every feature remains usable with AI disabled. AI work runs in the background and never blocks the UI.
 - **Public Demo:** Read-only, fake seeded data with hand-written sample skills and scores, zero live AI calls. Real data entry and uploads are disabled.
-- **Desktop-First Form Factor:** Given the complexity of high-density data tables, dual-sector views, syllabus trees, and the mandatory browser extension, Phase 1 & 2 of this MVP are explicitly constrained to a **Desktop-First** experience. Mobile responsiveness is de-prioritized to prevent development bloat.
+- **Desktop-First Form Factor:** Given the complexity of high-density data tables, dual-sector views, syllabus trees, and the mandatory browser extension, Phase 1 & 2 of this MVP are explicitly constrained to a **Desktop-First** experience. Mobile responsiveness is de-prioritized to prevent development bloat. The browser edition (ADR 0021) is the exception: it is mobile-first.
 
 ---
 

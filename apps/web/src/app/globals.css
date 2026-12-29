@@ -121,3 +121,22 @@
     animation: none;
   }
 }
+
+/* iOS zooms in on a field with text under 16px, which the browser edition's users would feel. */
+@media (max-width: 640px) {
+  body:has([data-local-app]) :is(input, textarea) {
+    font-size: 16px;
+  }
+}
+
+/* Shown only if the browser edition is still loading after a while, scripts or not. */
+.late {
+  visibility: hidden;
+  animation: late 0s 8s forwards;
+}
+
+@keyframes late {
+  to {
+    visibility: visible;
+  }
+}

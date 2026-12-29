@@ -22,11 +22,22 @@ export default defineConfig({
   use: { channel: "chrome", headless: true },
   projects: [
     { name: "demo", testMatch: "demo.spec.ts", use: { baseURL: DEMO_URL } },
+    // The browser edition is used mostly on phones, so it is tested at a phone's size.
+    {
+      name: "local",
+      testMatch: "local.spec.ts",
+      use: { baseURL: DEMO_URL, viewport: { width: 390, height: 844 }, hasTouch: true },
+    },
     // The clip test checks the first-run screen, so it must be the first to touch the install.
     { name: "install", testMatch: "clip.spec.ts", use: { baseURL: INSTALL_URL } },
     {
       name: "install-screens",
-      testMatch: ["learn.spec.ts", "vacancies.spec.ts", "leave-guard.spec.ts"],
+      testMatch: [
+        "learn.spec.ts",
+        "vacancies.spec.ts",
+        "leave-guard.spec.ts",
+        "local-install.spec.ts",
+      ],
       dependencies: ["install"],
       use: { baseURL: INSTALL_URL },
     },
