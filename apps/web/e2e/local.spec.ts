@@ -666,3 +666,102 @@ test("the selected tab looks different from the other", async ({ page }) => {
       .evaluate((button) => getComputedStyle(button).backgroundColor);
   expect(await fill("Applications")).not.toBe(await fill("Your data"));
 });
+
+test.describe("layout", () => {
+  const box = async (page: Page, name: string) =>
+    (await page.getByRole("button", { name, exact: true }).boundingBox()) as {
+      y: number;
+      height: number;
+    };
+
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+  ] as const) {
+    test(`Save is on screen when the edit dialog opens at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      await page
+        .getByRole("button", { name: /^Edit / })
+        .first()
+        .click();
+      await expect(page.getByRole("dialog").getByRole("button", { name: "Save" })).toBeInViewport({
+        ratio: 1,
+      });
+    });
+  }
+
+  test("a field with an error is not under the dialog's buttons", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await open(page);
+    await page
+      .getByRole("button", { name: /^Edit / })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Link").fill("nope");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByLabel("Link")).toBeFocused();
+    const message = await dialog.getByRole("alert").boundingBox();
+    const save = await dialog.getByRole("button", { name: "Save" }).boundingBox();
+    expect((message?.y ?? 0) + (message?.height ?? 0)).toBeLessThanOrEqual(save?.y ?? 0);
+  });
+
+  test("buttons and fields are tall enough to tap, and Notes keeps its height", async ({
+    page,
+  }) => {
+    await open(page);
+    expect((await box(page, "Add application")).height).toBeGreaterThanOrEqual(44);
+    await page.getByRole("button", { name: "Add application" }).click();
+    const dialog = page.getByRole("dialog");
+    for (const label of ["Organisation", "Sector"]) {
+      const field = await dialog.getByLabel(label).boundingBox();
+      expect(field?.height).toBeGreaterThanOrEqual(44);
+    }
+    expect((await box(page, "Close")).height).toBeGreaterThanOrEqual(44);
+    expect((await dialog.getByLabel("Notes").boundingBox())?.height).toBeGreaterThanOrEqual(100);
+  });
+
+  test("a turned phone does not zoom into a field", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await open(page);
+    await expect(page.getByLabel("Search")).toHaveCSS("font-size", "16px");
+  });
+
+  test("a dimmed button says why", async ({ page }) => {
+    await open(page);
+    await dataTab(page);
+    await expect(
+      page.getByRole("button", { name: "Export", exact: true }),
+    ).toHaveAccessibleDescription(/Nothing to export yet/);
+    await expect(
+      page.getByRole("button", { name: "Merge with this device" }),
+    ).toHaveAccessibleDescription("Choose a file first.");
+  });
+
+  test("on a wide screen the explanations sit beside Export", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await open(page);
+    await dataTab(page);
+    const top = async (name: string) =>
+      (await page.getByRole("heading", { name, exact: true }).boundingBox())?.y ?? 0;
+    expect(Math.abs((await top("Export")) - (await top("How your data is kept")))).toBeLessThan(10);
+  });
+
+  test("a message does not cover the last buttons", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await open(page);
+    await dataTab(page);
+    await page.getByRole("button", { name: "Load sample data again" }).click();
+    await expect(page.getByText("Sample data loaded.").first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.getByRole("button", { name: "Delete my data" }).click({ timeout: 2000 });
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  test("there is a way back to the home page", async ({ page }) => {
+    await open(page);
+    await page.getByRole("link", { name: "Job Tracker", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+  });
+});

@@ -39,10 +39,23 @@ type Props = {
   setPending: (pending: PendingExport | undefined) => void;
 };
 
-function Block({ title, children }: { title: string; children: ReactNode }) {
+function Block({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  /** Explanations, set smaller than what can be done here. */
+  aside?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section className="flex flex-col items-start gap-3 border-t border-ink pt-4">
-      <h2 className="font-display text-title font-bold tracking-[-0.03em]">{title}</h2>
+    <section className="flex flex-col items-start gap-3">
+      <h2
+        className={`font-display font-bold tracking-[-0.03em] ${aside ? "text-brand" : "text-title"}`}
+      >
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -187,124 +200,169 @@ export function DataPanel({ state, update, install, pending, setPending }: Props
     });
 
   return (
-    <div className="flex flex-col gap-8">
-      <Block title="How your data is kept">
-        <ul className="flex list-disc flex-col gap-1 pl-5 text-body text-ink-2">
-          <li>
-            Saved only in this browser. Nothing you type is sent to us, and there is no account.
-          </li>
-          <li>It is not encrypted on this device. Your device lock is what protects it.</li>
-          <li>Clearing your browser data deletes it. Export now and then.</li>
-          <li>Safari may delete it after 7 days without use, unless added to the Home Screen.</li>
-          <li>Export files are encrypted. A lost recovery key cannot be recovered.</li>
-        </ul>
-      </Block>
-
-      <Block title="Export">
-        <p className="text-body text-ink-2">
-          Downloads your applications as an encrypted file. Sample ones are left out.
-        </p>
-        <Button variant="accent" disabled={!own} onClick={exportData}>
-          Export
-        </Button>
-        {pending && (
-          <div className="flex flex-col items-start gap-2 border border-ink p-3">
-            <p className="text-table">
-              Check the file is in your downloads, and save its key:{" "}
-              <code className="font-mono [overflow-wrap:anywhere]">{pending.key}</code>
+    <div className="flex flex-col gap-10">
+      <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:gap-12">
+        <div className="flex min-w-0 flex-col gap-10">
+          <Block title="Export">
+            <p className="text-body text-ink-2">
+              Download your applications as an encrypted file. Sample data is left out. A lost
+              recovery key cannot be recovered.
             </p>
-            <Button onClick={() => confirmExport(pending)}>I saved the file and the key</Button>
-          </div>
-        )}
-        {state.recoveryKey && (
-          <Field
-            label="Recovery key"
-            hint="Save this in a password manager. The export cannot be opened without it."
-            className="w-full"
-          >
-            <Input readOnly value={state.recoveryKey} className="font-mono" />
-          </Field>
-        )}
-        {state.recoveryKey && (
-          <Button
-            onClick={() =>
-              navigator.clipboard.writeText(state.recoveryKey as string).then(
-                () => toast({ title: "Recovery key copied." }),
-                () => toast({ title: "Could not copy. Select the key and copy it." }),
-              )
-            }
-          >
-            Copy key
-          </Button>
-        )}
-      </Block>
+            <Button
+              variant="accent"
+              disabled={!own}
+              aria-describedby={own ? undefined : "export-why"}
+              onClick={exportData}
+            >
+              Export
+            </Button>
+            {!own && (
+              <p id="export-why" className="text-caption text-ink-3">
+                Nothing to export yet. Add an application of your own first.
+              </p>
+            )}
+            {state.recoveryKey && (
+              <>
+                <Field
+                  label="Recovery key"
+                  hint="Save this in a password manager. The export cannot be opened without it."
+                  className="w-full"
+                >
+                  <Input readOnly value={state.recoveryKey} className="font-mono" />
+                </Field>
+                <Button
+                  onClick={() =>
+                    navigator.clipboard.writeText(state.recoveryKey as string).then(
+                      () => toast({ title: "Recovery key copied." }),
+                      () => toast({ title: "Could not copy. Select the key and copy it." }),
+                    )
+                  }
+                >
+                  Copy key
+                </Button>
+              </>
+            )}
+            {pending && (
+              <div className="flex flex-col items-start gap-2 border border-ink p-3">
+                <p className="text-table">
+                  {pending.key === state.recoveryKey ? (
+                    "Check the file is in your downloads, and that you have saved the key above."
+                  ) : (
+                    <>
+                      Check the file is in your downloads, and save its key:{" "}
+                      <code className="font-mono [overflow-wrap:anywhere]">{pending.key}</code>
+                    </>
+                  )}
+                </p>
+                <Button onClick={() => confirmExport(pending)}>I saved the file and the key</Button>
+              </div>
+            )}
+          </Block>
 
-      <Block title="Import">
-        <Field label="Export file" className="w-full">
-          <FileInput
-            onPick={(chosen) => {
-              file.current = chosen;
-              setPicked(Boolean(chosen));
-              setError(undefined);
-            }}
-          />
-        </Field>
-        <Field label="Key for this file" error={error} className="w-full">
-          <Input
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            className="font-mono"
-          />
-        </Field>
-        <div className="flex flex-wrap gap-3">
-          <Button disabled={!picked} loading={busy && !asking} onClick={merge}>
-            Merge with this device
-          </Button>
-          <Button
-            variant="danger"
-            disabled={!picked || busy}
-            onClick={(event) => ask("replace", event.currentTarget)}
-          >
-            Replace everything
-          </Button>
+          <Block title="Import">
+            <Field label="Export file" className="w-full">
+              <FileInput
+                onPick={(chosen) => {
+                  file.current = chosen;
+                  setPicked(Boolean(chosen));
+                  setError(undefined);
+                }}
+              />
+            </Field>
+            <Field
+              label="Key for this file"
+              hint={
+                key && key === state.recoveryKey
+                  ? "This device's key. Change it if the file came from another device."
+                  : undefined
+              }
+              className="w-full"
+            >
+              <Input
+                value={key}
+                onChange={(event) => setKey(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+              />
+            </Field>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                disabled={!picked}
+                aria-describedby={picked ? undefined : "import-why"}
+                loading={busy && !asking}
+                onClick={merge}
+              >
+                Merge with this device
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!picked || busy}
+                aria-describedby={picked ? undefined : "import-why"}
+                onClick={(event) => ask("replace", event.currentTarget)}
+              >
+                Replace everything
+              </Button>
+            </div>
+            {!picked && (
+              <p id="import-why" className="text-caption text-ink-3">
+                Choose a file first.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-caption font-semibold text-bad">
+                {error}
+              </p>
+            )}
+          </Block>
         </div>
-      </Block>
 
-      <Block title="This app">
-        <p className="text-body text-ink-2">
-          To install it on an iPhone, tap Share, then Add to Home Screen. Do this before adding your
-          own applications, as the installed app may not see what Safari saved.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          {install && <Button onClick={install}>Install on this device</Button>}
-          <Button asChild>
-            <a href={`${REPO}/issues/new`} target="_blank" rel="noreferrer">
-              Report a bug
-            </a>
-          </Button>
-          <Button asChild>
-            <a href={`${REPO}#readme`} target="_blank" rel="noreferrer">
-              Install the full version
-            </a>
-          </Button>
+        <div className="flex min-w-0 flex-col gap-8 border-t border-line pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+          <Block title="How your data is kept" aside>
+            <ul className="flex flex-col gap-2 text-table text-ink-2">
+              <li>Saved only in this browser. We never receive it.</li>
+              <li>It is not encrypted on this device. Your device lock protects it.</li>
+              <li>Clearing your browser data deletes it.</li>
+              <li>
+                Safari may delete it after 7 days without use, unless added to the Home Screen.
+              </li>
+            </ul>
+          </Block>
+
+          <Block title="Privacy" aside>
+            <p className="text-table text-ink-2">
+              No analytics on this page. The landing page and the demo count visits. The site's host
+              may log request details, such as your IP address.
+            </p>
+          </Block>
+
+          <Block title="This app" aside>
+            <p className="text-body text-ink-2">
+              On an iPhone, tap Share, then Add to Home Screen. Do it before adding your own
+              applications, as the installed app may not see what Safari saved.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {install && <Button onClick={install}>Install on this device</Button>}
+              <Button asChild>
+                <a href={`${REPO}/issues/new`} target="_blank" rel="noreferrer">
+                  Report a bug
+                </a>
+              </Button>
+              <Button asChild>
+                <a href={`${REPO}#readme`} target="_blank" rel="noreferrer">
+                  Install the full version
+                </a>
+              </Button>
+            </div>
+            <p className="text-caption text-ink-3">
+              Bug reports are public. Do not include anything personal.
+            </p>
+          </Block>
         </div>
-        <p className="text-caption text-ink-3">
-          Bug reports are public. Do not include anything personal.
-        </p>
-      </Block>
+      </div>
 
-      <Block title="Privacy">
-        <ul className="flex list-disc flex-col gap-1 pl-5 text-body text-ink-2">
-          <li>Your applications stay in this browser. We never receive them.</li>
-          <li>The site's host may log ordinary request details, such as your IP address.</li>
-          <li>This page has no analytics. The landing page and the demo count visits.</li>
-          <li>Bug reports are public on GitHub.</li>
-        </ul>
-      </Block>
-
-      <Block title="Start over">
+      <section className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
+        <h2 className="font-display text-brand font-bold tracking-[-0.03em]">Start over</h2>
         <div className="flex flex-wrap gap-3">
           <Button
             onClick={async () => {
@@ -319,7 +377,7 @@ export function DataPanel({ state, update, install, pending, setPending }: Props
             Delete my data
           </Button>
         </div>
-      </Block>
+      </section>
 
       <Dialog open={Boolean(asking)} onOpenChange={(value) => !value && setAsking(undefined)}>
         {asking === "replace" ? (

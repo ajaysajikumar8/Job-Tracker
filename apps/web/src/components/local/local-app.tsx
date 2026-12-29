@@ -68,23 +68,36 @@ export function LocalApp() {
       data-offline-ready={offline.ready || undefined}
       data-local-app
       tabIndex={-1}
-      className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:py-10"
+      // The space under the last row keeps a message from covering its buttons.
+      className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-28 md:pt-8 lg:max-w-6xl"
     >
-      <PageHeader
-        label="Saved on this device"
-        title="My applications"
-        action={
-          <Button variant="accent" disabled={!state} onClick={() => setOpen("new")}>
-            Add application
-          </Button>
-        }
-      />
+      <div className="[&>header]:mb-0">
+        {/* A full load, not a client route: `/app` has its own security headers (ADR 0021). */}
+        <a href="/" className="inline-flex min-h-12 items-center gap-1 text-table font-semibold">
+          <span aria-hidden="true">&larr;</span>
+          <span className="underline underline-offset-2">Job Tracker</span>
+        </a>
+        <PageHeader
+          label="Saved on this device"
+          title="My applications"
+          action={
+            <Button
+              // One lime button on screen: the empty list and "Your data" have their own.
+              variant={tab === "data" || (state && jobs.length === 0) ? "default" : "accent"}
+              disabled={!state}
+              onClick={() => setOpen("new")}
+            >
+              Add application
+            </Button>
+          }
+        />
+      </div>
       {/* A failed reread keeps what is on screen, and any form open over it. */}
       {!state ? (
         problem === "damaged" ? (
           <Damaged onRepair={repair} />
         ) : problem ? (
-          <ErrorState onRetry={problem === "newer" ? () => location.reload() : retry}>
+          <ErrorState note="" onRetry={problem === "newer" ? () => location.reload() : retry}>
             {problem === "newer"
               ? "Your data was saved by a newer version. Reload this page."
               : "This browser could not open your saved data. A private window can block it."}
@@ -226,63 +239,71 @@ function Applications({ jobs, update, onOpen }: ApplicationsProps) {
   const shown = searchJobs(jobs, filters, today);
 
   return (
-    <div className="flex flex-col gap-8">
-      {closing.length > 0 && (
-        <section aria-labelledby="closing" className="flex flex-col gap-2">
-          <h2 id="closing" className={heading}>
-            Closing next
-          </h2>
-          <ol className="border-t border-ink">
-            {closing.map((job) => (
-              <li key={job.id} className="flex items-baseline gap-3 border-b border-line py-3">
-                <span className="min-w-0 flex-1 break-words">
-                  <span className="block font-semibold">{job.title}</span>
-                  <span className="block text-small text-ink-2">{job.organisation}</span>
-                </span>
-                <span className="font-mono text-table tabular-nums">
-                  {deadlineLabel(job.deadlineOn, today)}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {due.length > 0 && (
-        <section aria-labelledby="followups" className="flex flex-col gap-2">
-          <h2 id="followups" tabIndex={-1} className={heading}>
-            Follow up
-          </h2>
-          <ul className="border-t border-ink">
-            {due.map((job) => (
-              <li key={job.id} className="flex items-center gap-3 border-b border-line py-2">
-                <span className="min-w-0 flex-1 break-words">
-                  <span className="block font-semibold">{job.title}</span>
-                  <span className="block text-small text-ink-2">{job.organisation}</span>
-                </span>
-                <Button
-                  aria-label={`Followed up on ${job.title}`}
-                  onClick={() => {
-                    if (Date.now() - lastDone.current < 600) return;
-                    lastDone.current = Date.now();
-                    update((state) => followedUp(state, job.id, Date.now())).then(
-                      () => focusFallback(due.length > 1 ? "followups" : "all"),
-                      () => {},
-                    );
-                  }}
-                >
-                  Done
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
+    <div className="flex flex-col gap-10">
+      {(closing.length > 0 || due.length > 0) && (
+        <div
+          className={`grid items-start gap-10 lg:gap-12 ${
+            closing.length > 0 && due.length > 0 ? "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]" : ""
+          }`}
+        >
+          {closing.length > 0 && (
+            <section aria-labelledby="closing" className="flex flex-col gap-2">
+              <h2 id="closing" className={heading}>
+                Closing next
+              </h2>
+              <ol className="border-t border-ink">
+                {closing.map((job) => (
+                  <li key={job.id} className="flex items-baseline gap-3 border-b border-line py-3">
+                    <span className="min-w-0 flex-1 break-words">
+                      <span className="block font-semibold">{job.title}</span>
+                      <span className="block text-small text-ink-2">{job.organisation}</span>
+                    </span>
+                    <span className="font-mono text-table tabular-nums">
+                      {deadlineLabel(job.deadlineOn, today)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          {due.length > 0 && (
+            <section aria-labelledby="followups" className="flex flex-col gap-2">
+              <h2 id="followups" tabIndex={-1} className={heading}>
+                Follow up
+              </h2>
+              <ul className="border-t border-ink">
+                {due.map((job) => (
+                  <li key={job.id} className="flex items-center gap-3 border-b border-line py-2">
+                    <span className="min-w-0 flex-1 break-words">
+                      <span className="block font-semibold">{job.title}</span>
+                      <span className="block text-small text-ink-2">{job.organisation}</span>
+                    </span>
+                    <Button
+                      aria-label={`Followed up on ${job.title}`}
+                      onClick={() => {
+                        if (Date.now() - lastDone.current < 600) return;
+                        lastDone.current = Date.now();
+                        update((state) => followedUp(state, job.id, Date.now())).then(
+                          () => focusFallback(due.length > 1 ? "followups" : "all"),
+                          () => {},
+                        );
+                      }}
+                    >
+                      Done
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
       <section aria-labelledby="all" className="flex flex-col gap-3">
         <h2 id="all" tabIndex={-1} className={heading}>
           All applications
         </h2>
-        <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-          <Field label="Search">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+          <Field label="Search" className="col-span-2 sm:col-span-1">
             <Input
               type="search"
               value={filters.query}
@@ -311,12 +332,19 @@ function Applications({ jobs, update, onOpen }: ApplicationsProps) {
         {shown.length === 0 && <p className="text-body text-ink-2">No application matches.</p>}
         <ul aria-label="All applications" className="border-t border-ink">
           {shown.map((job) => (
-            <li key={job.id} className="flex items-start gap-3 border-b border-line py-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-1 break-words">
-                <span className="font-semibold">{job.title}</span>
-                <span className="text-small text-ink-2">{job.organisation}</span>
-                <span className="flex flex-wrap items-center gap-2 font-mono text-small text-ink-2">
-                  <StageChip stage={job.stage} />
+            <li
+              key={job.id}
+              className="flex items-start gap-3 border-b border-line py-3 lg:items-center lg:py-2"
+            >
+              <div className="flex min-w-0 flex-1 flex-col gap-1 break-words lg:flex-row lg:items-center lg:gap-4">
+                <span className="min-w-0 lg:flex-1">
+                  <span className="block font-semibold">{job.title}</span>
+                  <span className="block text-small text-ink-2">{job.organisation}</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-small text-ink-2 lg:grid lg:w-[34rem] lg:grid-cols-[9rem_7rem_minmax(0,1fr)]">
+                  <span>
+                    <StageChip stage={job.stage} />
+                  </span>
                   <span>{SECTOR_LABELS[job.sector]}</span>
                   {job.deadlineOn && (
                     <span className="tabular-nums">
