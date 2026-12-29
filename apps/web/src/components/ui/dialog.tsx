@@ -62,7 +62,7 @@ export function DialogContent({
           </DialogPrimitive.Title>
           <DialogPrimitive.Close
             aria-label="Close"
-            className="transition-ui -m-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-sm text-ink-2 hover:bg-surface-2 hover:text-ink"
+            className="transition-ui -m-2 grid size-12 shrink-0 cursor-pointer place-items-center rounded-sm text-ink-2 hover:bg-surface-2 hover:text-ink"
           >
             <CloseIcon />
           </DialogPrimitive.Close>

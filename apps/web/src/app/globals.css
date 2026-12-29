@@ -123,7 +123,7 @@
 }
 
 /* iOS zooms in on a field with text under 16px, which the browser edition's users would feel. */
-@media (max-width: 640px) {
+@media (max-width: 640px), (pointer: coarse) {
   body:has([data-local-app]) :is(input, textarea) {
     font-size: 16px;
   }

@@ -197,35 +197,53 @@ export function JobDialog({ job, update, onClose }: Props) {
         title={job ? "Edit application" : "Add application"}
         onCloseAutoFocus={returnFocus}
         onPointerDownOutside={ignoreEarly}
-        className="[overflow-wrap:anywhere]"
+        // The scroll padding keeps a focused field clear of the buttons that stay at the bottom.
+        className="scroll-pb-24 [overflow-wrap:anywhere]"
       >
         {job && (
           <section aria-label="Stage" className="flex flex-col gap-3 border-b border-line pb-4">
             <p className="flex items-center gap-2 text-table">
               Now at <StageChip stage={job.stage} />
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span aria-hidden="true" className="text-table font-semibold">
+                Move to
+              </span>
               {next
                 .filter((to) => to !== "REJECTED")
                 .map((to) => (
-                  <Button key={to} disabled={saving} onClick={() => move(to)}>
-                    Move to {STAGE_LABELS[to]}
+                  <Button
+                    key={to}
+                    aria-label={`Move to ${STAGE_LABELS[to]}`}
+                    disabled={saving}
+                    onClick={() => move(to)}
+                  >
+                    {STAGE_LABELS[to]}
                   </Button>
                 ))}
             </div>
             {next.includes("REJECTED") && (
-              <div className="flex flex-wrap items-end gap-2">
-                <Field label="Why did it end?" className="flex-1">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <Field label="Why did it end?" className="sm:flex-1">
                   <Select
                     options={reasonOptions}
                     value={reason}
                     onValueChange={(value) => setReason(value as (typeof REASONS)[number])}
                   />
                 </Field>
-                <Button disabled={saving || !reason} onClick={() => move("REJECTED")}>
+                <Button
+                  disabled={saving || !reason}
+                  aria-describedby={reason ? undefined : "reject-why"}
+                  onClick={() => move("REJECTED")}
+                >
                   Move to Rejected
                 </Button>
               </div>
+            )}
+            {next.includes("REJECTED") && !reason && (
+              <p id="reject-why" className="text-caption text-ink-3">
+                Choose a reason to move it to Rejected.
+              </p>
             )}
           </section>
         )}
@@ -271,7 +289,8 @@ export function JobDialog({ job, update, onClose }: Props) {
               onChange={(event) => setForm({ ...form, notes: event.target.value })}
             />
           </Field>
-          <div className="flex flex-wrap justify-between gap-3">
+          {/* Stays in reach however long the form is, except on a very low screen. */}
+          <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap justify-between gap-3 border-t border-line bg-surface px-6 py-3 [@media(max-height:400px)]:static">
             {job ? (
               <Button
                 variant="danger"

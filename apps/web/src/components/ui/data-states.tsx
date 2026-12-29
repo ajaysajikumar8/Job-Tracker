@@ -42,16 +42,25 @@ type ErrorStateProps = {
   /** What failed, in plain words. */
   children: ReactNode;
   onRetry?: () => void;
+  /** What the failure did not touch. Empty where that cannot be known. */
+  note?: string;
 };
 
-export function ErrorState({ title = "Something went wrong", children, onRetry }: ErrorStateProps) {
+export function ErrorState({
+  title = "Something went wrong",
+  children,
+  onRetry,
+  note = "Your data is safe on disk.",
+}: ErrorStateProps) {
   return (
     <div
       role="alert"
       className="flex flex-col items-start gap-3 rounded-sm border border-bad bg-bad-bg p-6 text-bad"
     >
       <h2 className="font-display text-title font-bold tracking-[-0.03em]">{title}</h2>
-      <p className="max-w-prose text-body">{children} Your data is safe on disk.</p>
+      <p className="max-w-prose text-body">
+        {children} {note}
+      </p>
       {onRetry && (
         <Button variant="danger" onClick={onRetry}>
           Retry
