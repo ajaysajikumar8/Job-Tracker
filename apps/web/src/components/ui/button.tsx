@@ -29,7 +29,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const classes = cn(
-    "transition-ui inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border px-4 text-body font-semibold no-underline",
+    "transition-ui inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-sm border px-4 text-body font-semibold no-underline",
     "disabled:cursor-not-allowed disabled:opacity-50",
     variants[variant],
     className,

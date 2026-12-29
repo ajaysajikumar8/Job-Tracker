@@ -18,7 +18,7 @@ export function useFieldProps() {
 }
 
 export const controlClass =
-  "transition-ui min-h-11 w-full rounded-sm border border-ink-3 bg-surface px-3 text-table text-ink placeholder:text-ink-3 aria-[invalid=true]:border-2 aria-[invalid=true]:border-bad disabled:cursor-not-allowed disabled:opacity-50";
+  "transition-ui min-h-12 w-full rounded-sm border border-ink-3 bg-surface px-3 text-table text-ink placeholder:text-ink-3 aria-[invalid=true]:border-2 aria-[invalid=true]:border-bad disabled:cursor-not-allowed disabled:opacity-50";
 
 type FieldProps = {
   label: string;
