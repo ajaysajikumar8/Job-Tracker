@@ -1,9 +1,7 @@
-import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, JetBrains_Mono, Source_Sans_3 } from "next/font/google";
 import type { ReactNode } from "react";
 import { ToastProvider } from "../components/ui/toast";
-import { isDemo } from "../demo";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -44,8 +42,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ToastProvider>{children}</ToastProvider>
-        {/* Only the hosted demo: a local install must send nothing, and /_vercel exists only there. */}
-        {isDemo() && process.env.VERCEL === "1" && <Analytics />}
       </body>
     </html>
   );

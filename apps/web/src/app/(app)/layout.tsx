@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { AppShell } from "../../components/shell/app-shell";
+import { SiteAnalytics } from "../../components/site-analytics";
 import { loadKeyConfirmed } from "../../db/repositories/bound";
 
 /** The screens hold invented data in the demo, so search engines skip them. */
@@ -14,5 +15,10 @@ export const metadata = { robots: { index: false } };
 export default async function AppLayout({ children }: { children: ReactNode }) {
   await connection();
   if (process.env.DEMO_MODE !== "1" && !(await loadKeyConfirmed())) redirect("/welcome");
-  return <AppShell>{children}</AppShell>;
+  return (
+    <>
+      <AppShell>{children}</AppShell>
+      <SiteAnalytics />
+    </>
+  );
 }

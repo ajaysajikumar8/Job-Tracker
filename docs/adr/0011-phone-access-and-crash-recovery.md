@@ -108,3 +108,7 @@ Pulled forward under decision D13 of `docs/PHASE-2-PLAN.md`: real data now exist
 - **Constants.** Weekly, newest 8, no settings. This answers Open Question 3 until use says otherwise.
 - **State.** The last outcome is the setting `scheduled_backup`, which is install-specific and never exported. The dashboard warns while the last attempt failed, and its "last backup" date counts scheduled successes. The web app never reads the folder, since a network mount can hang.
 - **Limits.** The app knows what it wrote, not whether it was copied anywhere. Files removed from the folder are not noticed. A backup is still built in memory.
+
+## Amendment 2026-12-29: browser edition
+
+The rejection of an offline PWA still holds for the full app's database. ADR 0021 adds a separate browser edition with its own small store, and sync for that edition only.

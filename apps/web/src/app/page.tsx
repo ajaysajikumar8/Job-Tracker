@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Landing, landingMetadata } from "../components/landing/landing";
+import { SiteAnalytics } from "../components/site-analytics";
 import { isDemo } from "../demo";
 
 export const metadata = landingMetadata;
@@ -9,5 +10,10 @@ export const metadata = landingMetadata;
 export default async function HomePage() {
   await connection();
   if (!isDemo()) redirect("/dashboard");
-  return <Landing demo />;
+  return (
+    <>
+      <Landing demo />
+      <SiteAnalytics />
+    </>
+  );
 }

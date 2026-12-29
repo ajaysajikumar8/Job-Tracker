@@ -22,6 +22,12 @@ It is built for one person. There are no accounts and no hosting: you run your o
 - **Flags likely duplicates** in the Backlog, without AI: compare them side by side, reject one, keep both, or copy a later last date to a job you already track. An item with no organisation is not checked.
 - **Backs up and restores** everything as one encrypted file.
 
+## Browser version
+
+The hosted site also has a smaller tracker at [/app](https://open-job-tracker.vercel.app/app) to use without installing anything: applications, last dates, follow-ups and stages. No eligibility checks, scraper, clipper or AI. It saves in your browser only, works offline and can be added to a phone's Home Screen. There is no sync between devices.
+
+It is not encrypted on the device, and clearing browser data deletes it. Export makes an encrypted file that needs its recovery key; a lost key cannot be recovered. It shares no data with a self-hosted install ([ADR 0021](docs/adr/0021-browser-edition.md)).
+
 ## Requirements
 
 - **Node.js 22.12 or newer** (24 LTS is preferred; `.nvmrc` pins it).
